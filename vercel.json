@@ -3,7 +3,7 @@
   "version": 2,
   "functions": {
     "api/[...path].js": {
-      "includeFiles": ["index.html", "app.js", "styles.css"]
+      "includeFiles": "{index.html,app.js,styles.css}"
     }
   },
   "rewrites": [
