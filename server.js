@@ -1,6 +1,6 @@
 'use strict';
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const root=__dirname,types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8'};
+const root=process.env.VERCEL?path.join(__dirname,'..'):__dirname,types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8'};
 const sessions=new Map(),limit=1024*1024,sessionTTL=8*60*60*1000;
 setInterval(()=>{const cutoff=Date.now()-sessionTTL;for(const [code,session] of sessions)if(session.createdAt<cutoff)sessions.delete(code)},60*60*1000).unref();
 function reply(res,status,data){if(res.headersSent)return;res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','X-Content-Type-Options':'nosniff','Cache-Control':'no-store'});res.end(JSON.stringify(data))}
