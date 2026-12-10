@@ -1,0 +1,9 @@
+{
+  "name": "tka-minova",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Aplikasi manajemen kelas lokal TKA MINOVa",
+  "scripts": {
+    "start": "node server.js"
+  }
+}
