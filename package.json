@@ -5,5 +5,8 @@
   "description": "Aplikasi manajemen kelas lokal TKA MINOVa",
   "scripts": {
     "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }
