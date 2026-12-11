@@ -1,0 +1,87 @@
+'use strict';
+// Firestore over REST. Chosen over firebase-admin so the function keeps zero
+// dependencies; a service-account JWT is signed with node:crypto instead.
+// ponytail: token + project cached per warm instance, one default database.
+const crypto = require('node:crypto');
+const TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const SCOPE = 'https://www.googleapis.com/auth/datastore';
+let cached = null;
+
+function creds() {
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
+  if (raw) {
+    const json = JSON.parse(raw);
+    return { project: json.project_id, email: json.client_email, key: json.private_key };
+  }
+  const project = process.env.FIREBASE_PROJECT_ID;
+  const email = process.env.FIREBASE_CLIENT_EMAIL;
+  const key = process.env.FIREBASE_PRIVATE_KEY;
+  if (!project || !email || !key) {
+    throw Error('Firebase credentials missing: set FIREBASE_SERVICE_ACCOUNT or FIREBASE_PROJECT_ID + FIREBASE_CLIENT_EMAIL + FIREBASE_PRIVATE_KEY');
+  }
+  return { project, email, key: key.replace(/\\n/g, '\n') };
+}
+
+async function auth() {
+  const account = creds();
+  if (cached && cached.project === account.project && Date.now() < cached.expiresAt) return cached;
+  const now = Math.floor(Date.now() / 1000);
+  const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const unsigned = encode({ alg: 'RS256', typ: 'JWT' }) + '.' + encode({
+    iss: account.email, scope: SCOPE, aud: TOKEN_URL, iat: now, exp: now + 3600,
+  });
+  const assertion = unsigned + '.' + crypto.createSign('RSA-SHA256').update(unsigned).sign(account.key, 'base64url');
+  const res = await fetch(TOKEN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }),
+  });
+  if (!res.ok) throw Error(`Firebase auth failed (${res.status})`);
+  const { access_token: token } = await res.json();
+  cached = { project: account.project, token, expiresAt: Date.now() + 55 * 60 * 1000 };
+  return cached;
+}
+
+// Documents hold one JSON string so arbitrary nested app state needs no type mapping.
+const toDocument = (value) => ({ fields: { payload: { stringValue: JSON.stringify(value) } } });
+const fromDocument = (doc) => {
+  const raw = doc?.fields?.payload?.stringValue;
+  return raw ? JSON.parse(raw) : null;
+};
+
+async function endpoint(path) {
+  const { project, token } = await auth();
+  return {
+    token,
+    url: `https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents/${path}`,
+  };
+}
+
+async function getJson(path) {
+  const { url, token } = await endpoint(path);
+  const res = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
+  if (res.status === 404) return null;
+  if (!res.ok) throw Error(`Firestore read failed (${res.status})`);
+  return fromDocument(await res.json());
+}
+
+async function setJson(path, value) {
+  const { url, token } = await endpoint(path);
+  const res = await fetch(url + '?updateMask.fieldPaths=payload', {
+    method: 'PATCH',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify(toDocument(value)),
+  });
+  if (!res.ok) throw Error(`Firestore write failed (${res.status})`);
+}
+
+async function listJson(path) {
+  const { url, token } = await endpoint(path);
+  const res = await fetch(url + '?pageSize=300', { headers: { Authorization: 'Bearer ' + token } });
+  if (res.status === 404) return [];
+  if (!res.ok) throw Error(`Firestore list failed (${res.status})`);
+  const body = await res.json();
+  return (body.documents || []).map(fromDocument).filter(Boolean);
+}
+
+module.exports = { getJson, setJson, listJson };
