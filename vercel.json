@@ -7,9 +7,9 @@
     { "src": "styles.css", "use": "@vercel/static" },
     { "src": "app.js", "use": "@vercel/static" }
   ],
-  "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/index?path=$1" },
-    { "source": "/join", "destination": "/index.html" },
-    { "source": "/join/:code", "destination": "/index.html" }
+  "routes": [
+    { "src": "/join", "dest": "/index.html" },
+    { "src": "/join/(\\d{6})", "dest": "/index.html" },
+    { "src": "/api/(.*)", "dest": "/api/index?path=$1" }
   ]
 }
