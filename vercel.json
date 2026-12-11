@@ -10,6 +10,6 @@
   "routes": [
     { "src": "/join", "dest": "/index.html" },
     { "src": "/join/(\\d{6})", "dest": "/index.html" },
-    { "src": "/api/(.*)", "dest": "/api/index?path=$1" }
+    { "src": "/api/(.*)", "dest": "/api/index.js?path=$1" }
   ]
 }
