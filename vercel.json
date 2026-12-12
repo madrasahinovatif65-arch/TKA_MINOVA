@@ -7,7 +7,8 @@
     { "src": "styles.css", "use": "@vercel/static" },
     { "src": "app.js", "use": "@vercel/static" },
     { "src": "join.css", "use": "@vercel/static" },
-    { "src": "mobile.css", "use": "@vercel/static" }
+    { "src": "mobile.css", "use": "@vercel/static" },
+    { "src": "auth.css", "use": "@vercel/static" }
   ],
   "routes": [
     { "src": "/join", "dest": "/index.html" },

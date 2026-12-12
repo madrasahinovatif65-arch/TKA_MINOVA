@@ -1,6 +1,6 @@
 'use strict';
 const KEY='tka-minova-data-v1',esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),clean=(v,n)=>String(v??'').trim().slice(0,n),today=()=>new Date().toISOString().slice(0,10);
-function load(){try{let d=JSON.parse(localStorage.getItem(KEY));return{classes:Array.isArray(d.classes)?d.classes:[],sessions:Array.isArray(d.sessions)?d.sessions:[],quizzes:Array.isArray(d.quizzes)?d.quizzes:[],grades:Array.isArray(d.grades)?d.grades:[]}}catch{return{classes:[],sessions:[],quizzes:[],grades:[]}}}let db=load(),view='dashboard',chosen=null,selectedClass=null;const save=()=>{localStorage.setItem(KEY,JSON.stringify(db));const body=JSON.stringify(db);fetch('/api/data',{method:'PUT',headers:{'Content-Type':'application/json'},body}).then(r=>{if(!r.ok)toast('Data gagal disimpan ke server. Tersimpan di browser ini saja.')}).catch(()=>toast('Server tidak terjangkau. Data tersimpan di browser ini saja.'))},sync=async()=>{try{const r=await fetch('/api/data');if(!r.ok)throw Error();const d=await r.json();if(!d||!Array.isArray(d.classes))return;db={classes:d.classes||[],sessions:d.sessions||[],quizzes:d.quizzes||[],grades:d.grades||[]};localStorage.setItem(KEY,JSON.stringify(db))}catch{}},cls=()=>db.classes.find(c=>c.id===chosen),app=document.querySelector('#app');
+function load(){try{let d=JSON.parse(localStorage.getItem(KEY));return{classes:Array.isArray(d.classes)?d.classes:[],sessions:Array.isArray(d.sessions)?d.sessions:[],quizzes:Array.isArray(d.quizzes)?d.quizzes:[],grades:Array.isArray(d.grades)?d.grades:[]}}catch{return{classes:[],sessions:[],quizzes:[],grades:[]}}}let db=load(),view='dashboard',chosen=null,selectedClass=null;const save=()=>{localStorage.setItem(KEY,JSON.stringify(db));const body=JSON.stringify(db);fetch('/api/data',{method:'PUT',headers:{'Content-Type':'application/json'},body}).then(r=>{if(r.status===401||r.status===403)return logout();if(!r.ok)toast('Data gagal disimpan ke server.')}).catch(()=>toast('Server tidak terjangkau. Perubahan hanya tersimpan di browser ini.'))},sync=async()=>{const r=await fetch('/api/data');if(r.status===401||r.status===403)return false;if(!r.ok)throw Error('Gagal memuat data');const d=await r.json();if(!d||!Array.isArray(d.classes))return false;db={classes:d.classes||[],sessions:d.sessions||[],quizzes:d.quizzes||[],grades:d.grades||[]};localStorage.setItem(KEY,JSON.stringify(db));return true},cls=()=>db.classes.find(c=>c.id===chosen),app=document.querySelector('#app');
 function toast(s){document.querySelector('.toast')?.remove();let e=document.createElement('div');e.className='toast';e.textContent=s;document.body.append(e);setTimeout(()=>e.remove(),2300)}
 function cards(){return db.classes.length?`<div class="class-grid">${db.classes.map(c=>`<article class="class-card"><div class="class-card-head"><div><h3>${esc(c.name)}</h3><span class="subject">${esc(c.subject)}${c.grade?' · '+esc(c.grade):''}</span></div><span class="class-icon">▤</span></div><div class="class-meta"><span>Tahun ajaran</span><strong>${esc(c.year||'—')}</strong><span>${c.students.length} siswa</span></div><div class="card-actions"><button class="button secondary" data-open="${c.id}">Daftar siswa</button><button class="button secondary" data-att="${c.id}">Presensi</button></div></article>`).join('')}</div>`:'<div class="empty"><b>Belum ada kelas</b><p>Buat kelas pertama untuk mulai mengelola siswa dan presensi.</p></div>'}
 function bind(){document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{chosen=b.dataset.open;view='classes';render()});document.querySelectorAll('[data-att]').forEach(b=>b.onclick=()=>{chosen=b.dataset.att;view='attendance';render()})}
@@ -14,7 +14,7 @@ function parseMatrix(rows){if(rows.length<2)throw Error('Tidak ada baris data di
 function validateImport(rows,c){const numbers=new Set(c.students.map(s=>s.number)),pins=new Set(c.students.map(s=>s.pin)),errors=[];for(const r of rows){if(!r.name||!Number.isInteger(r.number)||r.number<1||r.number>999||!/^[0-9]{4}$/.test(r.pin))errors.push(`Baris ${r.row}: nama, nomor 1–999, dan PIN 4 digit wajib valid.`);else if(numbers.has(r.number))errors.push(`Baris ${r.row}: nomor absen ${r.number} duplikat.`);else if(pins.has(r.pin))errors.push(`Baris ${r.row}: PIN duplikat.`);else{numbers.add(r.number);pins.add(r.pin)}}if(!rows.length)errors.push('Tidak ada siswa untuk diimpor.');return errors}
 function render(){document.querySelector('#breadcrumb').textContent=({attendance:'Kehadiran',classes:'Kelas saya',quizzes:'Dashboard kuis',grades:'Riwayat nilai'})[view]||'Ringkasan';if(view==='quizzes')return renderQuizzes();if(view==='grades')return renderGrades();if(view==='attendance')return attendance();if(view==='classes'&&chosen)return roster();if(view==='classes'){app.innerHTML=header('Kelas saya','Kelola daftar kelas dan data siswa.','<button class="button primary" id="add-class">＋ Buat kelas</button>')+cards();document.querySelector('#add-class').onclick=newClass;return bind()}let students=db.classes.reduce((n,c)=>n+c.students.length,0);app.innerHTML=header('Selamat datang di TKA MINOVa','Kelola ruang belajar dan pantau kegiatan kelas dari sini.',`<span class="date">◷ &nbsp; ${new Intl.DateTimeFormat('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date())}</span>`)+`<div class="stats"><article class="stat"><div class="stat-top">Total kelas<span class="stat-icon">▤</span></div><strong>${db.classes.length}</strong><small>Ruang belajar yang dikelola</small></article><article class="stat"><div class="stat-top">Total siswa<span class="stat-icon">♙</span></div><strong>${students}</strong><small>Siswa terdaftar di kelas</small></article><article class="stat"><div class="stat-top">Sesi presensi<span class="stat-icon">◷</span></div><strong>${db.sessions.length}</strong><small>Sesi kehadiran tercatat</small></article></div><div class="section-head"><div><h2>Kelas saya</h2><p>Akses daftar siswa dan kelola kehadiran kelas.</p></div><button class="button primary" id="add-class">＋ Buat kelas</button></div>${cards()}`;document.querySelector('#add-class').onclick=newClass;bind()}
 let currentQuizPreview=null;
-function renderQuizzes(){const qs=db.quizzes.filter(q=>!selectedClass||q.classId===selectedClass);app.innerHTML=header('Dashboard kuis','Kelola daftar kuis kelas dan pantau nilai yang sudah dicatat.','<button class="button primary" id="new-quiz">＋ Unggah HTML kuis</button> <button class="button secondary" id="create-session">Bagikan ke murid</button>')+`<div class="stats"><article class="stat"><div class="stat-top">Total kuis<span class="stat-icon">✎</span></div><strong>${qs.length}</strong><small>Kuis tersimpan</small></article><article class="stat"><div class="stat-top">Nilai tercatat<span class="stat-icon">▥</span></div><strong>${db.grades.filter(g=>qs.some(q=>q.id===g.quizId)).length}</strong><small>Entri nilai dari kuis</small></article><article class="stat"><div class="stat-top">Kelas aktif<span class="stat-icon">▤</span></div><strong>${db.classes.length}</strong><small>Kelas yang tersedia</small></article></div><div class="section-head"><div><h2>Bank kuis</h2><p>Kuis lokal untuk pencatatan; pelaksanaan dan penilaian otomatis belum tersedia.</p></div>${db.classes.length>1?`<select id="quiz-filter"><option value="">Semua kelas</option>${db.classes.map(c=>`<option value="${c.id}" ${selectedClass===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`:''}</div>${qs.length?`<div class="table-wrap"><table><thead><tr><th>JUDUL KUIS</th><th>KELAS</th><th>TANGGAL</th><th>DURASI</th><th>HASIL</th><th></th></tr></thead><tbody>${qs.map(q=>`<tr><td class="student-name">${esc(q.title)}</td><td>${esc(db.classes.find(c=>c.id===q.classId)?.name||'Kelas dihapus')}</td><td>${esc(q.date)}</td><td>${esc(q.filename||'—')} · ${q.duration} menit</td><td>${db.grades.filter(g=>g.quizId===q.id).length} nilai</td><td>${q.html?`<button class="button secondary" data-quiz-preview="${q.id}">Mode siswa</button> `:''}<button class="button secondary" data-quiz-grade="${q.id}">Catat nilai</button> <button class="button secondary" data-quiz-delete="${q.id}">Hapus</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty"><b>Belum ada kuis</b><p>Buat kuis untuk kelas. Nilai siswa dapat dicatat setelah kuis dibuat.</p></div>'}`;document.querySelector('#new-quiz').onclick=openQuizUpload;document.querySelector('#create-session').onclick=openLiveSession;document.querySelector('#quiz-filter')?.addEventListener('change',e=>{selectedClass=e.target.value||null;render()});document.querySelectorAll('[data-quiz-preview]').forEach(b=>b.onclick=()=>openStudentPreview(b.dataset.quizPreview));document.querySelectorAll('[data-quiz-grade]').forEach(b=>b.onclick=()=>openGradeDialog(b.dataset.quizGrade));document.querySelectorAll('[data-quiz-delete]').forEach(b=>b.onclick=()=>{if(confirm('Hapus kuis ini dan nilai terkait?')){db.quizzes=db.quizzes.filter(q=>q.id!==b.dataset.quizDelete);db.grades=db.grades.filter(g=>g.quizId!==b.dataset.quizDelete);save();render();toast('Kuis dihapus')}})}
+function renderQuizzes(){const qs=db.quizzes.filter(q=>!selectedClass||q.classId===selectedClass);app.innerHTML=header('Dashboard kuis','Kelola daftar kuis kelas dan pantau nilai yang sudah dicatat.','<button class="button primary" id="new-quiz">＋ Unggah HTML kuis</button> <button class="button secondary" id="create-session">Bagikan ke murid</button>')+`<div class="stats"><article class="stat"><div class="stat-top">Total kuis<span class="stat-icon">✎</span></div><strong>${qs.length}</strong><small>Kuis tersimpan</small></article><article class="stat"><div class="stat-top">Nilai tercatat<span class="stat-icon">▥</span></div><strong>${db.grades.filter(g=>qs.some(q=>q.id===g.quizId)).length}</strong><small>Entri nilai dari kuis</small></article><article class="stat"><div class="stat-top">Kelas aktif<span class="stat-icon">▤</span></div><strong>${db.classes.length}</strong><small>Kelas yang tersedia</small></article></div><div class="section-head"><div><h2>Bank kuis</h2><p>Kuis lokal untuk pencatatan; pelaksanaan dan penilaian otomatis belum tersedia.</p></div>${db.classes.length>1?`<select id="quiz-filter"><option value="">Semua kelas</option>${db.classes.map(c=>`<option value="${c.id}" ${selectedClass===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`:''}</div>${qs.length?`<div class="table-wrap"><table><thead><tr><th>JUDUL KUIS</th><th>KELAS</th><th>TANGGAL</th><th>DURASI</th><th>HASIL</th><th></th></tr></thead><tbody>${qs.map(q=>`<tr><td class="student-name">${esc(q.title)}</td><td>${esc(db.classes.find(c=>c.id===q.classId)?.name||'Kelas dihapus')}</td><td>${esc(q.date)}</td><td>${esc(q.filename||'—')} · ${q.duration} menit</td><td>${db.grades.filter(g=>g.quizId===q.id).length} nilai</td><td>${q.html?`<button class="button secondary" data-quiz-preview="${q.id}">Mode siswa</button> `:''}<button class="button ${q.published?'primary':'secondary'}" data-quiz-publish="${q.id}">${q.published?'Aktif':'Bagikan'}</button> <button class="button secondary" data-quiz-attempts="${q.id}">Hasil murid</button> <button class="button secondary" data-quiz-grade="${q.id}">Catat nilai</button> <button class="button secondary" data-quiz-delete="${q.id}">Hapus</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty"><b>Belum ada kuis</b><p>Buat kuis untuk kelas. Nilai siswa dapat dicatat setelah kuis dibuat.</p></div>'}`;document.querySelector('#new-quiz').onclick=openQuizUpload;document.querySelector('#create-session').onclick=openLiveSession;document.querySelector('#quiz-filter')?.addEventListener('change',e=>{selectedClass=e.target.value||null;render()});document.querySelectorAll('[data-quiz-publish]').forEach(b=>b.onclick=()=>toggleQuizPublish(b.dataset.quizPublish));document.querySelectorAll('[data-quiz-attempts]').forEach(b=>b.onclick=()=>showQuizAttempts(b.dataset.quizAttempts));document.querySelectorAll('[data-quiz-preview]').forEach(b=>b.onclick=()=>openStudentPreview(b.dataset.quizPreview));document.querySelectorAll('[data-quiz-grade]').forEach(b=>b.onclick=()=>openGradeDialog(b.dataset.quizGrade));document.querySelectorAll('[data-quiz-delete]').forEach(b=>b.onclick=()=>{if(confirm('Hapus kuis ini dan nilai terkait?')){db.quizzes=db.quizzes.filter(q=>q.id!==b.dataset.quizDelete);db.grades=db.grades.filter(g=>g.quizId!==b.dataset.quizDelete);save();render();toast('Kuis dihapus')}})}
 function renderGrades(){const rows=db.grades.filter(g=>!selectedClass||g.classId===selectedClass).sort((a,b)=>b.date.localeCompare(a.date)),sum=rows.reduce((n,g)=>n+g.score,0),students=new Set(rows.map(g=>g.studentId));app.innerHTML=header('Riwayat nilai','Nilai siswa, kuis, tanggal, dan rata-rata hasil yang tercatat.',db.classes.length?'<button class="button primary" id="new-grade">＋ Catat nilai</button>':'')+`<div class="stats"><article class="stat"><div class="stat-top">Entri nilai<span class="stat-icon">▥</span></div><strong>${rows.length}</strong><small>Nilai tersimpan</small></article><article class="stat"><div class="stat-top">Rata-rata kelas<span class="stat-icon">◷</span></div><strong>${rows.length?(sum/rows.length).toFixed(1):'—'}</strong><small>Rata-rata seluruh entri</small></article><article class="stat"><div class="stat-top">Siswa dinilai<span class="stat-icon">♙</span></div><strong>${students.size}</strong><small>Dengan riwayat nilai</small></article></div><div class="section-head"><div><h2>Riwayat perolehan nilai</h2><p>Riwayat tersimpan lokal pada browser ini.</p></div>${db.classes.length>1?`<select id="grade-filter"><option value="">Semua kelas</option>${db.classes.map(c=>`<option value="${c.id}" ${selectedClass===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`:''}</div>${rows.length?`<div class="table-wrap"><table><thead><tr><th>TANGGAL</th><th>SISWA</th><th>KELAS</th><th>KUIS</th><th>NILAI</th><th>RATA-RATA SISWA</th><th>CATATAN</th></tr></thead><tbody>${rows.map(g=>{const own=rows.filter(x=>x.studentId===g.studentId);return `<tr><td>${esc(g.date)}</td><td class="student-name">${esc(db.classes.flatMap(c=>c.students).find(s=>s.id===g.studentId)?.name||'Siswa dihapus')}</td><td>${esc(db.classes.find(c=>c.id===g.classId)?.name||'Kelas dihapus')}</td><td>${esc(db.quizzes.find(q=>q.id===g.quizId)?.title||'Manual')}</td><td><span class="grade-score ${g.score>=75?'good':'low'}">${g.score}</span></td><td>${(own.reduce((n,x)=>n+x.score,0)/own.length).toFixed(1)}</td><td>${esc(g.note||'—')}</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty"><b>Belum ada riwayat nilai</b><p>Gunakan tombol Catat nilai untuk menyimpan hasil siswa.</p></div>'}`;document.querySelector('#new-grade')?.addEventListener('click',()=>openGradeDialog());document.querySelector('#grade-filter')?.addEventListener('change',e=>{selectedClass=e.target.value||null;render()})}
 let activeLiveCode=null,livePoll=null;
 function openLiveSession(){const available=db.quizzes.filter(q=>q.html);if(!available.length)return toast('Unggah HTML kuis terlebih dahulu.');const select=document.querySelector('#live-session-quiz');select.innerHTML=available.map(q=>`<option value="${q.id}">${esc(q.title)}</option>`).join('');document.querySelector('#live-session-title').value=available[0].title;document.querySelector('#live-session-result').textContent='';showDialog(document.querySelector('#live-session-dialog'))}
@@ -40,7 +40,7 @@ document.querySelectorAll('[data-close-dialog]').forEach(b=>b.onclick=()=>docume
 document.querySelector('#student-import-file').onchange=async e=>{const file=e.target.files[0],c=cls();e.target.value='';if(!file||!c)return;try{const rows=/\.xlsx$/i.test(file.name)?await parseXlsx(await file.arrayBuffer()):/\.csv$/i.test(file.name)?parseCSV(await file.text()):(()=>{throw Error('Pilih file .xlsx atau .csv.')})();const errors=validateImport(rows,c),preview=document.querySelector('#import-preview'),button=document.querySelector('#confirm-import');pendingStudents=errors.length?[]:rows;preview.innerHTML=errors.length?`<b>${errors.length} masalah ditemukan:</b><ul>${errors.slice(0,8).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>${errors.length>8?`<p>dan ${errors.length-8} masalah lain.</p>`:''}`:`<b>${rows.length} siswa siap diimpor.</b><p>Nomor, nama, dan PIN sudah lolos validasi.</p>`;button.disabled=errors.length>0;document.querySelector('#import-dialog').showModal()}catch(error){toast(error.message||'File gagal dibaca.')} };
 document.querySelector('#import-form').onsubmit=e=>{e.preventDefault();const c=cls();if(!c||!pendingStudents.length)return;const errors=validateImport(pendingStudents,c);if(errors.length)return toast(errors[0]);c.students.push(...pendingStudents.map(s=>({id:crypto.randomUUID(),number:s.number,name:s.name,pin:s.pin})));const count=pendingStudents.length;pendingStudents=[];save();document.querySelector('#import-dialog').close();render();toast(`${count} siswa berhasil diimpor`)};
 document.querySelector('#import-dialog').addEventListener('close',()=>{pendingStudents=[];document.querySelector('#student-import-file').value='';document.querySelector('#import-preview').textContent='';document.querySelector('#confirm-import').disabled=true});
-for(const id of ['class-dialog','student-dialog','import-dialog','quiz-dialog','grade-dialog','student-preview-dialog'])document.querySelector('#'+id).addEventListener('click',e=>{if(e.target===e.currentTarget)closeDialog(e.currentTarget)});function attendance(){let c=cls();if(!c){app.innerHTML=header('Kehadiran','Pilih kelas untuk mencatat presensi.')+cards();return bind()}let date=document.querySelector('#att-date')?.value||today(),s=db.sessions.find(x=>x.classId===c.id&&x.date===date);app.innerHTML=header(esc(c.name),'Presensi '+esc(c.subject),'<button class="button secondary" id="back">← Pilih kelas</button>')+`<div class="section-head"><div><h2>${c.students.length} siswa</h2><p>H Hadir · S Sakit · I Izin · A Alpa</p></div></div><div class="attendance-toolbar"><input id="topic" maxlength="120" placeholder="Topik pertemuan" value="${esc(s?.topic||'')}"><input id="att-date" type="date" value="${esc(date)}"><button class="button secondary" id="all">Tandai semua hadir</button><button class="button primary" id="save-att">Simpan presensi</button></div>${c.students.length?`<div class="table-wrap"><table><thead><tr><th>NO. ABSEN</th><th>NAMA SISWA</th><th>STATUS</th><th>CATATAN</th></tr></thead><tbody>${[...c.students].sort((a,b)=>a.number-b.number).map(x=>`<tr><td>${x.number}</td><td class="student-name">${esc(x.name)}</td><td><select data-status="${x.id}"><option value="H" ${(!s?.records[x.id]||s.records[x.id].status==='H')?'selected':''}>Hadir</option><option value="S" ${s?.records[x.id]?.status==='S'?'selected':''}>Sakit</option><option value="I" ${s?.records[x.id]?.status==='I'?'selected':''}>Izin</option><option value="A" ${s?.records[x.id]?.status==='A'?'selected':''}>Alpa</option></select></td><td><input data-note="${x.id}" maxlength="140" placeholder="Catatan (opsional)" value="${esc(s?.records[x.id]?.note||'')}"></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty"><b>Belum ada siswa</b><p>Tambahkan siswa ke kelas terlebih dahulu.</p></div>'}`;document.querySelector('#back').onclick=()=>{chosen=null;render()};document.querySelector('#att-date').onchange=()=>render();document.querySelector('#all').onclick=()=>document.querySelectorAll('[data-status]').forEach(x=>x.value='H');document.querySelector('#save-att').onclick=()=>{let d=document.querySelector('#att-date').value;if(!d)return toast('Pilih tanggal pertemuan.');let session=db.sessions.find(x=>x.classId===c.id&&x.date===d);if(!session){session={id:crypto.randomUUID(),classId:c.id,date:d,topic:'',records:{}};db.sessions.push(session)}session.topic=clean(document.querySelector('#topic').value,120);for(let x of c.students)session.records[x.id]={status:document.querySelector(`[data-status="${CSS.escape(x.id)}"]`).value,note:clean(document.querySelector(`[data-note="${CSS.escape(x.id)}"]`).value,140)};save();render();toast('Presensi berhasil disimpan')}}
+for(const id of ['class-dialog','student-dialog','import-dialog','quiz-dialog','grade-dialog','student-preview-dialog','attempts-dialog'])document.querySelector('#'+id).addEventListener('click',e=>{if(e.target===e.currentTarget)closeDialog(e.currentTarget)});function attendance(){let c=cls();if(!c){app.innerHTML=header('Kehadiran','Pilih kelas untuk mencatat presensi.')+cards();return bind()}let date=document.querySelector('#att-date')?.value||today(),s=db.sessions.find(x=>x.classId===c.id&&x.date===date);app.innerHTML=header(esc(c.name),'Presensi '+esc(c.subject),'<button class="button secondary" id="back">← Pilih kelas</button>')+`<div class="section-head"><div><h2>${c.students.length} siswa</h2><p>H Hadir · S Sakit · I Izin · A Alpa</p></div></div><div class="attendance-toolbar"><input id="topic" maxlength="120" placeholder="Topik pertemuan" value="${esc(s?.topic||'')}"><input id="att-date" type="date" value="${esc(date)}"><button class="button secondary" id="all">Tandai semua hadir</button><button class="button primary" id="save-att">Simpan presensi</button></div>${c.students.length?`<div class="table-wrap"><table><thead><tr><th>NO. ABSEN</th><th>NAMA SISWA</th><th>STATUS</th><th>CATATAN</th></tr></thead><tbody>${[...c.students].sort((a,b)=>a.number-b.number).map(x=>`<tr><td>${x.number}</td><td class="student-name">${esc(x.name)}</td><td><select data-status="${x.id}"><option value="H" ${(!s?.records[x.id]||s.records[x.id].status==='H')?'selected':''}>Hadir</option><option value="S" ${s?.records[x.id]?.status==='S'?'selected':''}>Sakit</option><option value="I" ${s?.records[x.id]?.status==='I'?'selected':''}>Izin</option><option value="A" ${s?.records[x.id]?.status==='A'?'selected':''}>Alpa</option></select></td><td><input data-note="${x.id}" maxlength="140" placeholder="Catatan (opsional)" value="${esc(s?.records[x.id]?.note||'')}"></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty"><b>Belum ada siswa</b><p>Tambahkan siswa ke kelas terlebih dahulu.</p></div>'}`;document.querySelector('#back').onclick=()=>{chosen=null;render()};document.querySelector('#att-date').onchange=()=>render();document.querySelector('#all').onclick=()=>document.querySelectorAll('[data-status]').forEach(x=>x.value='H');document.querySelector('#save-att').onclick=()=>{let d=document.querySelector('#att-date').value;if(!d)return toast('Pilih tanggal pertemuan.');let session=db.sessions.find(x=>x.classId===c.id&&x.date===d);if(!session){session={id:crypto.randomUUID(),classId:c.id,date:d,topic:'',records:{}};db.sessions.push(session)}session.topic=clean(document.querySelector('#topic').value,120);for(let x of c.students)session.records[x.id]={status:document.querySelector(`[data-status="${CSS.escape(x.id)}"]`).value,note:clean(document.querySelector(`[data-note="${CSS.escape(x.id)}"]`).value,140)};save();render();toast('Presensi berhasil disimpan')}}
 function initJoinPage(){
   const pathMatch=location.pathname.match(/^\/join(?:\/(\d{6}))?\/?$/);
   if(!pathMatch)return;
@@ -141,4 +141,179 @@ function initJoinPage(){
     });
   }
 }
-initJoinPage();sync().then(render);if(esc('<test>')!=='&lt;test&gt;')throw Error('Input escaping self-check failed');console.info('Self-check passed: HTML input is escaped.');
+async function toggleQuizPublish(quizId){
+  const quiz=db.quizzes.find(q=>q.id===quizId);
+  if(!quiz)return;
+  if(!quiz.html)return toast('Unggah file HTML kuis dulu.');
+  try{
+    const r=await fetch('/api/quiz/'+encodeURIComponent(quizId)+'/publish',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({published:!quiz.published})});
+    const data=await r.json();
+    if(!r.ok)throw Error(data.error||'Gagal mengubah status');
+    quiz.published=data.published;
+    localStorage.setItem(KEY,JSON.stringify(db));
+    render();
+    toast(data.published?'Kuis dibagikan ke murid':'Kuis disembunyikan dari murid');
+  }catch(error){toast(error.message)}
+}
+async function showQuizAttempts(quizId){
+  const dialog=document.querySelector('#attempts-dialog'),body=document.querySelector('#attempts-body');
+  dialog.querySelector('h2').textContent=db.quizzes.find(q=>q.id===quizId)?.title||'Hasil murid';
+  body.textContent='Memuat…';
+  showDialog(dialog);
+  try{
+    const r=await fetch('/api/quiz-attempts?quizId='+encodeURIComponent(quizId));
+    const data=await r.json();
+    if(!r.ok)throw Error(data.error||'Gagal memuat hasil');
+    body.innerHTML=data.attempts.length?`<div class="table-wrap"><table><thead><tr><th>NO</th><th>NAMA</th><th>NILAI</th><th>DIKIRIM</th></tr></thead><tbody>${data.attempts.sort((a,b)=>(a.number||0)-(b.number||0)).map(a=>`<tr><td>${esc(a.number??'—')}</td><td class="student-name">${esc(a.name)}</td><td>${a.score==null?'—':'<span class="grade-score '+(a.score>=75?'good':'low')+'">'+esc(a.score)+'</span>'}</td><td>${esc(new Date(a.submittedAt).toLocaleString('id-ID'))}</td></tr>`).join('')}</tbody></table></div>`:'<p class="import-help">Belum ada murid yang mengirim jawaban kuis ini.</p>';
+  }catch(error){body.textContent=error.message}
+}
+
+// --- Session bootstrap: three shells (login, student, admin) share one page. ---
+const shell=id=>document.querySelector('#'+id);
+function hideShells(){for(const id of ['login-page','student-home','admin-shell','student-join-page'])shell(id).hidden=true}
+async function logout(){await fetch('/api/logout',{method:'POST'}).catch(()=>{});location.href='/';}
+function showLogin(message){
+  hideShells();shell('login-page').hidden=false;
+  document.querySelector('#login-status').textContent=message||'Pilih peran untuk melanjutkan.';
+  document.querySelector('#login-status').classList.toggle('login-error',Boolean(message));
+  fillClassOptions();
+}
+async function fillClassOptions(){
+  const select=document.querySelector('#login-class');
+  try{
+    const r=await fetch('/api/classes');
+    if(!r.ok)throw Error();
+    const list=await r.json();
+    select.innerHTML=list.classes.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}${c.subject?' · '+esc(c.subject):''}</option>`).join('')||'<option value="">Belum ada kelas</option>';
+  }catch{
+    select.innerHTML='<option value="">Kelas tidak dapat dimuat</option>';
+  }
+}
+let loginRole='student';
+document.querySelectorAll('.login-tab').forEach(tab=>tab.onclick=()=>{
+  loginRole=tab.dataset.role;
+  document.querySelectorAll('.login-tab').forEach(t=>t.classList.toggle('active',t===tab));
+  document.querySelector('#login-student').hidden=loginRole!=='student';
+  document.querySelector('#login-admin').hidden=loginRole!=='admin';
+});
+document.querySelector('#login-form').onsubmit=async e=>{
+  e.preventDefault();
+  const payload=loginRole==='admin'
+    ?{role:'admin',password:document.querySelector('#login-password').value}
+    :{role:'student',classId:document.querySelector('#login-class').value,number:Number(document.querySelector('#login-number').value),pin:document.querySelector('#login-pin').value};
+  const button=e.currentTarget.querySelector('button[type=submit]');
+  button.disabled=true;
+  try{
+    const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const data=await r.json();
+    if(!r.ok)throw Error(data.error||'Gagal masuk.');
+    document.querySelector('#login-password').value='';
+    document.querySelector('#login-pin').value='';
+    await boot();
+  }catch(error){
+    document.querySelector('#login-status').textContent=error.message;
+    document.querySelector('#login-status').classList.add('login-error');
+  }finally{button.disabled=false}
+};
+document.querySelector('#admin-logout').onclick=logout;
+document.querySelector('#student-logout').onclick=logout;
+
+function showAdmin(){
+  hideShells();shell('admin-shell').hidden=false;
+  document.querySelector('.sidebar').hidden=false;
+  return sync().then(ok=>{if(!ok)return logout();render()});
+}
+
+async function showStudent(me){
+  hideShells();shell('student-home').hidden=false;
+  document.querySelector('.sidebar').hidden=true;
+  document.querySelector('#student-name').textContent='Halo, '+me.name;
+  document.querySelector('#student-class').textContent=me.className||'';
+  const list=document.querySelector('#student-quizzes');
+  list.innerHTML='<p class="quiz-empty">Memuat kuis…</p>';
+  try{
+    const r=await fetch('/api/student/quizzes');
+    if(!r.ok)throw Error();
+    const data=await r.json();
+    document.querySelector('#student-name').textContent='Halo, '+data.student.name;
+    list.innerHTML=data.quizzes.length?data.quizzes.map(q=>`<article class="quiz-item${q.submitted?' done':''}"><div class="quiz-info"><b>${esc(q.title)}</b><small>${q.duration} menit · ${esc(q.date)}${q.submitted?' · sudah dikirim':''}</small></div><button class="button ${q.submitted?'secondary':'primary'}" data-quiz="${esc(q.id)}">${q.submitted?'Lihat':'Kerjakan'}</button></article>`).join('')
+      :'<p class="quiz-empty">Belum ada kuis yang dibagikan guru. Coba muat ulang nanti.</p>';
+    list.querySelectorAll('[data-quiz]').forEach(b=>b.onclick=()=>openStudentQuiz(b.dataset.quiz));
+  }catch{
+    list.innerHTML='<p class="quiz-empty">Gagal memuat daftar kuis. Periksa koneksi lalu muat ulang.</p>';
+  }
+}
+
+// Full-screen quiz for a logged-in student: same chrome as the /join flow.
+let quizTimer=null,quizState=null;
+async function openStudentQuiz(quizId){
+  const page=shell('student-join-page');
+  try{
+    const r=await fetch('/api/student/quiz/'+encodeURIComponent(quizId));
+    const quiz=await r.json();
+    if(!r.ok)throw Error(quiz.error||'Kuis tidak tersedia.');
+    hideShells();page.hidden=false;page.classList.remove('form-stage');
+    document.querySelector('#join-title').textContent=quiz.title;
+    document.querySelector('#join-meta').textContent=quiz.duration+' menit · '+(quiz.attempt?'sudah dikirim':'dikerjakan');
+    document.querySelector('#join-form').hidden=true;
+    document.querySelector('#join-done').hidden=!quiz.attempt;
+    document.querySelector('#join-frame').hidden=Boolean(quiz.attempt);
+    document.querySelector('#join-foot').hidden=Boolean(quiz.attempt);
+    const frame=document.querySelector('#join-frame');
+    frame.srcdoc=quiz.html;
+    quizState={quizId,submitted:Boolean(quiz.attempt)};
+    document.querySelector('#join-progress').textContent=quiz.attempt?'Jawaban sudah terkirim':'Jawaban belum dikirim';
+    document.querySelector('#join-timer').hidden=true;
+    clearInterval(quizTimer);
+    const start=quiz.attempt?null:Date.now()+quiz.duration*60000;
+    const tick=()=>{if(!start)return;const left=Math.max(0,start-Date.now());const el=document.querySelector('#join-timer');el.hidden=false;el.textContent=String(Math.floor(left/60000)).padStart(2,'0')+':'+String(Math.floor(left%60000/1000)).padStart(2,'0');el.classList.toggle('low',left<=300000);if(!left){clearInterval(quizTimer);submitStudentQuiz(true)}};
+    if(start){tick();quizTimer=setInterval(tick,1000)}
+  }catch(error){
+    hideShells();shell('student-home').hidden=false;
+    document.querySelector('#student-quizzes').insertAdjacentHTML('afterbegin','<p class="quiz-empty">'+esc(error.message)+'</p>');
+  }
+}
+async function submitStudentQuiz(auto){
+  if(!quizState||quizState.submitted)return;
+  const button=document.querySelector('#join-submit'),progress=document.querySelector('#join-progress');
+  button.disabled=true;progress.textContent=auto?'Waktu habis, mengirim…':'Mengirim jawaban…';
+  try{
+    const r=await fetch('/api/student/quiz/'+encodeURIComponent(quizState.quizId),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({result:window.__lastQuizResult??null})});
+    if(!r.ok)throw Error();
+    quizState.submitted=true;clearInterval(quizTimer);
+    document.querySelector('#join-timer').hidden=true;
+    document.querySelector('#join-frame').hidden=true;
+    document.querySelector('#join-foot').hidden=true;
+    document.querySelector('#join-done').hidden=false;
+    document.querySelector('#join-title').textContent='Jawaban terkirim';
+  }catch{
+    button.disabled=false;progress.textContent='Gagal mengirim. Periksa sinyal lalu coba lagi.';
+  }
+}
+document.querySelector('#join-submit').addEventListener('click',()=>{
+  if(quizState)submitStudentQuiz(false);
+});
+window.addEventListener('message',e=>{
+  if(e.data?.type!=='tka-submit')return;
+  window.__lastQuizResult=e.data.result??null;
+  const progress=document.querySelector('#join-progress');
+  if(progress)progress.textContent='Jawaban diterima, mengirim…';
+  if(quizState)submitStudentQuiz(true);
+});
+
+async function boot(){
+  const path=location.pathname;
+  if(/^\/join(?:\/\d{6})?\/?$/.test(path)){hideShells();initJoinPage();return}
+  document.querySelector('.sidebar').hidden=true;
+  let me=null;
+  try{
+    const r=await fetch('/api/me');
+    if(r.ok)me=await r.json();
+  }catch{}
+  if(!me)return showLogin();
+  if(me.role==='admin')return showAdmin();
+  return showStudent(me);
+}
+boot();
+if(esc('<test>')!=='&lt;test&gt;')throw Error('Input escaping self-check failed');
+console.info('Self-check passed: HTML input is escaped.');

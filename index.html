@@ -8,8 +8,38 @@
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/join.css">
   <link rel="stylesheet" href="/mobile.css">
+  <link rel="stylesheet" href="/auth.css">
 </head>
 <body>
+  <main id="login-page" class="login-page" hidden>
+    <form id="login-form" class="login-card" novalidate>
+      <span class="brand-mark">M</span>
+      <span class="eyebrow">TKA MINOVA</span>
+      <h1>Masuk</h1>
+      <p id="login-status">Pilih peran untuk melanjutkan.</p>
+      <div class="login-tabs" role="tablist">
+        <button type="button" class="login-tab active" data-role="student" role="tab">Murid</button>
+        <button type="button" class="login-tab" data-role="admin" role="tab">Admin</button>
+      </div>
+      <div id="login-student" class="login-fields">
+        <label>Kelas<select id="login-class" required></select></label>
+        <label>Nomor absen<input id="login-number" type="number" min="1" max="999" inputmode="numeric" required placeholder="1"></label>
+        <label>PIN (4 digit)<input id="login-pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required placeholder="1234" autocomplete="current-password"></label>
+      </div>
+      <div id="login-admin" class="login-fields" hidden>
+        <label>Password admin<input id="login-password" type="password" required autocomplete="current-password" placeholder="Password"></label>
+      </div>
+      <button class="button primary" type="submit">Masuk</button>
+    </form>
+  </main>
+  <main id="student-home" class="student-home" hidden>
+    <header class="student-head">
+      <div><span class="eyebrow">TKA MINOVA · MURID</span><h1 id="student-name">Halo</h1><p id="student-class"></p></div>
+      <button id="student-logout" class="button secondary" type="button">Keluar</button>
+    </header>
+    <h2 class="student-subtitle">Kuis tersedia</h2>
+    <div id="student-quizzes" class="quiz-list"></div>
+  </main>
   <main id="student-join-page" class="student-join-page" hidden>
     <header class="join-bar" id="join-bar">
       <div class="join-bar-text"><b id="join-title">Ikut kuis</b><small id="join-meta">TKA MINOVA · MODE SISWA</small></div>
@@ -44,11 +74,12 @@
     <div class="sidebar-note"><span class="note-icon">✦</span><b>Belajar lebih terarah</b><p>Kelola kelas dan pantau progres siswa dalam satu tempat.</p></div>
     <div class="profile"><div class="avatar">G</div><span><b>Guru</b><small>Pengelola kelas</small></span><span class="profile-dots">•••</span></div>
   </aside>
-  <main class="main">
-    <header class="topbar"><div class="crumb">Ruang kerja <span>/</span> <b id="breadcrumb">Ringkasan</b></div><div class="top-actions"><span class="local-pill"><i></i> Tersimpan di perangkat ini</span><div class="avatar small">G</div></div></header>
+  <main class="main" id="admin-shell" hidden>
+    <header class="topbar"><div class="crumb">Ruang kerja <span>/</span> <b id="breadcrumb">Ringkasan</b></div><div class="top-actions"><span class="local-pill"><i></i> Tersimpan di cloud</span><button id="admin-logout" class="button secondary" type="button">Keluar</button><div class="avatar small">G</div></div></header>
     <section class="page" id="app"></section>
   </main>
   <dialog id="live-session-dialog"><form id="live-session-form" novalidate><div class="dialog-head"><div><span class="eyebrow">BAGIKAN KE MURID</span><h2>Buat sesi lokal</h2></div><button class="icon-button" type="button" data-close-dialog="live-session-dialog">×</button></div><p class="import-help">Pastikan guru dan murid berada pada Wi-Fi yang sama. Murid dapat membuka tautan ini atau <b>IP-KOMPUTER-GURU:3000</b> lalu memasukkan kode. Sesi dan jawaban sementara di memori server aktif maksimal 8 jam.</p><label>Judul sesi<input id="live-session-title" required maxlength="100"></label><label>Kuis HTML<select id="live-session-quiz" required></select></label><div id="live-session-result" class="import-preview"></div><div class="dialog-actions"><button class="button secondary" type="button" data-close-dialog="live-session-dialog">Batal</button><button id="create-live-session" class="button primary" type="submit">Buat kode & tautan</button></div></form></dialog>
+  <dialog id="attempts-dialog"><div class="dialog-head"><div><span class="eyebrow">HASIL MURID</span><h2>Hasil murid</h2></div><button class="icon-button" type="button" data-close-dialog="attempts-dialog" aria-label="Tutup">×</button></div><div id="attempts-body" class="import-preview" style="max-height:60vh"></div></dialog>
   <input id="quiz-html-file" type="file" accept=".html,.htm,text/html" hidden>
   <dialog id="student-preview-dialog" class="student-preview-dialog"><form id="student-preview-form" novalidate><div class="dialog-head"><div><span class="eyebrow">MODE PRATINJAU SISWA</span><h2 id="student-preview-title">Pratinjau kuis</h2></div><button class="icon-button" type="button" data-close-dialog="student-preview-dialog" aria-label="Tutup">×</button></div><label>Nama siswa<input id="preview-student-name" maxlength="80" required placeholder="Masukkan nama untuk mulai"></label><div class="dialog-actions"><button class="button secondary" type="button" data-close-dialog="student-preview-dialog">Tutup</button><button class="button primary" type="submit">Mulai kuis</button></div></form><iframe id="student-quiz-frame" title="Pratinjau kuis siswa" sandbox="allow-scripts allow-forms"></iframe></dialog>
   <dialog id="quiz-import-dialog"><form id="quiz-import-form" novalidate><div class="dialog-head"><div><span class="eyebrow">BANK KUIS</span><h2>Unggah file HTML kuis</h2></div><button class="icon-button" type="button" data-close-dialog="quiz-import-dialog" aria-label="Tutup">×</button></div><label>Judul kuis<input id="quiz-html-title" maxlength="100" required placeholder="Judul kuis"></label><label>Kelas<select id="quiz-html-class" required></select></label><label>Durasi (menit)<input id="quiz-html-duration" type="number" min="1" max="240" value="30" required></label><input id="quiz-html-date" type="hidden"><div id="quiz-html-info" class="import-preview">Pilih satu file HTML. Batas ukuran 1 MB.</div><div class="dialog-actions"><button class="button secondary" type="button" data-close-dialog="quiz-import-dialog">Batal</button><button class="button primary" type="submit" id="save-html-quiz" disabled>Simpan kuis</button></div></form></dialog>

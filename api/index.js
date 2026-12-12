@@ -1,8 +1,10 @@
 ﻿'use strict';
 const crypto = require('node:crypto');
 const store = require('./_firestore');
+const auth = require('./_auth');
 const limit = 1024 * 1024;
 const STATE = 'app/state';
+const COOKIE = 'tka_session';
 
 // Firestore when credentials exist, in-memory otherwise (local dev without creds).
 const hasDb = () => Boolean(process.env.FIREBASE_SERVICE_ACCOUNT || process.env.FIREBASE_PROJECT_ID);
@@ -21,9 +23,9 @@ const db = {
   },
 };
 
-function reply(res, status, data) {
+function reply(res, status, data, headers = {}) {
   if (res.headersSent) return;
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' });
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store', ...headers });
   res.end(JSON.stringify(data));
 }
 
@@ -43,6 +45,21 @@ function readJson(req) {
 
 const sessionPath = (code) => `sessions/${code}`;
 const attemptsPath = (code) => `sessions/${code}/attempts`;
+const quizAttemptPath = (classId, quizId, studentId) => `quizAttempts/${classId}/${quizId}/${studentId}`;
+
+const session = (req) => auth.verify(auth.readCookie(req, COOKIE));
+const setSession = (token, maxAge) => `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(maxAge / 1000)}${process.env.VERCEL ? '; Secure' : ''}`;
+const clearSession = () => `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${process.env.VERCEL ? '; Secure' : ''}`;
+
+const adminPassword = () => process.env.ADMIN_PASSWORD || (process.env.VERCEL ? null : 'admin');
+
+async function state() {
+  const data = await db.get(STATE);
+  return {
+    classes: Array.isArray(data?.classes) ? data.classes : [],
+    quizzes: Array.isArray(data?.quizzes) ? data.quizzes : [],
+  };
+}
 
 async function createSession(body) {
   const valid = typeof body.title === 'string' && body.title.trim() && typeof body.html === 'string'
@@ -63,50 +80,175 @@ async function createSession(body) {
   return { status: 201, data: { code, title, joinPath: `/join/${code}` } };
 }
 
-// Attempts live in a subcollection on Firestore; the in-memory fallback keeps
-// them on the session document so local dev needs no extra state.
 async function attemptsOf(code) {
   if (hasDb()) return db.list(attemptsPath(code));
   return (await db.get(sessionPath(code)))?.attempts ?? [];
+}
+
+// Admin-only: the full app state is the teacher's data, never sent to students.
+async function handleState(req, res) {
+  if (req.method === 'GET') return reply(res, 200, (await db.get(STATE)) || {});
+  if (req.method !== 'PUT') return reply(res, 405, { error: 'Method not allowed' });
+  const body = await readJson(req);
+  if (!body || typeof body !== 'object' || JSON.stringify(body).length > limit) return reply(res, 400, { error: 'Invalid app state' });
+  await db.set(STATE, body);
+  return reply(res, 200, { ok: true });
+}
+
+async function handleLogin(req, res) {
+  if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
+  const body = await readJson(req);
+  if (body.role === 'admin') {
+    const expected = adminPassword();
+    if (!expected) return reply(res, 500, { error: 'ADMIN_PASSWORD belum diset di server.' });
+    if (!auth.equals(body.password, expected)) return reply(res, 401, { error: 'Password admin salah.' });
+    return reply(res, 200, { role: 'admin', name: 'Admin' },
+      { 'Set-Cookie': setSession(auth.sign({ role: 'admin' }), auth.TTL) });
+  }
+  if (body.role !== 'student') return reply(res, 400, { error: 'Role tidak dikenal.' });
+  const data = await state();
+  const klass = data.classes.find((c) => c.id === body.classId);
+  if (!klass) return reply(res, 404, { error: 'Kelas tidak ditemukan.' });
+  const number = Number(body.number);
+  const student = klass.students?.find((s) => s.number === number);
+  if (!student) return reply(res, 401, { error: 'Nomor absen tidak terdaftar di kelas ini.' });
+  if (!auth.equals(String(body.pin ?? ''), String(student.pin))) return reply(res, 401, { error: 'PIN salah.' });
+  const payload = { role: 'student', classId: klass.id, studentId: student.id, name: student.name, number: student.number };
+  return reply(res, 200, { role: 'student', name: student.name, className: klass.name },
+    { 'Set-Cookie': setSession(auth.sign(payload), auth.TTL) });
+}
+
+// Quizzes a student may work on: published, and belonging to their class.
+async function handleStudentQuizzes(req, res, me) {
+  const data = await state();
+  const submitted = new Set();
+  for (const quiz of data.quizzes.filter((q) => q.classId === me.classId && q.published && q.html)) {
+    if (await db.get(quizAttemptPath(me.classId, quiz.id, me.studentId))) submitted.add(quiz.id);
+  }
+  return reply(res, 200, {
+    student: { name: me.name, number: me.number },
+    quizzes: data.quizzes
+      .filter((q) => q.classId === me.classId && q.published && q.html)
+      .map((q) => ({ id: q.id, title: q.title, duration: q.duration, date: q.date, submitted: submitted.has(q.id) })),
+  });
+}
+
+async function handleStudentQuiz(req, res, me, quizId) {
+  const data = await state();
+  const quiz = data.quizzes.find((q) => q.id === quizId && q.classId === me.classId && q.published && q.html);
+  if (!quiz) return reply(res, 404, { error: 'Kuis tidak tersedia.' });
+  const path = quizAttemptPath(me.classId, quiz.id, me.studentId);
+  if (req.method === 'GET') {
+    const existing = await db.get(path);
+    return reply(res, 200, { id: quiz.id, title: quiz.title, duration: quiz.duration, html: quiz.html, attempt: existing || null });
+  }
+  if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
+  const body = await readJson(req);
+  const answer = typeof body.answer === 'string' ? body.answer : JSON.stringify(body.result ?? { completed: true });
+  if (answer.length > 20000) return reply(res, 400, { error: 'Jawaban terlalu panjang.' });
+  const attempt = {
+    id: crypto.randomUUID(), quizId: quiz.id, classId: me.classId, studentId: me.studentId,
+    name: me.name, number: me.number, answer,
+    score: Number.isFinite(body.score) ? body.score : null,
+    submittedAt: Date.now(),
+  };
+  await db.set(path, attempt);
+  return reply(res, 201, { ok: true, attempt: { submittedAt: attempt.submittedAt, score: attempt.score } });
 }
 
 async function handler(req, res) {
   const url = new URL(req.url, 'http://localhost');
   const pathname = url.searchParams.has('path') ? '/api/' + url.searchParams.get('path') : url.pathname;
   try {
+    if (pathname === '/api/login') return await handleLogin(req, res);
+
+    if (pathname === '/api/logout') {
+      return reply(res, 200, { ok: true }, { 'Set-Cookie': clearSession() });
+    }
+
+    const me = session(req);
+    if (pathname === '/api/me') {
+      return me ? reply(res, 200, me) : reply(res, 401, { error: 'Belum masuk.' });
+    }
+
     if (pathname === '/api/data') {
-      if (req.method === 'GET') return reply(res, 200, (await db.get(STATE)) || {});
-      if (req.method === 'PUT') {
-        const body = await readJson(req);
-        if (!body || typeof body !== 'object' || JSON.stringify(body).length > limit) return reply(res, 400, { error: 'Invalid app state' });
-        await db.set(STATE, body);
-        return reply(res, 200, { ok: true });
-      }
+      if (!me) return reply(res, 401, { error: 'Perlu login.' });
+      if (me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
+      return await handleState(req, res);
+    }
+
+    if (pathname === '/api/classes') {
+      // Public enough for the login screen: names and subjects only, never PINs.
+      const data = await state();
+      return reply(res, 200, {
+        classes: data.classes.map((c) => ({ id: c.id, name: c.name, subject: c.subject, students: (c.students || []).length })),
+      });
+    }
+
+    if (pathname === '/api/student/quizzes') {
+      if (!me || me.role !== 'student') return reply(res, 403, { error: 'Hanya murid.' });
+      return await handleStudentQuizzes(req, res, me);
+    }
+
+    const studentQuiz = pathname.match(/^\/api\/student\/quiz\/([\w-]{1,80})$/);
+    if (studentQuiz) {
+      if (!me || me.role !== 'student') return reply(res, 403, { error: 'Hanya murid.' });
+      return await handleStudentQuiz(req, res, me, studentQuiz[1]);
+    }
+
+    const markMatch = pathname.match(/^\/api\/quiz\/([\w-]{1,80})\/publish$/);
+    if (markMatch) {
+      if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
+      if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
+      const body = await readJson(req);
+      const data = (await db.get(STATE)) || {};
+      const quiz = (data.quizzes || []).find((q) => q.id === markMatch[1]);
+      if (!quiz) return reply(res, 404, { error: 'Kuis tidak ditemukan.' });
+      quiz.published = Boolean(body.published);
+      await db.set(STATE, data);
+      return reply(res, 200, { ok: true, published: quiz.published });
+    }
+
+    if (pathname === '/api/quiz-attempts') {
+      if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
+      const quizId = url.searchParams.get('quizId');
+      if (!quizId) return reply(res, 400, { error: 'quizId wajib.' });
+      const data = await state();
+      const quiz = data.quizzes.find((q) => q.id === quizId);
+      if (!quiz) return reply(res, 404, { error: 'Kuis tidak ditemukan.' });
+      const rows = await db.list(`quizAttempts/${quiz.classId}/${quizId}`);
+      const nested = rows.length ? rows : await Promise.all(
+        (data.classes.find((c) => c.id === quiz.classId)?.students || [])
+          .map((s) => db.get(quizAttemptPath(quiz.classId, quizId, s.id))),
+      ).then((list) => list.filter(Boolean));
+      return reply(res, 200, { attempts: nested });
     }
 
     if (req.method === 'POST' && pathname === '/api/sessions') {
+      if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
       const result = await createSession(await readJson(req));
-      return reply(res, result.status, result.data);
+      return reply(res, result.status, result.data, result.headers);
     }
 
     const codeMatch = pathname.match(/^\/api\/session-code\/(\d{6})$/);
     if (req.method === 'GET' && codeMatch) {
-      const session = await db.get(sessionPath(codeMatch[1]));
-      return session
-        ? reply(res, 200, { code: session.code, joinPath: `/join/${session.code}` })
+      const found = await db.get(sessionPath(codeMatch[1]));
+      return found
+        ? reply(res, 200, { code: found.code, joinPath: `/join/${found.code}` })
         : reply(res, 404, { error: 'Session not found' });
     }
 
     const match = pathname.match(/^\/api\/join\/(\d{6})(?:\/(attempts))?$/);
     if (match) {
-      const session = await db.get(sessionPath(match[1]));
-      if (!session) return reply(res, 404, { error: 'Session not found' });
+      const found = await db.get(sessionPath(match[1]));
+      if (!found) return reply(res, 404, { error: 'Session not found' });
       if (req.method === 'GET' && !match[2]) {
-        return reply(res, 200, { code: session.code, title: session.title, duration: session.duration, html: session.html });
+        return reply(res, 200, { code: found.code, title: found.title, duration: found.duration, html: found.html });
       }
       if (req.method === 'GET' && match[2]) {
+        if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
         return reply(res, 200, {
-          code: session.code, title: session.title,
+          code: found.code, title: found.title,
           attempts: (await attemptsOf(match[1])).map(({ id, name, joinedAt, answer }) => ({ id, name, joinedAt, submitted: Boolean(answer) })),
         });
       }
@@ -119,7 +261,7 @@ async function handler(req, res) {
         if (attempts.length >= 200) return reply(res, 429, { error: 'Session response limit reached' });
         const attempt = { id: crypto.randomUUID(), name: body.name.trim(), joinedAt: Date.now(), answer: body.answer };
         if (hasDb()) await db.set(`${attemptsPath(match[1])}/${attempt.id}`, attempt);
-        else await db.set(sessionPath(match[1]), { ...session, attempts: [...attempts, attempt] });
+        else await db.set(sessionPath(match[1]), { ...found, attempts: [...attempts, attempt] });
         return reply(res, 201, { ok: true });
       }
     }
