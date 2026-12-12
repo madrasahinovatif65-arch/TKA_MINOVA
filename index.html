@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f7f8fc">
   <title>TKA MINOVa — Dashboard</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
   <main id="student-join-page" class="student-join-page" hidden><section class="join-card"><span class="brand-mark">M</span><span class="eyebrow">TKA MINOVA · MODE SISWA</span><h1 id="join-title">Memuat kuis…</h1><p id="join-status">Masukkan nama untuk mulai.</p><div id="join-duration"></div><form id="join-form"><label>Kode sesi<input id="join-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="123456"></label><label>Nama siswa<input id="join-name" maxlength="80" required autocomplete="name" placeholder="Nama lengkap"></label><button class="button primary" type="submit">Mulai kuis</button></form><iframe id="join-frame" title="Kuis siswa" sandbox="allow-scripts allow-forms" hidden></iframe><button id="join-submit" class="button primary" hidden>Kirim jawaban</button></section></main>
@@ -30,6 +30,6 @@
   <dialog id="student-dialog"><form id="student-form" novalidate><div class="dialog-head"><div><span class="eyebrow">DAFTAR SISWA</span><h2>Tambah siswa</h2></div><button class="icon-button" type="button" data-close-dialog="student-dialog" aria-label="Tutup">×</button></div><label>Nama lengkap<input name="name" required maxlength="80" placeholder="Nama siswa"></label><div class="form-grid"><label>Nomor absen<input name="number" type="number" min="1" max="999" required placeholder="1"></label><label>PIN siswa (4 digit)<input name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required placeholder="1234"></label></div><div class="dialog-actions"><button class="button secondary" type="button" data-close-dialog="student-dialog">Batal</button><button class="button primary" type="submit">Tambah siswa</button></div></form></dialog>
   <input id="student-import-file" type="file" accept=".csv,.xlsx" hidden><dialog id="import-dialog"><form id="import-form" novalidate><div class="dialog-head"><div><span class="eyebrow">IMPOR MASSAL</span><h2>Impor daftar siswa</h2></div><button class="icon-button" type="button" data-close-dialog="import-dialog" aria-label="Tutup">×</button></div><p class="import-help">Kolom: <b>nomor_absen</b>, <b>nama</b>, <b>pin</b>. Satu siswa per baris; nomor absen 1–999, PIN tepat 4 digit. Nomor absen dan PIN harus unik di kelas. CSV bisa diproses offline; XLSX memerlukan koneksi internet.</p><div id="import-preview" class="import-preview"></div><div class="dialog-actions"><button class="button secondary" type="button" data-close-dialog="import-dialog">Batal</button><button class="button primary" id="confirm-import" type="submit" disabled>Impor siswa</button></div></form></dialog>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="app.js"></script>
+  <script src="/app.js"></script>
 </body>
 </html>
