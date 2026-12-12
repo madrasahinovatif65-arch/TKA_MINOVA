@@ -1,20 +1,30 @@
 'use strict';
 const assert = require('node:assert/strict');
 const handler = require('../api/index');
-const tokenStore = new Map(), app = { classes: [], quizzes: [] }, attempts = new Map();
-const oldEnv = { admin: process.env.ADMIN_PASSWORD, session: process.env.SESSION_SECRET, firebase: process.env.FIREBASE_SERVICE_ACCOUNT, project: process.env.FIREBASE_PROJECT_ID };
-process.env.ADMIN_PASSWORD = 'test-admin-token'; process.env.SESSION_SECRET = 'test-session-token'; delete process.env.FIREBASE_SERVICE_ACCOUNT; delete process.env.FIREBASE_PROJECT_ID;
+const tokenStore = new Map(), app = { classes: [], quizzes: [], grades: [] }, attempts = new Map();let stateDoc=null;
+const oldEnv = { admin: process.env.ADMIN_PASSWORD, session: process.env.SESSION_SECRET, firebase: process.env.FIREBASE_SERVICE_ACCOUNT, project: process.env.FIREBASE_PROJECT_ID,vercel:process.env.VERCEL };delete process.env.VERCEL;
+process.env.ADMIN_PASSWORD = 'test-admin-token'; process.env.SESSION_SECRET = 'test-session-token'; process.env.FIREBASE_PROJECT_ID='fake-test-project'; delete process.env.FIREBASE_SERVICE_ACCOUNT;
 const key = p => decodeURIComponent(p);
 const dbPath = '../api/_firestore';
 const store = require(dbPath);
-const old = { get: store.getJson, set: store.setJson, list: store.listJson };
-store.getJson = async p => p === 'app/state' ? app : tokenStore.get(p) ?? attempts.get(p) ?? null;
-store.setJson = async (p,v) => { if(p==='app/state'){app.classes=v.classes||[];app.quizzes=v.quizzes||[]}else if(p.startsWith('quizAttempts/'))attempts.set(p,v);else tokenStore.set(p,v) };
+const old = { get: store.getJson, set: store.setJson, list: store.listJson, entries: store.listEntries, all: store.listAllJson, del: store.deleteJson };
+store.getJson = async p => p === 'app/state' ? (stateDoc || app) : tokenStore.get(p) ?? attempts.get(p) ?? null;
+store.setJson = async (p,v) => { if(p==='app/state'){stateDoc=v;app.classes=v.classes||[];app.quizzes=v.quizzes||[];app.grades=v.grades||[];tokenStore.set(p,v)}else if(p.startsWith('quizAttempts/')){attempts.set(p,v);tokenStore.set(p,v)}else tokenStore.set(p,v) };
 store.listJson = async p => [...attempts.entries()].filter(([k])=>k.startsWith(p+'/')).map(([,v])=>v);
+store.listEntries = async p => [...attempts.entries()].filter(([k])=>k.startsWith(p+'/')).map(([k,v])=>({id:k.split('/').at(-1),value:v}));
+store.listAllJson = async p => [...new Map([...attempts,...tokenStore].filter(([k])=>k.startsWith(p+'/'))).entries()].map(([k,value])=>({path:k,value}));
+store.deleteJson = async p => {attempts.delete(p);tokenStore.delete(p)};
 function client(){let cookie='';return async(path,{method='GET',body}={})=>{const req={url:path,method,headers:{cookie},body,async on(){}};const res={headersSent:false,writeHead(status,headers){this.status=status;this.headers=headers},end(text){this.text=text}};await handler(req,res);if(res.headers['Set-Cookie'])cookie=res.headers['Set-Cookie'].split(';')[0];return{status:res.status,headers:res.headers,data:JSON.parse(res.text||'{}')}}}
 (async()=>{app.classes=[{id:'class-1',name:'Kelas Uji',students:[{id:'student-1',name:'Sita',number:2,pin:'1234'}]}];app.quizzes=[{id:'quiz-1',classId:'class-1',title:'Kuis Uji',published:true,html:'<html><body>Q</body></html>',duration:10}];
 const anon=client();assert.equal((await anon('/api/quiz/quiz-1/token',{method:'POST',body:{studentId:'student-1'}})).status,403);
 const admin=client();assert.equal((await admin('/api/login',{method:'POST',body:{role:'admin',password:'test-admin-token'}})).status,200);assert.equal((await admin('/api/data',{method:'PUT',body:{classes:app.classes,quizzes:app.quizzes}})).status,200);const publish=await admin('/api/quiz/quiz-1/publish',{method:'POST',body:{published:true}});if(publish.status!==200)throw Error('publish failed '+publish.status+' '+JSON.stringify(publish.data));const created=await admin('/api/quiz/quiz-1/token',{method:'POST',body:{studentId:'student-1'}});if(created.status!==201)throw Error('Token generation failed '+created.status+': '+JSON.stringify(created.data));assert.equal(created.status,201);assert.match(created.data.token,/^[A-Za-z0-9_-]{24}$/);
 const link=client();const loaded=await link('/api/token/'+created.data.token+'/quiz/quiz-1');assert.equal(loaded.status,200);assert.equal(loaded.data.student.name,'Sita');assert.equal((await link('/api/token/'+created.data.token+'/quiz/other')).status,401);
 assert.equal((await link('/api/token/'+created.data.token+'/quiz/quiz-1',{method:'POST',body:{answer:'jawaban'}})).status,201);assert.equal((await link('/api/token/'+created.data.token+'/quiz/quiz-1',{method:'POST',body:{answer:'ulang'}})).status,409);
-console.log('self-check passed: admin token generation, anonymous denied, token scoped to quiz/student, submit once');})().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{store.getJson=old.get;store.setJson=old.set;store.listJson=old.list;for(const [key,value] of Object.entries(oldEnv)){const name={admin:'ADMIN_PASSWORD',session:'SESSION_SECRET',firebase:'FIREBASE_SERVICE_ACCOUNT',project:'FIREBASE_PROJECT_ID'}[key];if(value===undefined)delete process.env[name];else process.env[name]=value}});
+// Reset only target quiz attempts/token; preserve unrelated quiz state.
+app.quizzes.push({id:'quiz-2',classId:'class-1',title:'Quiz lain',published:true,html:'<html>Q2</html>'});
+attempts.set('quizAttempts/class-1/quiz-1/student-1',{studentId:'student-1',quizId:'quiz-1'});
+attempts.set('quizAttempts/class-1/quiz-2/student-1',{studentId:'student-1',quizId:'quiz-2'});
+tokenStore.set('quizTokens/token-q1',{digest:'token-q1',quizId:'quiz-1'});tokenStore.set('quizTokens/token-q2',{digest:'token-q2',quizId:'quiz-2'});
+app.grades=[{quizId:'quiz-1',score:20},{quizId:'quiz-2',score:80}];assert.equal((await admin('/api/data',{method:'PUT',body:{classes:app.classes,quizzes:app.quizzes,grades:app.grades}})).status,200);
+const reset=await admin('/api/quiz/quiz-1/reset-results',{method:'POST'});assert.equal(reset.status,200);assert.equal(reset.data.reset,2);assert.equal(reset.data.revokedTokens,2);assert.equal(attempts.has('quizAttempts/class-1/quiz-1/student-1'),false);assert.equal(attempts.has('quizAttempts/class-1/quiz-2/student-1'),true);assert.equal(tokenStore.has('quizTokens/token-q1'),false);assert.equal(tokenStore.has('quizTokens/token-q2'),true);assert.deepEqual(app.grades,[{quizId:'quiz-2',score:80}]);
+console.log('self-check passed: token issue/use-once/reset isolation');})().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{store.getJson=old.get;store.setJson=old.set;store.listJson=old.list;store.listEntries=old.entries;store.listAllJson=old.all;store.deleteJson=old.del;for(const [key,value] of Object.entries(oldEnv)){const name={admin:'ADMIN_PASSWORD',session:'SESSION_SECRET',firebase:'FIREBASE_SERVICE_ACCOUNT',project:'FIREBASE_PROJECT_ID'}[key];if(value===undefined)delete process.env[name];else process.env[name]=value}});

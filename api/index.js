@@ -21,6 +21,19 @@ const db = {
   async list(key) {
     return hasDb() ? store.listJson(key) : [];
   },
+  async delete(key) {
+    memory.delete(key);
+    if (hasDb()) await store.deleteJson(key);
+  },
+  async entries(key) {
+    return hasDb() ? store.listEntries(key) : [...memory.entries()].filter(([k]) => k.startsWith(key + '/')).map(([k,v]) => ({ id: k.split('/').at(-1), value: v }));
+  },
+  async listAll(key) {
+    if (hasDb()) return store.listAllJson(key);
+    const local = [...memory.entries()].filter(([k]) => k.startsWith(key + '/')).map(([k,v]) => ({ path:k, value:v }));
+    if (key.startsWith('quizAttempts/')) { const [,classId,quizId] = key.split('/'); const quiz=(memory.get(STATE)?.quizzes||[]).find((q)=>q.id===quizId&&q.classId===classId); for(const [studentId,attempt] of Object.entries(quiz?.attempts||{}))local.push({path:key+'/'+studentId,value:attempt}) }
+    return local;
+  },
 };
 
 function reply(res, status, data, headers = {}) {
@@ -159,11 +172,35 @@ async function handleTokenQuiz(req, res, token, quizId) {
   const attemptPath = quizAttemptPath(grant.classId, quiz.id, grant.studentId), existing = await db.get(attemptPath);
   if (req.method === 'GET') return reply(res, 200, { id: quiz.id, title: quiz.title, duration: quiz.duration, html: quiz.html, student: { name: grant.name, number: grant.number }, attempt: existing || null });
   if (existing) return reply(res, 409, { error: 'Jawaban kuis ini sudah dikirim.' });
+  const grantKey = quizTokenPath(digest);
+  if (grant.usedAt) return reply(res, 409, { error: 'Token ini sudah digunakan.' });
   const body = await readJson(req), answer = typeof body.answer === 'string' ? body.answer : JSON.stringify(body.result ?? { completed: true });
   if (answer.length > 20000) return reply(res, 400, { error: 'Jawaban terlalu panjang.' });
   const attempt = { id: grant.studentId, quizId: quiz.id, classId: grant.classId, studentId: grant.studentId, name: grant.name, number: grant.number, answer, score: Number.isFinite(body.score) ? body.score : null, submittedAt: Date.now() };
   await db.set(attemptPath, attempt);
+  await db.set(grantKey, { ...grant, usedAt: attempt.submittedAt });
   return reply(res, 201, { ok: true, attempt: { submittedAt: attempt.submittedAt, score: attempt.score } });
+}
+
+async function handleResetQuizResults(req, res, me, quizId) {
+  if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
+  if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
+  const data = (await db.get(STATE)) || { classes: [], quizzes: [], grades: [] }, quiz = (data.quizzes || []).find((q) => q.id === quizId);
+  if (!quiz) return reply(res, 404, { error: 'Kuis tidak ditemukan.' });
+  const attemptsPath = `quizAttempts/${quiz.classId}/${quiz.id}`;
+  const attempts = await db.listAll(attemptsPath);
+  const students = data.classes.find((c) => c.id === quiz.classId)?.students || [];
+  const legacy = quiz.attempts && typeof quiz.attempts === 'object' ? Object.keys(quiz.attempts) : [];
+  const ids = new Set([...students.map((s) => s.id), ...legacy, ...attempts.map((a) => a.value.studentId || a.value.id || a.path.split('/').at(-1))]);
+  for (const studentId of ids) await db.delete(quizAttemptPath(quiz.classId, quiz.id, studentId));
+  if (!hasDb()) quiz.attempts = {};
+  const tokens = await db.listAll('quizTokens'), revoked = tokens.filter((item) => item.value.quizId === quiz.id);
+  for (const item of revoked) await db.delete(item.path);
+  const prior = (data.grades || []).length;
+  data.grades = (data.grades || []).filter((grade) => grade.quizId !== quiz.id);
+  const resetCount = attempts.length + prior - data.grades.length;
+  await db.set(STATE, data);
+  return reply(res, 200, { ok: true, reset: resetCount, revokedTokens: revoked.length });
 }
 
 async function handleStudentQuiz(req, res, me, quizId) {
@@ -234,6 +271,9 @@ async function handler(req, res) {
 
     const tokenMatch = pathname.match(/^\/api\/quiz\/([\w-]{1,80})\/token$/);
     if (tokenMatch) return await handleGenerateQuizToken(req, res, me, tokenMatch[1]);
+
+    const resetMatch = pathname.match(/^\/api\/quiz\/([\w-]{1,80})\/reset-results$/);
+    if (resetMatch) return await handleResetQuizResults(req, res, me, resetMatch[1]);
 
     const markMatch = pathname.match(/^\/api\/quiz\/([\w-]{1,80})\/publish$/);
     if (markMatch) {

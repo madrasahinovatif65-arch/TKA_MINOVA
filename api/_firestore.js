@@ -75,6 +75,30 @@ async function setJson(path, value) {
   if (!res.ok) throw Error(`Firestore write failed (${res.status})`);
 }
 
+async function listAllJson(path) {
+  const { url, token } = await endpoint(path);
+  const results = [];
+  let nextPageToken = '';
+  do {
+    const query = new URLSearchParams({ pageSize: '300' });
+    if (nextPageToken) query.set('pageToken', nextPageToken);
+    const res = await fetch(url + '?' + query, { headers: { Authorization: 'Bearer ' + token } });
+    if (res.status === 404) return results;
+    if (!res.ok) throw Error(`Firestore list failed (${res.status})`);
+    const body = await res.json();
+    results.push(...(body.documents || []).map((doc) => ({ path: doc.name.split('/documents/')[1], value: fromDocument(doc) })));
+    nextPageToken = body.nextPageToken || '';
+  } while (nextPageToken);
+  return results;
+}
+
+async function deleteJson(path) {
+  const { url, token } = await endpoint(path);
+  const res = await fetch(url, { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } });
+  if (res.status === 404) return;
+  if (!res.ok) throw Error(`Firestore delete failed (${res.status})`);
+}
+
 async function listJson(path) {
   const { url, token } = await endpoint(path);
   const res = await fetch(url + '?pageSize=300', { headers: { Authorization: 'Bearer ' + token } });
@@ -84,4 +108,13 @@ async function listJson(path) {
   return (body.documents || []).map(fromDocument).filter(Boolean);
 }
 
-module.exports = { getJson, setJson, listJson };
+async function listEntries(path) {
+  const { url, token } = await endpoint(path);
+  const res = await fetch(url + '?pageSize=300', { headers: { Authorization: 'Bearer ' + token } });
+  if (res.status === 404) return [];
+  if (!res.ok) throw Error(`Firestore list failed (${res.status})`);
+  const body = await res.json();
+  return (body.documents || []).map((doc) => ({ id: doc.name.split('/').at(-1), value: fromDocument(doc) }));
+}
+
+module.exports = { getJson, setJson, listJson, listEntries, listAllJson, deleteJson };
