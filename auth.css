@@ -26,3 +26,5 @@
 .quiz-item .button{flex:none;padding:9px 13px;font-size:12px}
 .quiz-item.done{border-color:#bfe8d8;background:#f6fdfa}
 .quiz-empty{padding:34px 18px;text-align:center;color:var(--muted);background:#fff;border:1px dashed #dfe1eb;border-radius:12px;font-size:12px;line-height:1.6}
+
+#quiz-token-dialog{width:min(900px,calc(100vw - 24px));max-height:85dvh;overflow:auto}#quiz-token-dialog .table-wrap{max-height:55dvh;overflow:auto}#quiz-token-dialog table{min-width:620px}

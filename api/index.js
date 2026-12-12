@@ -153,13 +153,22 @@ async function handleGenerateQuizToken(req, res, me, quizId) {
   const data = await state();
   const quiz = data.quizzes.find((q) => q.id === quizId && q.published && q.html);
   if (!quiz) return reply(res, 404, { error: 'Publikasikan kuis terlebih dahulu.' });
-  const body = await readJson(req), studentId = String(body.studentId || '');
-  const student = data.classes.find((c) => c.id === quiz.classId)?.students?.find((s) => s.id === studentId);
-  if (!student) return reply(res, 404, { error: 'Siswa tidak ditemukan di kelas kuis.' });
-  const token = crypto.randomBytes(18).toString('base64url');
-  const digest = crypto.createHash('sha256').update(token).digest('hex');
-  await db.set(quizTokenPath(digest), { digest, classId: quiz.classId, quizId: quiz.id, studentId: student.id, name: student.name, number: student.number, createdAt: Date.now(), expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000 });
-  return reply(res, 201, { token, student: { id: student.id, name: student.name, number: student.number }, quiz: { id: quiz.id, title: quiz.title } });
+  const body = await readJson(req), requestedIds = Array.isArray(body.studentIds) ? [...new Set(body.studentIds.map(String))] : [String(body.studentId || '')];
+  const klass = data.classes.find((c) => c.id === quiz.classId), students = klass?.students || [];
+  if (!requestedIds.length || requestedIds.some((id) => !students.some((s) => s.id === id))) return reply(res, 400, { error: 'Daftar siswa tidak valid untuk kelas kuis.' });
+  const existingTokens = await db.listAll('quizTokens'), expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000, generated = [];
+  for (const studentId of requestedIds) {
+    const student = students.find((s) => s.id === studentId);
+    const previous = existingTokens.find((t) => t.value.quizId === quiz.id && t.value.studentId === student.id && !t.value.usedAt && t.value.expiresAt > Date.now());
+    let token = previous?.value.rawToken;
+    if (!token) {
+      token = crypto.randomBytes(18).toString('base64url');
+      const digest = crypto.createHash('sha256').update(token).digest('hex');
+      await db.set(quizTokenPath(digest), { digest, rawToken: token, classId: quiz.classId, quizId: quiz.id, studentId: student.id, name: student.name, number: student.number, createdAt: Date.now(), expiresAt });
+    }
+    generated.push({ token, student: { id: student.id, name: student.name, number: student.number }, link: `/join/${token}` });
+  }
+  return reply(res, 201, { tokens: generated, quiz: { id: quiz.id, title: quiz.title } });
 }
 
 async function handleTokenQuiz(req, res, token, quizId) {
