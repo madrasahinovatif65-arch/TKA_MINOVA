@@ -152,7 +152,8 @@ async function handleGenerateQuizToken(req, res, me, quizId) {
 async function handleTokenQuiz(req, res, token, quizId) {
   if (req.method !== 'GET' && req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
   const digest = crypto.createHash('sha256').update(token).digest('hex'), grant = await db.get(quizTokenPath(digest));
-  if (!grant || grant.expiresAt < Date.now() || grant.quizId !== quizId) return reply(res, 401, { error: 'Token kuis tidak valid atau sudah kedaluwarsa.' });
+  if (!grant || grant.expiresAt < Date.now() || (quizId && grant.quizId !== quizId)) return reply(res, 401, { error: 'Token kuis tidak valid atau sudah kedaluwarsa.' });
+  quizId = quizId || grant.quizId;
   const data = await state(), quiz = data.quizzes.find((q) => q.id === quizId && q.classId === grant.classId && q.published && q.html);
   if (!quiz) return reply(res, 404, { error: 'Kuis tidak tersedia.' });
   const attemptPath = quizAttemptPath(grant.classId, quiz.id, grant.studentId), existing = await db.get(attemptPath);
@@ -228,7 +229,7 @@ async function handler(req, res) {
       return await handleStudentQuiz(req, res, me, studentQuiz[1]);
     }
 
-    const tokenAttempt = pathname.match(/^\/api\/token\/([A-Za-z0-9_-]{24})\/quiz\/([\w-]{1,80})$/);
+    const tokenAttempt = pathname.match(/^\/api\/token\/([A-Za-z0-9_-]{24})(?:\/quiz\/([\w-]{1,80}))?$/);
     if (tokenAttempt) return await handleTokenQuiz(req, res, tokenAttempt[1], tokenAttempt[2]);
 
     const tokenMatch = pathname.match(/^\/api\/quiz\/([\w-]{1,80})\/token$/);
