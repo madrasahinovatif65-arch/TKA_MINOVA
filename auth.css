@@ -9,7 +9,7 @@
 .login-card input,.login-card select{width:100%;padding:11px;font-size:16px;border:1px solid #e6e8ef;border-radius:8px;background:#fff}
 .login-tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;background:#f4f5fa;padding:4px;border-radius:10px}
 .login-tab{border:0;background:transparent;border-radius:7px;padding:9px;font:600 12px 'DM Sans',sans-serif;color:#73798e;cursor:pointer}
-.login-tab.active{background:#fff;color:var(--purple);box-shadow:0 1px 3px #20253a14}
+.login-tab.active{background:#fff;color:var(--accent-strong);box-shadow:0 1px 3px #20253a14}
 .login-fields{display:grid;gap:12px}
 .login-fields[hidden]{display:none}
 .login-error{color:#b53f45}
