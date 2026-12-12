@@ -43,16 +43,16 @@
   <main id="student-join-page" class="student-join-page" hidden>
     <header class="join-bar" id="join-bar">
       <div class="join-bar-text"><b id="join-title">Ikut kuis</b><small id="join-meta">TKA MINOVA · MODE SISWA</small></div>
-      <div class="join-timer" id="join-timer" role="timer" aria-live="off" hidden>00:00</div>
+      <div class="join-bar-actions"><div class="join-timer" id="join-timer" role="timer" aria-live="off" hidden>00:00</div><button id="quiz-logout" class="button secondary" type="button" hidden>Keluar</button></div>
     </header>
     <section class="join-body">
       <form id="join-form" class="join-form">
         <span class="brand-mark">M</span>
         <span class="eyebrow">TKA MINOVA · MODE SISWA</span>
         <h1>Ikut kuis</h1>
-        <p id="join-status">Masukkan kode sesi dan namamu.</p>
-        <label>Kode sesi<input id="join-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="123456" autocomplete="one-time-code"></label>
-        <label>Nama siswa<input id="join-name" maxlength="80" required autocomplete="name" placeholder="Nama lengkap"></label>
+        <p id="join-status">Masukkan token kuis yang diberikan guru.</p>
+        <label>Kode sesi / token<input id="join-code" inputmode="text" maxlength="128" required placeholder="Masukkan kode atau token" autocomplete="one-time-code"></label>
+        <label id="join-name-field">Nama siswa<input id="join-name" maxlength="80" required autocomplete="name" placeholder="Nama lengkap"></label>
         <button class="button primary" type="submit">Mulai kuis</button>
       </form>
       <iframe id="join-frame" title="Kuis siswa" sandbox="allow-scripts allow-forms" hidden></iframe>
@@ -80,6 +80,7 @@
   </main>
   <dialog id="live-session-dialog"><form id="live-session-form" novalidate><div class="dialog-head"><div><span class="eyebrow">BAGIKAN KE MURID</span><h2>Buat sesi lokal</h2></div><button class="icon-button" type="button" data-close-dialog="live-session-dialog">×</button></div><p class="import-help">Pastikan guru dan murid berada pada Wi-Fi yang sama. Murid dapat membuka tautan ini atau <b>IP-KOMPUTER-GURU:3000</b> lalu memasukkan kode. Sesi dan jawaban sementara di memori server aktif maksimal 8 jam.</p><label>Judul sesi<input id="live-session-title" required maxlength="100"></label><label>Kuis HTML<select id="live-session-quiz" required></select></label><div id="live-session-result" class="import-preview"></div><div class="dialog-actions"><button class="button secondary" type="button" data-close-dialog="live-session-dialog">Batal</button><button id="create-live-session" class="button primary" type="submit">Buat kode & tautan</button></div></form></dialog>
   <dialog id="attempts-dialog"><div class="dialog-head"><div><span class="eyebrow">HASIL MURID</span><h2>Hasil murid</h2></div><button class="icon-button" type="button" data-close-dialog="attempts-dialog" aria-label="Tutup">×</button></div><div id="attempts-body" class="import-preview" style="max-height:60vh"></div></dialog>
+  <dialog id="quiz-token-dialog"><div class="dialog-head"><div><span class="eyebrow">AKSES MURID</span><h2>Token kuis</h2></div><button class="icon-button" type="button" data-close-dialog="quiz-token-dialog" aria-label="Tutup">×</button></div><p id="quiz-token-student" class="import-help"></p><label>Token<input id="quiz-token-value" readonly></label><label>Tautan murid<input id="quiz-token-link" readonly></label><div class="dialog-actions"><button class="button secondary" type="button" data-close-dialog="quiz-token-dialog">Tutup</button><button id="copy-quiz-token" class="button primary" type="button">Salin token & tautan</button></div></dialog>
   <input id="quiz-html-file" type="file" accept=".html,.htm,text/html" hidden>
   <dialog id="quiz-import-dialog"><form id="quiz-import-form" novalidate><div class="dialog-head"><div><span class="eyebrow">BANK KUIS</span><h2>Unggah file HTML kuis</h2></div><button class="icon-button" type="button" data-close-dialog="quiz-import-dialog" aria-label="Tutup">×</button></div><label>Judul kuis<input id="quiz-html-title" maxlength="100" required placeholder="Judul kuis"></label><label>Kelas<select id="quiz-html-class" required></select></label><label>Durasi (menit)<input id="quiz-html-duration" type="number" min="1" max="240" value="30" required></label><input id="quiz-html-date" type="hidden"><div id="quiz-html-info" class="import-preview">Pilih satu file HTML. Batas ukuran 1 MB.</div><div class="dialog-actions"><button class="button secondary" type="button" data-close-dialog="quiz-import-dialog">Batal</button><button class="button primary" type="submit" id="save-html-quiz" disabled>Simpan kuis</button></div></form></dialog>
   <dialog id="quiz-dialog"><form id="quiz-form" novalidate><div class="dialog-head"><div><span class="eyebrow">BANK KUIS</span><h2>Buat kuis</h2></div><button class="icon-button" type="button" data-close-dialog="quiz-dialog" aria-label="Tutup">×</button></div><label>Judul kuis<input name="title" maxlength="100" required placeholder="Contoh: Latihan pecahan"></label><div class="form-grid"><label>Kelas<select name="classId" required></select></label><label>Durasi (menit)<input name="duration" type="number" min="1" max="240" value="30" required></label></div><label>Tanggal<input name="date" type="date" required></label><div class="dialog-actions"><button class="button secondary" type="button" data-close-dialog="quiz-dialog">Batal</button><button class="button primary" type="submit">Buat kuis</button></div></form></dialog>

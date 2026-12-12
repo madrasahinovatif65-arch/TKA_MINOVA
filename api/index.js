@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 const crypto = require('node:crypto');
 const store = require('./_firestore');
 const auth = require('./_auth');
@@ -46,6 +46,7 @@ function readJson(req) {
 const sessionPath = (code) => `sessions/${code}`;
 const attemptsPath = (code) => `sessions/${code}/attempts`;
 const quizAttemptPath = (classId, quizId, studentId) => `quizAttempts/${classId}/${quizId}/${studentId}`;
+const quizTokenPath = (digest) => `quizTokens/${digest}`;
 
 const session = (req) => auth.verify(auth.readCookie(req, COOKIE));
 const setSession = (token, maxAge) => `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(maxAge / 1000)}${process.env.VERCEL ? '; Secure' : ''}`;
@@ -133,6 +134,37 @@ async function handleStudentQuizzes(req, res, me) {
   });
 }
 
+async function handleGenerateQuizToken(req, res, me, quizId) {
+  if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
+  if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
+  const data = await state();
+  const quiz = data.quizzes.find((q) => q.id === quizId && q.published && q.html);
+  if (!quiz) return reply(res, 404, { error: 'Publikasikan kuis terlebih dahulu.' });
+  const body = await readJson(req), studentId = String(body.studentId || '');
+  const student = data.classes.find((c) => c.id === quiz.classId)?.students?.find((s) => s.id === studentId);
+  if (!student) return reply(res, 404, { error: 'Siswa tidak ditemukan di kelas kuis.' });
+  const token = crypto.randomBytes(18).toString('base64url');
+  const digest = crypto.createHash('sha256').update(token).digest('hex');
+  await db.set(quizTokenPath(digest), { digest, classId: quiz.classId, quizId: quiz.id, studentId: student.id, name: student.name, number: student.number, createdAt: Date.now(), expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000 });
+  return reply(res, 201, { token, student: { id: student.id, name: student.name, number: student.number }, quiz: { id: quiz.id, title: quiz.title } });
+}
+
+async function handleTokenQuiz(req, res, token, quizId) {
+  if (req.method !== 'GET' && req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
+  const digest = crypto.createHash('sha256').update(token).digest('hex'), grant = await db.get(quizTokenPath(digest));
+  if (!grant || grant.expiresAt < Date.now() || grant.quizId !== quizId) return reply(res, 401, { error: 'Token kuis tidak valid atau sudah kedaluwarsa.' });
+  const data = await state(), quiz = data.quizzes.find((q) => q.id === quizId && q.classId === grant.classId && q.published && q.html);
+  if (!quiz) return reply(res, 404, { error: 'Kuis tidak tersedia.' });
+  const attemptPath = quizAttemptPath(grant.classId, quiz.id, grant.studentId), existing = await db.get(attemptPath);
+  if (req.method === 'GET') return reply(res, 200, { id: quiz.id, title: quiz.title, duration: quiz.duration, html: quiz.html, student: { name: grant.name, number: grant.number }, attempt: existing || null });
+  if (existing) return reply(res, 409, { error: 'Jawaban kuis ini sudah dikirim.' });
+  const body = await readJson(req), answer = typeof body.answer === 'string' ? body.answer : JSON.stringify(body.result ?? { completed: true });
+  if (answer.length > 20000) return reply(res, 400, { error: 'Jawaban terlalu panjang.' });
+  const attempt = { id: grant.studentId, quizId: quiz.id, classId: grant.classId, studentId: grant.studentId, name: grant.name, number: grant.number, answer, score: Number.isFinite(body.score) ? body.score : null, submittedAt: Date.now() };
+  await db.set(attemptPath, attempt);
+  return reply(res, 201, { ok: true, attempt: { submittedAt: attempt.submittedAt, score: attempt.score } });
+}
+
 async function handleStudentQuiz(req, res, me, quizId) {
   const data = await state();
   const quiz = data.quizzes.find((q) => q.id === quizId && q.classId === me.classId && q.published && q.html);
@@ -195,6 +227,12 @@ async function handler(req, res) {
       if (!me || me.role !== 'student') return reply(res, 403, { error: 'Hanya murid.' });
       return await handleStudentQuiz(req, res, me, studentQuiz[1]);
     }
+
+    const tokenAttempt = pathname.match(/^\/api\/token\/([A-Za-z0-9_-]{24})\/quiz\/([\w-]{1,80})$/);
+    if (tokenAttempt) return await handleTokenQuiz(req, res, tokenAttempt[1], tokenAttempt[2]);
+
+    const tokenMatch = pathname.match(/^\/api\/quiz\/([\w-]{1,80})\/token$/);
+    if (tokenMatch) return await handleGenerateQuizToken(req, res, me, tokenMatch[1]);
 
     const markMatch = pathname.match(/^\/api\/quiz\/([\w-]{1,80})\/publish$/);
     if (markMatch) {
