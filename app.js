@@ -41,5 +41,104 @@ document.querySelector('#student-import-file').onchange=async e=>{const file=e.t
 document.querySelector('#import-form').onsubmit=e=>{e.preventDefault();const c=cls();if(!c||!pendingStudents.length)return;const errors=validateImport(pendingStudents,c);if(errors.length)return toast(errors[0]);c.students.push(...pendingStudents.map(s=>({id:crypto.randomUUID(),number:s.number,name:s.name,pin:s.pin})));const count=pendingStudents.length;pendingStudents=[];save();document.querySelector('#import-dialog').close();render();toast(`${count} siswa berhasil diimpor`)};
 document.querySelector('#import-dialog').addEventListener('close',()=>{pendingStudents=[];document.querySelector('#student-import-file').value='';document.querySelector('#import-preview').textContent='';document.querySelector('#confirm-import').disabled=true});
 for(const id of ['class-dialog','student-dialog','import-dialog','quiz-dialog','grade-dialog','student-preview-dialog'])document.querySelector('#'+id).addEventListener('click',e=>{if(e.target===e.currentTarget)closeDialog(e.currentTarget)});function attendance(){let c=cls();if(!c){app.innerHTML=header('Kehadiran','Pilih kelas untuk mencatat presensi.')+cards();return bind()}let date=document.querySelector('#att-date')?.value||today(),s=db.sessions.find(x=>x.classId===c.id&&x.date===date);app.innerHTML=header(esc(c.name),'Presensi '+esc(c.subject),'<button class="button secondary" id="back">← Pilih kelas</button>')+`<div class="section-head"><div><h2>${c.students.length} siswa</h2><p>H Hadir · S Sakit · I Izin · A Alpa</p></div></div><div class="attendance-toolbar"><input id="topic" maxlength="120" placeholder="Topik pertemuan" value="${esc(s?.topic||'')}"><input id="att-date" type="date" value="${esc(date)}"><button class="button secondary" id="all">Tandai semua hadir</button><button class="button primary" id="save-att">Simpan presensi</button></div>${c.students.length?`<div class="table-wrap"><table><thead><tr><th>NO. ABSEN</th><th>NAMA SISWA</th><th>STATUS</th><th>CATATAN</th></tr></thead><tbody>${[...c.students].sort((a,b)=>a.number-b.number).map(x=>`<tr><td>${x.number}</td><td class="student-name">${esc(x.name)}</td><td><select data-status="${x.id}"><option value="H" ${(!s?.records[x.id]||s.records[x.id].status==='H')?'selected':''}>Hadir</option><option value="S" ${s?.records[x.id]?.status==='S'?'selected':''}>Sakit</option><option value="I" ${s?.records[x.id]?.status==='I'?'selected':''}>Izin</option><option value="A" ${s?.records[x.id]?.status==='A'?'selected':''}>Alpa</option></select></td><td><input data-note="${x.id}" maxlength="140" placeholder="Catatan (opsional)" value="${esc(s?.records[x.id]?.note||'')}"></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty"><b>Belum ada siswa</b><p>Tambahkan siswa ke kelas terlebih dahulu.</p></div>'}`;document.querySelector('#back').onclick=()=>{chosen=null;render()};document.querySelector('#att-date').onchange=()=>render();document.querySelector('#all').onclick=()=>document.querySelectorAll('[data-status]').forEach(x=>x.value='H');document.querySelector('#save-att').onclick=()=>{let d=document.querySelector('#att-date').value;if(!d)return toast('Pilih tanggal pertemuan.');let session=db.sessions.find(x=>x.classId===c.id&&x.date===d);if(!session){session={id:crypto.randomUUID(),classId:c.id,date:d,topic:'',records:{}};db.sessions.push(session)}session.topic=clean(document.querySelector('#topic').value,120);for(let x of c.students)session.records[x.id]={status:document.querySelector(`[data-status="${CSS.escape(x.id)}"]`).value,note:clean(document.querySelector(`[data-note="${CSS.escape(x.id)}"]`).value,140)};save();render();toast('Presensi berhasil disimpan')}}
-function initJoinPage(){const pathMatch=location.pathname.match(/^\/join(?:\/(\d{6}))?\/?$/),urlMatch=pathMatch?.[1]?pathMatch:null,page=document.querySelector('#student-join-page');if(!pathMatch)return;page.hidden=false;document.querySelector('.sidebar').hidden=true;document.querySelector('.main').hidden=true;const codeInput=document.querySelector('#join-code');if(urlMatch)codeInput.value=urlMatch[1];let sessionCode=null;async function loadSession(code){const r=await fetch(`/api/join/${code}`),d=await r.json();if(!r.ok)throw Error(d.error||'Sesi tidak ditemukan.');sessionCode=code;document.querySelector('#join-title').textContent=d.title;document.querySelector('#join-duration').textContent='Durasi '+d.duration+' menit';return d}const start=async e=>{e.preventDefault();const code=String(codeInput.value).trim(),name=clean(document.querySelector('#join-name').value,80);if(!/^\d{6}$/.test(code)||!name){document.querySelector('#join-status').textContent='Masukkan kode 6 digit dan nama siswa.';return}try{const d=await loadSession(code);document.querySelector('#join-form').hidden=true;document.querySelector('#join-frame').hidden=false;document.querySelector('#join-submit').hidden=false;document.querySelector('#join-frame').srcdoc=d.html}catch(error){document.querySelector('#join-status').textContent=error.message}};document.querySelector('#join-form').onsubmit=start;if(urlMatch)loadSession(urlMatch[1]).catch(error=>{document.querySelector('#join-title').textContent='Sesi tidak ditemukan';document.querySelector('#join-status').textContent=error.message});document.querySelector('#join-submit').onclick=async()=>{if(!sessionCode)return;const name=clean(document.querySelector('#join-name').value,80),frame=document.querySelector('#join-frame'),answer=frame.contentWindow?.document?.body?.innerText?.slice(0,20000)||JSON.stringify({completed:true,submittedAt:new Date().toISOString()});try{const r=await fetch(`/api/join/${sessionCode}/attempts`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,answer})});if(!r.ok)throw Error('Gagal mengirim jawaban');document.querySelector('#join-submit').disabled=true;document.querySelector('#join-status').textContent='Jawaban terkirim. Terima kasih!'}catch{document.querySelector('#join-status').textContent='Jawaban gagal dikirim. Coba lagi.'}}}
+function initJoinPage(){
+  const pathMatch=location.pathname.match(/^\/join(?:\/(\d{6}))?\/?$/);
+  if(!pathMatch)return;
+  const page=document.querySelector('#student-join-page'),codeInput=document.querySelector('#join-code'),nameInput=document.querySelector('#join-name');
+  page.hidden=false;page.classList.add('form-stage');
+  document.querySelector('.sidebar').hidden=true;document.querySelector('.main').hidden=true;
+  if(pathMatch[1])codeInput.value=pathMatch[1];
+  let session=null,timer=null,deadline=0,answer=null,submitted=false;
+  const saved=()=>{try{return JSON.parse(localStorage.getItem(JOIN_KEY))}catch{return null}};
+  const progress=text=>{document.querySelector('#join-progress').textContent=text};
+  function showTimer(){
+    const el=document.querySelector('#join-timer');
+    if(!deadline){el.hidden=true;return}
+    el.hidden=false;
+    const tick=()=>{
+      const left=Math.max(0,deadline-Date.now()),m=Math.floor(left/60000),s=Math.floor(left%60000/1000);
+      el.textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+      el.classList.toggle('low',left<=5*60000);
+      if(!left){clearInterval(timer);submit(true)}
+    };
+    clearInterval(timer);tick();timer=setInterval(tick,1000);
+  }
+  function showQuiz(){
+    document.querySelector('#student-join-page').classList.remove('form-stage');
+    document.querySelector('#join-form').hidden=true;
+    document.querySelector('#join-done').hidden=true;
+    document.querySelector('#join-frame').hidden=false;
+    document.querySelector('#join-foot').hidden=false;
+    showTimer();
+  }
+  async function submit(auto){
+    if(!session||submitted)return;
+    const button=document.querySelector('#join-submit'),state=saved()||{};
+    button.disabled=true;progress(auto?'Waktu habis, mengirim…':'Mengirim jawaban…');
+    const payload={completed:true,submittedAt:new Date().toISOString(),result:answer};
+    try{
+      const r=await fetch('/api/join/'+session.code+'/attempts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:state.name,answer:JSON.stringify(payload).slice(0,20000)})});
+      if(!r.ok)throw Error();
+      submitted=true;
+      localStorage.setItem(JOIN_KEY,JSON.stringify({...state,submitted:true}));
+      clearInterval(timer);document.querySelector('#join-timer').hidden=true;
+      document.querySelector('#join-frame').hidden=true;
+      document.querySelector('#join-foot').hidden=true;
+      document.querySelector('#join-done').hidden=false;
+      document.querySelector('#join-title').textContent='Jawaban terkirim';
+      document.querySelector('#join-meta').textContent=state.name||'';
+    }catch{
+      button.disabled=false;
+      progress('Gagal mengirim. Periksa sinyal lalu coba lagi.');
+    }
+  }
+  async function start(code,name){
+    try{
+      const r=await fetch('/api/join/'+code),d=await r.json();
+      if(!r.ok)throw Error(d.error||'Sesi tidak ditemukan.');
+      session={code,title:d.title,duration:d.duration};
+      document.querySelector('#join-title').textContent=d.title;
+      document.querySelector('#join-meta').textContent='Durasi '+d.duration+' menit · '+name;
+      const startedAt=Date.now();
+      localStorage.setItem(JOIN_KEY,JSON.stringify({code,name,startedAt,submitted:false}));
+      deadline=startedAt+d.duration*60000;
+      document.querySelector('#join-frame').srcdoc=d.html;
+      showQuiz();
+      progress('Jawaban belum dikirim');
+    }catch(error){
+      document.querySelector('#join-title').textContent='Ikut kuis';
+      document.querySelector('#student-join-page').classList.add('form-stage');
+      document.querySelector('#join-status').textContent=error.message;
+    }
+  }
+  document.querySelector('#join-form').onsubmit=e=>{
+    e.preventDefault();
+    const code=String(codeInput.value).trim(),name=clean(nameInput.value,80);
+    if(!/^\d{6}$/.test(code)||!name){document.querySelector('#join-status').textContent='Masukkan kode 6 digit dan nama siswa.';return}
+    start(code,name);
+  };
+  document.querySelector('#join-submit').onclick=()=>submit(false);
+  // Quizzes that know the protocol post a structured result; the sandbox blocks
+  // direct document access but message events still cross.
+  window.addEventListener('message',e=>{
+    if(!session||submitted||e.data?.type!=='tka-submit')return;
+    answer=e.data.result??null;
+    submit(true);
+  });
+  const resume=saved();
+  if(resume?.code&&!resume.submitted&&Date.now()-resume.startedAt<8*3600000){
+    nameInput.value=resume.name||'';
+    codeInput.value=resume.code;
+    start(resume.code,resume.name||'Siswa');
+  }else if(pathMatch[1]){
+    // Keep the form stage (and its hidden header) until the student confirms a
+    // name, so a shared /join/<code> link only prefills the code field.
+    fetch('/api/join/'+pathMatch[1]).then(r=>r.json()).then(d=>{
+      if(d.error)throw Error(d.error);
+      document.querySelector('#join-status').textContent=d.title+' · durasi '+d.duration+' menit';
+    }).catch(error=>{
+      document.querySelector('#join-status').textContent=error.message;
+    });
+  }
+}
 initJoinPage();sync().then(render);if(esc('<test>')!=='&lt;test&gt;')throw Error('Input escaping self-check failed');console.info('Self-check passed: HTML input is escaped.');

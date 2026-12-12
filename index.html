@@ -6,9 +6,37 @@
   <meta name="theme-color" content="#f7f8fc">
   <title>TKA MINOVa — Dashboard</title>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/join.css">
+  <link rel="stylesheet" href="/mobile.css">
 </head>
 <body>
-  <main id="student-join-page" class="student-join-page" hidden><section class="join-card"><span class="brand-mark">M</span><span class="eyebrow">TKA MINOVA · MODE SISWA</span><h1 id="join-title">Memuat kuis…</h1><p id="join-status">Masukkan nama untuk mulai.</p><div id="join-duration"></div><form id="join-form"><label>Kode sesi<input id="join-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="123456"></label><label>Nama siswa<input id="join-name" maxlength="80" required autocomplete="name" placeholder="Nama lengkap"></label><button class="button primary" type="submit">Mulai kuis</button></form><iframe id="join-frame" title="Kuis siswa" sandbox="allow-scripts allow-forms" hidden></iframe><button id="join-submit" class="button primary" hidden>Kirim jawaban</button></section></main>
+  <main id="student-join-page" class="student-join-page" hidden>
+    <header class="join-bar" id="join-bar">
+      <div class="join-bar-text"><b id="join-title">Ikut kuis</b><small id="join-meta">TKA MINOVA · MODE SISWA</small></div>
+      <div class="join-timer" id="join-timer" role="timer" aria-live="off" hidden>00:00</div>
+    </header>
+    <section class="join-body">
+      <form id="join-form" class="join-form">
+        <span class="brand-mark">M</span>
+        <span class="eyebrow">TKA MINOVA · MODE SISWA</span>
+        <h1>Ikut kuis</h1>
+        <p id="join-status">Masukkan kode sesi dan namamu.</p>
+        <label>Kode sesi<input id="join-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="123456" autocomplete="one-time-code"></label>
+        <label>Nama siswa<input id="join-name" maxlength="80" required autocomplete="name" placeholder="Nama lengkap"></label>
+        <button class="button primary" type="submit">Mulai kuis</button>
+      </form>
+      <iframe id="join-frame" title="Kuis siswa" sandbox="allow-scripts allow-forms" hidden></iframe>
+      <section id="join-done" class="join-done" hidden>
+        <span class="brand-mark">M</span>
+        <h1>Jawaban terkirim</h1>
+        <p>Terima kasih, jawabanmu sudah diterima guru. Kamu boleh menutup halaman ini.</p>
+      </section>
+    </section>
+    <footer class="join-foot" id="join-foot" hidden>
+      <span id="join-progress">Jawaban belum dikirim</span>
+      <button id="join-submit" class="button primary">Selesai &amp; kirim</button>
+    </footer>
+  </main>
   <aside class="sidebar">
     <a class="brand" href="#"><span class="brand-mark">M</span><span><b>TKA <span>MINOVa</span></b><small>RUANG BELAJAR DIGITAL</small></span></a>
     <div class="side-label">MENU UTAMA</div>

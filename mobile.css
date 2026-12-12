@@ -1,0 +1,36 @@
+/* Mobile dashboard layout.
+   The sidebar collapses into a tappable bottom nav on narrow screens AND on any
+   short screen (landscape phones are ~390px tall but 844px wide, so a width-only
+   query would leave them with a clipped horizontal sidebar). */
+body{min-height:100dvh}
+.topbar{padding-top:env(safe-area-inset-top)}
+/* iOS zooms the page when a focused field is under 16px. */
+@media(max-width:900px),(max-height:500px){
+  dialog input,dialog select,.join-form input,.attendance-toolbar select,.attendance-toolbar input,.section-head select{font-size:16px}
+}
+@media(max-width:640px),(max-height:500px){
+  body{padding-bottom:calc(var(--nav-h,60px) + env(safe-area-inset-bottom))}
+  .sidebar{width:100%;inset:auto 0 0 0;border-right:0;border-top:1px solid var(--line);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);z-index:4}
+  .sidebar .brand,.sidebar .side-label,.sidebar .sidebar-note,.sidebar .profile{display:none}
+  .sidebar nav{grid-auto-flow:column;grid-auto-columns:1fr;gap:0;align-items:stretch}
+  .nav-link,.nav-link:not(.active){display:grid;justify-items:center;gap:3px;font-size:10px;line-height:1.2;padding:9px 2px;border-radius:0;text-align:center;color:#7d8296}
+  .nav-link span{display:block;width:auto;font-size:19px}
+  .nav-link.active{background:transparent;color:var(--purple);box-shadow:inset 0 2px 0 var(--purple)}
+  .main{margin-left:0}
+  .topbar{position:sticky;top:0;z-index:2}
+  .toast{left:14px;right:14px;bottom:calc(76px + env(safe-area-inset-bottom));text-align:center}
+  .section-head{flex-wrap:wrap;gap:10px}
+  .section-head select,.section-head .button{flex:1 1 auto}
+  .page{padding-bottom:24px}
+}
+/* Short screens: keep the bar slim and let tall dialogs scroll instead of clip. */
+@media(max-height:500px){
+  :root{--nav-h:52px}
+  .nav-link,.nav-link:not(.active){padding:5px 2px;font-size:9px}
+  .nav-link span{font-size:16px}
+  .topbar{height:48px}
+  .page{padding-top:16px}
+  dialog{max-height:calc(100dvh - 16px);overflow-y:auto}
+  .student-preview-dialog{height:calc(100dvh - 16px)}
+  .student-preview-dialog iframe{min-height:0}
+}
