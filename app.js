@@ -333,6 +333,18 @@ async function boot(){
   if(me.role==='admin')return showAdmin();
   return showStudent(me);
 }
+// Show/hide password toggle for all .pw-toggle buttons.
+document.querySelectorAll('.pw-toggle').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    const input=btn.closest('.pw-wrap').querySelector('input');
+    const show=input.type==='password';
+    input.type=show?'text':'password';
+    btn.setAttribute('aria-pressed',String(show));
+    btn.setAttribute('aria-label',show?'Sembunyikan':'Tampilkan');
+    input.focus();
+  });
+});
+
 boot();
 if(esc('<test>')!=='&lt;test&gt;')throw Error('Input escaping self-check failed');
 console.info('Self-check passed: HTML input is escaped.');

@@ -28,3 +28,11 @@
 .quiz-empty{padding:34px 18px;text-align:center;color:var(--muted);background:#fff;border:1px dashed #dfe1eb;border-radius:12px;font-size:12px;line-height:1.6}
 
 #quiz-token-dialog{width:min(900px,calc(100vw - 24px));max-height:85dvh;overflow:auto}#quiz-token-dialog .table-wrap{max-height:55dvh;overflow:auto}#quiz-token-dialog table{min-width:620px}
+
+/* Show/hide password toggle -------------------------------------------- */
+.pw-wrap{position:relative;display:flex;align-items:center}
+.pw-wrap input{flex:1;padding-right:40px}
+.pw-toggle{position:absolute;right:0;top:0;bottom:0;width:40px;border:0;background:transparent;color:#84899a;cursor:pointer;display:grid;place-items:center;font-size:17px;line-height:1;padding:0}
+.pw-toggle:hover{color:#50566a}
+.pw-toggle::before{content:'👁'}
+.pw-toggle[aria-pressed="true"]::before{content:'🙈'}
