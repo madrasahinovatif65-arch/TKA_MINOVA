@@ -335,12 +335,13 @@ async function boot(){
 }
 // Show/hide password toggle for all .pw-toggle buttons.
 document.querySelectorAll('.pw-toggle').forEach(btn=>{
+  btn.dataset.label=btn.getAttribute('aria-label')?.replace(/^Tampilkan /,'')||'kata sandi';
   btn.addEventListener('click',()=>{
     const input=btn.closest('.pw-wrap').querySelector('input');
     const show=input.type==='password';
     input.type=show?'text':'password';
     btn.setAttribute('aria-pressed',String(show));
-    btn.setAttribute('aria-label',show?'Sembunyikan':'Tampilkan');
+    const original=btn.dataset.label||'kata sandi';btn.setAttribute('aria-label',(show?'Sembunyikan ':'Tampilkan ')+original);
     input.focus();
   });
 });
