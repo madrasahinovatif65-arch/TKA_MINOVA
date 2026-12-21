@@ -61,7 +61,17 @@ const attemptsPath = (code) => `sessions/${code}/attempts`;
 const quizAttemptPath = (classId, quizId, studentId) => `quizAttempts/${classId}/${quizId}/${studentId}`;
 const quizTokenPath = (digest) => `quizTokens/${digest}`;
 const quizHtmlPath = (quizId) => `quizHtml/${quizId}`;
+const quizStartPath = (classId, quizId, studentId) => `quizStarts/${classId}/${quizId}/${studentId}`;
+const QUIZ_GRACE_MS = 30 * 1000;
 const hasHtml = (quiz) => Boolean(quiz && (quiz.html || quiz.hasHtml));
+async function startDeadline(classId, quizId, studentId, duration) {
+  const path = quizStartPath(classId, quizId, studentId), existing = await db.get(path);
+  if (existing?.deadline) return existing.deadline;
+  const now = Date.now(), deadline = now + duration * 60000;
+  await db.set(path, { startedAt: now, deadline });
+  return deadline;
+}
+const pastDeadline = (deadline) => Date.now() > deadline + QUIZ_GRACE_MS;
 async function htmlOf(quiz) {
   if (!quiz) return '';
   return quiz.html || (await db.get(quizHtmlPath(quiz.id)))?.html || '';
@@ -207,10 +217,12 @@ async function handleTokenQuiz(req, res, token, quizId) {
   const data = await state(), quiz = data.quizzes.find((q) => q.id === quizId && q.classId === grant.classId && q.published && hasHtml(q));
   if (!quiz) return reply(res, 404, { error: 'Kuis tidak tersedia.' });
   const attemptPath = quizAttemptPath(grant.classId, quiz.id, grant.studentId), existing = await db.get(attemptPath);
-  if (req.method === 'GET') return reply(res, 200, { id: quiz.id, title: quiz.title, duration: quiz.duration, html: await htmlOf(quiz), student: { name: grant.name, number: grant.number }, attempt: existing || null });
+  const deadline = await startDeadline(grant.classId, quiz.id, grant.studentId, quiz.duration);
+  if (req.method === 'GET') return reply(res, 200, { id: quiz.id, title: quiz.title, duration: quiz.duration, html: await htmlOf(quiz), student: { name: grant.name, number: grant.number }, attempt: existing || null, deadline });
   if (existing) return reply(res, 409, { error: 'Jawaban kuis ini sudah dikirim.' });
   const grantKey = quizTokenPath(digest);
   if (grant.usedAt) return reply(res, 409, { error: 'Token ini sudah digunakan.' });
+  if (pastDeadline(deadline)) return reply(res, 410, { error: 'Waktu kuis sudah habis.' });
   const body = await readJson(req), answer = typeof body.answer === 'string' ? body.answer : JSON.stringify(body.result ?? { completed: true });
   if (answer.length > 20000) return reply(res, 400, { error: 'Jawaban terlalu panjang.' });
   // score is never trusted from the client; kept as clientScore for reference.
@@ -230,7 +242,10 @@ async function handleResetQuizResults(req, res, me, quizId) {
   const students = data.classes.find((c) => c.id === quiz.classId)?.students || [];
   const legacy = quiz.attempts && typeof quiz.attempts === 'object' ? Object.keys(quiz.attempts) : [];
   const ids = new Set([...students.map((s) => s.id), ...legacy, ...attempts.map((a) => a.value.studentId || a.value.id || a.path.split('/').at(-1))]);
-  for (const studentId of ids) await db.delete(quizAttemptPath(quiz.classId, quiz.id, studentId));
+  for (const studentId of ids) {
+    await db.delete(quizAttemptPath(quiz.classId, quiz.id, studentId));
+    await db.delete(quizStartPath(quiz.classId, quiz.id, studentId));
+  }
   if (!hasDb()) quiz.attempts = {};
   const tokens = await db.listAll('quizTokens'), revoked = tokens.filter((item) => item.value.quizId === quiz.id);
   for (const item of revoked) await db.delete(item.path);
@@ -245,13 +260,14 @@ async function handleStudentQuiz(req, res, me, quizId) {
   const data = await state();
   const quiz = data.quizzes.find((q) => q.id === quizId && q.classId === me.classId && q.published && hasHtml(q));
   if (!quiz) return reply(res, 404, { error: 'Kuis tidak tersedia.' });
-  const path = quizAttemptPath(me.classId, quiz.id, me.studentId);
+  const path = quizAttemptPath(me.classId, quiz.id, me.studentId), deadline = await startDeadline(me.classId, quiz.id, me.studentId, quiz.duration);
   if (req.method === 'GET') {
     const existing = await db.get(path);
-    return reply(res, 200, { id: quiz.id, title: quiz.title, duration: quiz.duration, html: await htmlOf(quiz), attempt: existing || null });
+    return reply(res, 200, { id: quiz.id, title: quiz.title, duration: quiz.duration, html: await htmlOf(quiz), attempt: existing || null, deadline });
   }
   if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
   if (await db.get(path)) return reply(res, 409, { error: 'Jawaban kuis ini sudah dikirim.' });
+  if (pastDeadline(deadline)) return reply(res, 410, { error: 'Waktu kuis sudah habis.' });
   const body = await readJson(req);
   const answer = typeof body.answer === 'string' ? body.answer : JSON.stringify(body.result ?? { completed: true });
   if (answer.length > 20000) return reply(res, 400, { error: 'Jawaban terlalu panjang.' });

@@ -70,6 +70,7 @@ async function call(path, { method = 'GET', body, as } = {}) {
   const quiz = await call('/api/student/quiz/q1', { as: 'ani' });
   assert.strictEqual(quiz.status, 200);
   assert.ok(quiz.data.html.includes('pecahan'));
+  assert.ok(quiz.data.deadline > Date.now(), 'server-side deadline returned');
 
   assert.strictEqual((await call('/api/student/quiz/q1', { method: 'POST', body: { answer: 'jawabanku', score: 88 }, as: 'ani' })).status, 201);
   assert.strictEqual((await call('/api/student/quiz/q1', { method: 'POST', body: { answer: 'ulang', score: 100 }, as: 'ani' })).status, 409, 'duplicate student submit rejected');
