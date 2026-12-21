@@ -547,18 +547,29 @@ async function openStudentQuiz(quizId){
   }catch(error){page.hidden=false;document.querySelector('#join-status').textContent=error.message}
 }
 function renderStructuredQuiz(quiz){
-  const container=document.querySelector('#join-structured'),submitted=quiz.attempt;
-  container.innerHTML=`<h1>${esc(quiz.title)}</h1><p class="meta">${quiz.questions.length} soal · ${quiz.duration} menit</p>${quiz.questions.map((q,i)=>{
-    const num=i+1;
-    if(q.type==='mcq'||q.type==='multi'){
-      return `<div class="quiz-question"><div class="quiz-question-head"><h3>Soal ${num}</h3><span class="points">${q.points} poin</span></div><p class="prompt">${esc(q.prompt)}</p><div class="choices">${q.options.map(o=>`<div class="choice"><input type="${q.type==='mcq'?'radio':'checkbox'}" id="${q.id}-${o.id}" name="${q.id}" value="${o.id}" ${submitted?'disabled':''}><label for="${q.id}-${o.id}">${esc(o.text)}</label></div>`).join('')}</div></div>`;
-    }else if(q.type==='short'){
-      return `<div class="quiz-question"><div class="quiz-question-head"><h3>Soal ${num}</h3><span class="points">${q.points} poin</span></div><p class="prompt">${esc(q.prompt)}</p><input type="text" id="${q.id}" maxlength="500" placeholder="Tulis jawaban singkat" ${submitted?'disabled':''}></div>`;
-    }else{
-      return `<div class="quiz-question"><div class="quiz-question-head"><h3>Soal ${num}</h3><span class="points">${q.points} poin</span></div><p class="prompt">${esc(q.prompt)}</p><textarea id="${q.id}" maxlength="5000" placeholder="Tulis jawaban uraian" rows="6" ${submitted?'disabled':''}></textarea></div>`;
-    }
-  }).join('')}`;
-  if(!submitted){
+  const container=document.querySelector('#join-structured'),att=quiz.attempt;
+  if(att){
+    container.innerHTML=`<div class="result-summary"><h1>Hasil Kuis</h1><div class="result-score ${att.score!=null?(att.score>=75?'good':'low'):'pending'}">${att.score!=null?att.score+' / 100':'Menunggu koreksi'}</div><p class="result-meta">${att.score!=null?'Nilai final':'Koreksi uraian sedang berlangsung'}</p></div>${quiz.questions.map((q,i)=>{
+      const num=i+1,resp=att.responses[q.id],score=att.scores[q.id],maxPts=q.points;
+      let status='pending',badge='Menunggu',answerText='';
+      if(score!=null){status=score>0?'correct':'incorrect';badge=score>0?`✓ ${score}/${maxPts} poin`:`✗ 0/${maxPts} poin`}
+      if(q.type==='mcq'||q.type==='multi'){
+        const picked=Array.isArray(resp)?resp:[resp].filter(Boolean);
+        answerText=picked.length?q.options.filter(o=>picked.includes(o.id)).map(o=>esc(o.text)).join(', '):'(tidak dijawab)';
+      }else{answerText=resp?esc(String(resp)):'(tidak dijawab)'}
+      return `<div class="result-question ${status}"><div class="result-question-head"><h3>Soal ${num}</h3><span class="result-badge ${status}">${badge}</span></div><p class="prompt">${esc(q.prompt)}</p><div class="result-answer"><strong>Jawaban Anda:</strong><p>${answerText}</p></div></div>`;
+    }).join('')}`;
+  }else{
+    container.innerHTML=`<h1>${esc(quiz.title)}</h1><p class="meta">${quiz.questions.length} soal · ${quiz.duration} menit</p>${quiz.questions.map((q,i)=>{
+      const num=i+1;
+      if(q.type==='mcq'||q.type==='multi'){
+        return `<div class="quiz-question"><div class="quiz-question-head"><h3>Soal ${num}</h3><span class="points">${q.points} poin</span></div><p class="prompt">${esc(q.prompt)}</p><div class="choices">${q.options.map(o=>`<div class="choice"><input type="${q.type==='mcq'?'radio':'checkbox'}" id="${q.id}-${o.id}" name="${q.id}" value="${o.id}"><label for="${q.id}-${o.id}">${esc(o.text)}</label></div>`).join('')}</div></div>`;
+      }else if(q.type==='short'){
+        return `<div class="quiz-question"><div class="quiz-question-head"><h3>Soal ${num}</h3><span class="points">${q.points} poin</span></div><p class="prompt">${esc(q.prompt)}</p><input type="text" id="${q.id}" maxlength="500" placeholder="Tulis jawaban singkat"></div>`;
+      }else{
+        return `<div class="quiz-question"><div class="quiz-question-head"><h3>Soal ${num}</h3><span class="points">${q.points} poin</span></div><p class="prompt">${esc(q.prompt)}</p><textarea id="${q.id}" maxlength="5000" placeholder="Tulis jawaban uraian" rows="6"></textarea></div>`;
+      }
+    }).join('')}`;
     quiz.questions.forEach(q=>{
       if(q.type==='mcq')document.querySelectorAll(`input[name="${q.id}"]`).forEach(inp=>inp.onchange=()=>quizState.responses[q.id]=inp.value);
       else if(q.type==='multi')document.querySelectorAll(`input[name="${q.id}"]`).forEach(inp=>inp.onchange=()=>{quizState.responses[q.id]=Array.from(document.querySelectorAll(`input[name="${q.id}"]:checked`)).map(x=>x.value)});
