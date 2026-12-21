@@ -226,3 +226,8 @@ dialog select{width:100%;appearance:auto}
 .grade-input{display:flex;align-items:center;gap:8px;margin-top:8px}
 .grade-input label{font-weight:500}
 .grade-input input{width:80px}
+/* Empty states */
+.empty{text-align:center;padding:64px 20px}
+.empty-icon{width:64px;height:64px;margin:0 auto 20px;color:#9ca3af;stroke-width:1.5}
+.empty b{display:block;font-size:18px;margin-bottom:8px;color:var(--text)}
+.empty p{color:var(--muted);max-width:400px;margin:0 auto}
