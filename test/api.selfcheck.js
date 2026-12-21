@@ -46,6 +46,13 @@ async function call(path, { method = 'GET', body, as } = {}) {
     sessions: [], grades: [],
   };
   assert.strictEqual((await call('/api/data', { method: 'PUT', body: appState, as: 'admin' })).status, 200);
+  const savedState = await call('/api/data', { as: 'admin' });
+  assert.strictEqual(savedState.data.quizzes[0].html, undefined, 'quiz html is not stored inside app state');
+  assert.strictEqual(savedState.data.quizzes[0].hasHtml, true, 'html presence flag kept');
+  const adminHtml = await call('/api/quiz/q1/html', { as: 'admin' });
+  assert.strictEqual(adminHtml.status, 200);
+  assert.ok(adminHtml.data.html.includes('pecahan'));
+  assert.strictEqual((await call('/api/quiz/q1/html')).status, 403, 'quiz html is admin-only');
 
   assert.strictEqual((await call('/api/login', { method: 'POST', body: { role: 'student', classId: 'c1', number: 1, pin: '9999' } })).status, 401, 'wrong PIN rejected');
   assert.strictEqual((await call('/api/login', { method: 'POST', body: { role: 'student', classId: 'c1', number: 9, pin: '1234' } })).status, 401, 'unknown number rejected');

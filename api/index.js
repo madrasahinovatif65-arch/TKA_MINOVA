@@ -60,6 +60,12 @@ const sessionPath = (code) => `sessions/${code}`;
 const attemptsPath = (code) => `sessions/${code}/attempts`;
 const quizAttemptPath = (classId, quizId, studentId) => `quizAttempts/${classId}/${quizId}/${studentId}`;
 const quizTokenPath = (digest) => `quizTokens/${digest}`;
+const quizHtmlPath = (quizId) => `quizHtml/${quizId}`;
+const hasHtml = (quiz) => Boolean(quiz && (quiz.html || quiz.hasHtml));
+async function htmlOf(quiz) {
+  if (!quiz) return '';
+  return quiz.html || (await db.get(quizHtmlPath(quiz.id)))?.html || '';
+}
 
 const session = (req) => auth.verify(auth.readCookie(req, COOKIE));
 const setSession = (token, maxAge) => `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(maxAge / 1000)}${process.env.VERCEL ? '; Secure' : ''}`;
@@ -115,6 +121,20 @@ async function handleState(req, res) {
   if (req.method !== 'PUT') return reply(res, 405, { error: 'Method not allowed' });
   const body = await readJson(req);
   if (!body || typeof body !== 'object' || JSON.stringify(body).length > limit) return reply(res, 400, { error: 'Invalid app state' });
+  // Quiz HTML lives in its own document so app/state stays far below Firestore's 1 MiB doc limit.
+  if (Array.isArray(body.quizzes)) {
+    const previous = (await db.get(STATE))?.quizzes || [];
+    const kept = new Set(body.quizzes.filter((q) => q && typeof q.id === 'string').map((q) => q.id));
+    for (const old of previous) if (old?.id && !kept.has(old.id)) await db.delete(quizHtmlPath(old.id));
+    for (const quiz of body.quizzes) {
+      if (!quiz || typeof quiz.id !== 'string') continue;
+      if (typeof quiz.html === 'string' && quiz.html) {
+        await db.set(quizHtmlPath(quiz.id), { html: quiz.html, updatedAt: Date.now() });
+        delete quiz.html;
+        quiz.hasHtml = true;
+      }
+    }
+  }
   await db.set(STATE, body);
   return reply(res, 200, { ok: true });
 }
@@ -146,13 +166,13 @@ async function handleLogin(req, res) {
 async function handleStudentQuizzes(req, res, me) {
   const data = await state();
   const submitted = new Set();
-  for (const quiz of data.quizzes.filter((q) => q.classId === me.classId && q.published && q.html)) {
+  for (const quiz of data.quizzes.filter((q) => q.classId === me.classId && q.published && hasHtml(q))) {
     if (await db.get(quizAttemptPath(me.classId, quiz.id, me.studentId))) submitted.add(quiz.id);
   }
   return reply(res, 200, {
     student: { name: me.name, number: me.number },
     quizzes: data.quizzes
-      .filter((q) => q.classId === me.classId && q.published && q.html)
+      .filter((q) => q.classId === me.classId && q.published && hasHtml(q))
       .map((q) => ({ id: q.id, title: q.title, duration: q.duration, date: q.date, submitted: submitted.has(q.id) })),
   });
 }
@@ -161,7 +181,7 @@ async function handleGenerateQuizToken(req, res, me, quizId) {
   if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
   if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
   const data = await state();
-  const quiz = data.quizzes.find((q) => q.id === quizId && q.published && q.html);
+  const quiz = data.quizzes.find((q) => q.id === quizId && q.published && hasHtml(q));
   if (!quiz) return reply(res, 404, { error: 'Publikasikan kuis terlebih dahulu.' });
   const body = await readJson(req), requestedIds = Array.isArray(body.studentIds) ? [...new Set(body.studentIds.map(String))] : [String(body.studentId || '')];
   const klass = data.classes.find((c) => c.id === quiz.classId), students = klass?.students || [];
@@ -184,10 +204,10 @@ async function handleTokenQuiz(req, res, token, quizId) {
   const digest = crypto.createHash('sha256').update(token).digest('hex'), grant = await db.get(quizTokenPath(digest));
   if (!grant || grant.expiresAt < Date.now() || (quizId && grant.quizId !== quizId)) return reply(res, 401, { error: 'Token kuis tidak valid atau sudah kedaluwarsa.' });
   quizId = quizId || grant.quizId;
-  const data = await state(), quiz = data.quizzes.find((q) => q.id === quizId && q.classId === grant.classId && q.published && q.html);
+  const data = await state(), quiz = data.quizzes.find((q) => q.id === quizId && q.classId === grant.classId && q.published && hasHtml(q));
   if (!quiz) return reply(res, 404, { error: 'Kuis tidak tersedia.' });
   const attemptPath = quizAttemptPath(grant.classId, quiz.id, grant.studentId), existing = await db.get(attemptPath);
-  if (req.method === 'GET') return reply(res, 200, { id: quiz.id, title: quiz.title, duration: quiz.duration, html: quiz.html, student: { name: grant.name, number: grant.number }, attempt: existing || null });
+  if (req.method === 'GET') return reply(res, 200, { id: quiz.id, title: quiz.title, duration: quiz.duration, html: await htmlOf(quiz), student: { name: grant.name, number: grant.number }, attempt: existing || null });
   if (existing) return reply(res, 409, { error: 'Jawaban kuis ini sudah dikirim.' });
   const grantKey = quizTokenPath(digest);
   if (grant.usedAt) return reply(res, 409, { error: 'Token ini sudah digunakan.' });
@@ -223,12 +243,12 @@ async function handleResetQuizResults(req, res, me, quizId) {
 
 async function handleStudentQuiz(req, res, me, quizId) {
   const data = await state();
-  const quiz = data.quizzes.find((q) => q.id === quizId && q.classId === me.classId && q.published && q.html);
+  const quiz = data.quizzes.find((q) => q.id === quizId && q.classId === me.classId && q.published && hasHtml(q));
   if (!quiz) return reply(res, 404, { error: 'Kuis tidak tersedia.' });
   const path = quizAttemptPath(me.classId, quiz.id, me.studentId);
   if (req.method === 'GET') {
     const existing = await db.get(path);
-    return reply(res, 200, { id: quiz.id, title: quiz.title, duration: quiz.duration, html: quiz.html, attempt: existing || null });
+    return reply(res, 200, { id: quiz.id, title: quiz.title, duration: quiz.duration, html: await htmlOf(quiz), attempt: existing || null });
   }
   if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
   if (await db.get(path)) return reply(res, 409, { error: 'Jawaban kuis ini sudah dikirim.' });
@@ -293,6 +313,16 @@ async function handler(req, res) {
 
     const resetMatch = pathname.match(/^\/api\/quiz\/([\w-]{1,80})\/reset-results$/);
     if (resetMatch) return await handleResetQuizResults(req, res, me, resetMatch[1]);
+
+    const htmlMatch = pathname.match(/^\/api\/quiz\/([\w-]{1,80})\/html$/);
+    if (htmlMatch) {
+      if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
+      if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
+      const data = await state(), quiz = data.quizzes.find((q) => q.id === htmlMatch[1]);
+      if (!quiz) return reply(res, 404, { error: 'Kuis tidak ditemukan.' });
+      const html = await htmlOf(quiz);
+      return html ? reply(res, 200, { id: quiz.id, html }) : reply(res, 404, { error: 'HTML kuis tidak tersedia.' });
+    }
 
     const markMatch = pathname.match(/^\/api\/quiz\/([\w-]{1,80})\/publish$/);
     if (markMatch) {
