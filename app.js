@@ -382,28 +382,8 @@ async function openEssayGrading(quizId){
     };
   }catch(error){list.textContent=error.message;}
 }
-async function submitStudentQuiz(auto){
-  if(!quizState||quizState.submitted)return;
-  if(!auto){submitAfterConfirm=()=>submitStudentQuiz(true);document.querySelector('#submit-confirm-word').value='';document.querySelector('#confirm-submit-quiz').disabled=true;showDialog(document.querySelector('#submit-confirm-dialog'));return}
-  const button=document.querySelector('#join-submit'),progress=document.querySelector('#join-progress');
-  button.disabled=true;progress.textContent='Mengirim jawaban…';
-  try{
-    const body=quizState.mode==='structured'?{responses:quizState.responses}:{result:window.__lastQuizResult??null};
-    const r=await fetch('/api/student/quiz/'+encodeURIComponent(quizState.quizId),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-    if(!r.ok)throw Error();
-    quizState.submitted=true;clearInterval(quizTimer);
-    document.querySelector('#join-timer').hidden=true;
-    document.querySelector('#join-frame').hidden=true;
-    document.querySelector('#join-structured').hidden=true;
-    document.querySelector('#join-foot').hidden=true;
-    document.querySelector('#join-done').hidden=false;
-    document.querySelector('#join-title').textContent='Jawaban terkirim';
-  }catch{
-    button.disabled=false;progress.textContent='Gagal mengirim. Periksa sinyal lalu coba lagi.';
-  }
-}
 document.querySelector('#join-submit').addEventListener('click',()=>{
-  if(quizState)submitStudentQuiz(false);
+  if(quizState)submitStudentQuiz();
 });
 window.addEventListener('message',e=>{
   if(e.data?.type!=='tka-submit')return;
@@ -523,14 +503,16 @@ document.querySelector('#structured-form').onsubmit=async e=>{
 };
 
 async function openStudentQuiz(quizId){
-  const page=shell('student-join-page');
+  const page=shell('student-join-page'),container=document.querySelector('#join-structured');
+  container.innerHTML='<div class="loading-state"><div class="spinner"></div><p>Memuat kuis...</p></div>';
+  hideShells();page.hidden=false;page.classList.add('form-stage');
+  document.querySelector('#join-form').hidden=true;document.querySelector('#join-structured').hidden=false;
   try{
     const r=await fetch('/api/student/quiz/'+encodeURIComponent(quizId)),quiz=await r.json();
     if(!r.ok)throw Error(quiz.error||'Kuis tidak tersedia.');
-    hideShells();page.hidden=false;page.classList.remove('form-stage');
+    page.classList.remove('form-stage');
     document.querySelector('#join-title').textContent=quiz.title;
     document.querySelector('#join-meta').textContent=quiz.duration+' menit · '+(quiz.attempt?'sudah dikirim':'dikerjakan');showQuizHeaderLogout();
-    document.querySelector('#join-form').hidden=true;
     document.querySelector('#join-done').hidden=!quiz.attempt;
     if(quiz.mode==='structured'){
       document.querySelector('#join-frame').hidden=true;
@@ -544,7 +526,7 @@ async function openStudentQuiz(quizId){
       const frame=document.querySelector('#join-frame');frame.srcdoc=quiz.html;
     }
     quizState={quizId,submitted:Boolean(quiz.attempt),mode:quiz.mode||'html',responses:{}};
-  }catch(error){page.hidden=false;document.querySelector('#join-status').textContent=error.message}
+  }catch(error){page.classList.remove('form-stage');container.innerHTML=`<div class="error-state"><p>⚠ ${esc(error.message)}</p></div>`}
 }
 function renderStructuredQuiz(quiz){
   const container=document.querySelector('#join-structured'),att=quiz.attempt;
@@ -581,7 +563,8 @@ async function submitStudentQuiz(){
   if(!quizState||quizState.submitted)return;
   const confirmed=confirm('Kirim jawaban kuis ini? Tindakan tidak dapat dibatalkan.');
   if(!confirmed)return;
-  document.querySelector('#join-submit').disabled=true;
+  const btn=document.querySelector('#join-submit'),prog=document.querySelector('#join-progress');
+  btn.disabled=true;btn.textContent='Mengirim...';prog.textContent='Mengirim jawaban...';
   try{
     const body=quizState.mode==='structured'?{responses:quizState.responses}:{answer:JSON.stringify({completed:true,submittedAt:new Date().toISOString(),result:quizState.responses}).slice(0,20000)};
     const r=await fetch('/api/student/quiz/'+encodeURIComponent(quizState.quizId),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),data=await r.json();
@@ -591,7 +574,7 @@ async function submitStudentQuiz(){
     document.querySelector('#join-foot').hidden=true;document.querySelector('#join-done').hidden=false;
     document.querySelector('#join-title').textContent='Jawaban terkirim';
     toast('Jawaban berhasil dikirim.');
-  }catch(error){toast(error.message);document.querySelector('#join-submit').disabled=false}
+  }catch(error){toast(error.message);btn.disabled=false;btn.textContent='Selesai & kirim';prog.textContent='Jawaban belum dikirim'}
 }
 
 async function gradeEssays(quizId){
@@ -600,14 +583,15 @@ async function gradeEssays(quizId){
   const essays=quiz.questions.filter(q=>q.type==='essay');
   if(!essays.length)return toast('Kuis ini tidak punya soal uraian.');
   const dialog=document.querySelector('#essay-dialog'),list=document.querySelector('#essay-grade-list');
-  list.textContent='Memuat…';showDialog(dialog);
+  list.innerHTML='<div class="loading-state"><div class="spinner"></div><p>Memuat jawaban...</p></div>';showDialog(dialog);
   try{
     const r=await fetch('/api/quiz-attempts?quizId='+encodeURIComponent(quizId)),data=await r.json();
     if(!r.ok)throw Error(data.error||'Gagal memuat jawaban.');
     const attempts=data.attempts.filter(a=>a.mode==='structured'&&a.needsManual&&a.needsManual.length>0);
     if(!attempts.length){list.innerHTML='<p class="import-help">Semua jawaban sudah dikoreksi atau belum ada jawaban uraian.</p>';return}
     list.innerHTML=attempts.map(a=>`<div class="essay-item" data-student="${a.studentId}"><div class="essay-item-head"><h4>${esc(a.name)} (${a.number})</h4></div>${essays.filter(q=>a.needsManual.includes(q.id)).map(q=>`<p><strong>Soal:</strong> ${esc(q.prompt)}</p><div class="student-answer">${esc(a.responses[q.id]||'(kosong)')}</div><div class="grade-input"><label for="grade-${a.studentId}-${q.id}">Poin (maks ${q.points}):</label><input type="number" id="grade-${a.studentId}-${q.id}" data-qid="${q.id}" min="0" max="${q.points}" value="${a.manualScores&&a.manualScores[q.id]!=null?a.manualScores[q.id]:''}" required></div>`).join('')}</div>`).join('');
-    document.querySelector('#save-essay-grade').onclick=async()=>{
+    const saveBtn=document.querySelector('#save-essay-grade');
+    saveBtn.onclick=async()=>{
       const grades={};
       for(const att of attempts){
         const inputs=list.querySelectorAll(`[data-student="${att.studentId}"] input[type="number"]`),scores={};
@@ -615,11 +599,12 @@ async function gradeEssays(quizId){
         if(Object.keys(scores).length)grades[att.studentId]=scores;
       }
       if(!Object.keys(grades).length)return toast('Belum ada poin yang diisi.');
+      saveBtn.disabled=true;saveBtn.textContent='Menyimpan...';
       for(const[studentId,scores]of Object.entries(grades)){
         try{
           const gr=await fetch(`/api/quiz/${encodeURIComponent(quizId)}/attempts/${encodeURIComponent(studentId)}/grade`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scores})}),gd=await gr.json();
           if(!gr.ok)throw Error(gd.error||'Gagal menyimpan koreksi '+studentId);
-        }catch(err){toast(err.message);return}
+        }catch(err){toast(err.message);saveBtn.disabled=false;saveBtn.textContent='Simpan koreksi';return}
       }
       closeDialog(dialog);toast('Koreksi berhasil disimpan.');
     };
