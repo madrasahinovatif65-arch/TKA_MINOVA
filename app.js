@@ -181,15 +181,44 @@ async function generateQuizToken(quizId){const quiz=db.quizzes.find(q=>q.id===qu
 async function resetQuizResults(quizId){const quiz=db.quizzes.find(q=>q.id===quizId);if(!quiz)return;const confirmed=confirm(`Reset semua hasil kuis “${quiz.title}”?`);if(!confirmed)return;const phrase='RESET '+quiz.title;if(prompt(`Tindakan ini menghapus semua hasil dan mencabut token akses kuis. Tidak dapat dibatalkan. Ketik ${phrase} untuk melanjutkan.`)!==phrase)return;try{const r=await fetch(`/api/quiz/${encodeURIComponent(quizId)}/reset-results`,{method:'POST'}),data=await r.json();if(!r.ok)throw Error(data.error||'Reset gagal.');db.grades=db.grades.filter(g=>g.quizId!==quizId);save();render();toast(`Hasil direset: ${data.reset} hasil, ${data.revokedTokens} token dicabut.`)}catch(error){toast(error.message)}}
 async function showQuizAttempts(quizId){
   const dialog=document.querySelector('#attempts-dialog'),body=document.querySelector('#attempts-body');
-  dialog.querySelector('h2').textContent=db.quizzes.find(q=>q.id===quizId)?.title||'Hasil murid';
-  body.textContent='Memuat…';
+  const quiz=db.quizzes.find(q=>q.id===quizId);
+  dialog.querySelector('h2').textContent=quiz?.title||'Hasil murid';
+  body.innerHTML='<div class="loading-state"><div class="spinner"></div><p>Memuat hasil...</p></div>';
   showDialog(dialog);
   try{
     const r=await fetch('/api/quiz-attempts?quizId='+encodeURIComponent(quizId));
     const data=await r.json();
     if(!r.ok)throw Error(data.error||'Gagal memuat hasil');
-    body.innerHTML=data.attempts.length?`<div class="table-wrap"><table><thead><tr><th>NO</th><th>NAMA</th><th>NILAI</th><th>DIKIRIM</th></tr></thead><tbody>${data.attempts.sort((a,b)=>(a.number||0)-(b.number||0)).map(a=>`<tr><td>${esc(a.number??'—')}</td><td class="student-name">${esc(a.name)}</td><td>${(a.score??a.clientScore)==null?'—':'<span class="grade-score '+((a.score??a.clientScore)>=75?'good':'low')+'">'+esc(a.score??a.clientScore)+(a.score==null?' (klien)':'')+'</span>'}</td><td>${esc(new Date(a.submittedAt).toLocaleString('id-ID'))}</td></tr>`).join('')}</tbody></table></div>`:'<p class="import-help">Belum ada murid yang mengirim jawaban kuis ini.</p>';
-  }catch(error){body.textContent=error.message}
+    if(!data.attempts.length){body.innerHTML='<p class="import-help">Belum ada murid yang mengirim jawaban kuis ini.</p>';return}
+    body.innerHTML=`<div class="table-wrap"><table><thead><tr><th>NO</th><th>NAMA</th><th>NILAI</th><th>DIKIRIM</th>${quiz?.mode==='structured'?'<th>AKSI</th>':''}</tr></thead><tbody>${data.attempts.sort((a,b)=>(a.number||0)-(b.number||0)).map(a=>`<tr><td>${esc(a.number??'—')}</td><td class="student-name">${esc(a.name)}</td><td>${(a.score??a.clientScore)==null?'—':'<span class="grade-score '+((a.score??a.clientScore)>=75?'good':'low')+'">'+esc(a.score??a.clientScore)+(a.score==null?' (klien)':'')+'</span>'}</td><td>${esc(new Date(a.submittedAt).toLocaleString('id-ID'))}</td>${quiz?.mode==='structured'?'<td><button class="button secondary small" data-detail-attempt="'+a.studentId+'">Detail</button></td>':''}</tr>`).join('')}</tbody></table></div>`;
+    if(quiz?.mode==='structured'){
+      body.querySelectorAll('[data-detail-attempt]').forEach(btn=>btn.onclick=()=>showAttemptDetail(quizId,btn.dataset.detailAttempt,data.attempts.find(x=>x.studentId===btn.dataset.detailAttempt)));
+    }
+  }catch(error){body.innerHTML=`<div class="error-state"><p>⚠ ${esc(error.message)}</p></div>`}
+}
+function showAttemptDetail(quizId,studentId,attempt){
+  const quiz=db.quizzes.find(q=>q.id===quizId);
+  if(!quiz||!attempt)return;
+  const dialog=document.querySelector('#attempt-detail-dialog'),body=document.querySelector('#attempt-detail-body');
+  dialog.querySelector('h2').textContent=`Detail: ${attempt.name} (${attempt.number??'—'})`;
+  body.innerHTML=`<div class="result-summary"><div class="result-score ${attempt.score!=null?(attempt.score>=75?'good':'low'):'pending'}">${attempt.score!=null?attempt.score+' / 100':'Menunggu koreksi'}</div></div>${quiz.questions.map((q,i)=>{
+    const num=i+1,resp=attempt.responses[q.id],score=attempt.scores?.[q.id],maxPts=q.points;
+    let status='pending',badge='Menunggu',answerText='',correctText='';
+    if(score!=null){status=score>0?'correct':'incorrect';badge=score>0?`✓ ${score}/${maxPts} poin`:`✗ 0/${maxPts} poin`}
+    if(q.type==='mcq'||q.type==='multi'){
+      const picked=Array.isArray(resp)?resp:[resp].filter(Boolean);
+      answerText=picked.length?q.options.filter(o=>picked.includes(o.id)).map(o=>esc(o.text)).join(', '):'(tidak dijawab)';
+      correctText=q.options.filter(o=>q.correct.includes(o.id)).map(o=>esc(o.text)).join(', ');
+    }else if(q.type==='short'){
+      answerText=resp?esc(String(resp)):'(tidak dijawab)';
+      correctText=q.accepted.map(k=>esc(k)).join(' / ');
+    }else{
+      answerText=resp?esc(String(resp)):'(tidak dijawab)';
+      correctText='(dikoreksi manual)';
+    }
+    return `<div class="result-question ${status}"><div class="result-question-head"><h3>Soal ${num}</h3><span class="result-badge ${status}">${badge}</span></div><p class="prompt">${esc(q.prompt)}</p><div class="result-answer"><strong>Jawaban siswa:</strong><p>${answerText}</p></div>${q.type!=='essay'?`<div class="result-answer"><strong>Kunci jawaban:</strong><p>${correctText}</p></div>`:''}</div>`;
+  }).join('')}`;
+  showDialog(dialog);
 }
 
 // --- Session bootstrap: three shells (login, student, admin) share one page. ---
