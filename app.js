@@ -555,6 +555,20 @@ async function openStudentQuiz(quizId){
       const frame=document.querySelector('#join-frame');frame.srcdoc=quiz.html;
     }
     quizState={quizId,submitted:Boolean(quiz.attempt),mode:quiz.mode||'html',responses:{}};
+    if(!quiz.attempt&&quiz.deadline){
+      const timerEl=document.querySelector('#join-timer');
+      timerEl.hidden=false;
+      clearInterval(quizTimer);
+      const tick=()=>{
+        const left=Math.max(0,quiz.deadline-Date.now()),m=Math.floor(left/60000),s=Math.floor(left%60000/1000);
+        timerEl.textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+        timerEl.classList.toggle('low',left<=5*60000);
+        if(!left){clearInterval(quizTimer);submitStudentQuiz()}
+      };
+      tick();quizTimer=setInterval(tick,1000);
+    }else{
+      document.querySelector('#join-timer').hidden=true;
+    }
   }catch(error){page.classList.remove('form-stage');container.innerHTML=`<div class="error-state"><p>⚠ ${esc(error.message)}</p></div>`}
 }
 function renderStructuredQuiz(quiz){
