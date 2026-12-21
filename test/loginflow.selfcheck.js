@@ -84,7 +84,7 @@ function client() {
 
   const attempts = await admin('/api/quiz-attempts?quizId=' + quizId);
   assert.strictEqual(attempts.status, 200, 'admin sees results');
-  assert.ok(attempts.data.attempts.some((a) => a.name === 'Ani Uji' && a.score === 91));
+  assert.ok(attempts.data.attempts.some((a) => a.name === 'Ani Uji' && a.clientScore === 91 && a.score === null));
 
   // --- logout ---
   assert.strictEqual((await student('/api/logout', { method: 'POST' })).status, 200);

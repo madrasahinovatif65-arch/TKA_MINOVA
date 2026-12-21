@@ -169,13 +169,11 @@ async function handleGenerateQuizToken(req, res, me, quizId) {
   const existingTokens = await db.listAll('quizTokens'), expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000, generated = [];
   for (const studentId of requestedIds) {
     const student = students.find((s) => s.id === studentId);
-    const previous = existingTokens.find((t) => t.value.quizId === quiz.id && t.value.studentId === student.id && !t.value.usedAt && t.value.expiresAt > Date.now());
-    let token = previous?.value.rawToken;
-    if (!token) {
-      token = crypto.randomBytes(18).toString('base64url');
-      const digest = crypto.createHash('sha256').update(token).digest('hex');
-      await db.set(quizTokenPath(digest), { digest, rawToken: token, classId: quiz.classId, quizId: quiz.id, studentId: student.id, name: student.name, number: student.number, createdAt: Date.now(), expiresAt });
-    }
+    // Token is shown once; regenerating revokes the same student's previous unused link.
+    for (const item of existingTokens.filter((t) => t.value.quizId === quiz.id && t.value.studentId === student.id && !t.value.usedAt)) await db.delete(item.path);
+    const token = crypto.randomBytes(18).toString('base64url');
+    const digest = crypto.createHash('sha256').update(token).digest('hex');
+    await db.set(quizTokenPath(digest), { digest, classId: quiz.classId, quizId: quiz.id, studentId: student.id, name: student.name, number: student.number, createdAt: Date.now(), expiresAt });
     generated.push({ token, student: { id: student.id, name: student.name, number: student.number }, link: `/join/${token}` });
   }
   return reply(res, 201, { tokens: generated, quiz: { id: quiz.id, title: quiz.title } });
@@ -195,7 +193,8 @@ async function handleTokenQuiz(req, res, token, quizId) {
   if (grant.usedAt) return reply(res, 409, { error: 'Token ini sudah digunakan.' });
   const body = await readJson(req), answer = typeof body.answer === 'string' ? body.answer : JSON.stringify(body.result ?? { completed: true });
   if (answer.length > 20000) return reply(res, 400, { error: 'Jawaban terlalu panjang.' });
-  const attempt = { id: grant.studentId, quizId: quiz.id, classId: grant.classId, studentId: grant.studentId, name: grant.name, number: grant.number, answer, score: Number.isFinite(body.score) ? body.score : null, submittedAt: Date.now() };
+  // score is never trusted from the client; kept as clientScore for reference.
+  const attempt = { id: grant.studentId, quizId: quiz.id, classId: grant.classId, studentId: grant.studentId, name: grant.name, number: grant.number, answer, score: null, clientScore: Number.isFinite(body.score) ? body.score : null, submittedAt: Date.now() };
   await db.set(attemptPath, attempt);
   await db.set(grantKey, { ...grant, usedAt: attempt.submittedAt });
   return reply(res, 201, { ok: true, attempt: { submittedAt: attempt.submittedAt, score: attempt.score } });
@@ -232,13 +231,14 @@ async function handleStudentQuiz(req, res, me, quizId) {
     return reply(res, 200, { id: quiz.id, title: quiz.title, duration: quiz.duration, html: quiz.html, attempt: existing || null });
   }
   if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
+  if (await db.get(path)) return reply(res, 409, { error: 'Jawaban kuis ini sudah dikirim.' });
   const body = await readJson(req);
   const answer = typeof body.answer === 'string' ? body.answer : JSON.stringify(body.result ?? { completed: true });
   if (answer.length > 20000) return reply(res, 400, { error: 'Jawaban terlalu panjang.' });
   const attempt = {
     id: crypto.randomUUID(), quizId: quiz.id, classId: me.classId, studentId: me.studentId,
     name: me.name, number: me.number, answer,
-    score: Number.isFinite(body.score) ? body.score : null,
+    score: null, clientScore: Number.isFinite(body.score) ? body.score : null,
     submittedAt: Date.now(),
   };
   await db.set(path, attempt);

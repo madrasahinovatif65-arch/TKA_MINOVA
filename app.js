@@ -182,7 +182,7 @@ async function showQuizAttempts(quizId){
     const r=await fetch('/api/quiz-attempts?quizId='+encodeURIComponent(quizId));
     const data=await r.json();
     if(!r.ok)throw Error(data.error||'Gagal memuat hasil');
-    body.innerHTML=data.attempts.length?`<div class="table-wrap"><table><thead><tr><th>NO</th><th>NAMA</th><th>NILAI</th><th>DIKIRIM</th></tr></thead><tbody>${data.attempts.sort((a,b)=>(a.number||0)-(b.number||0)).map(a=>`<tr><td>${esc(a.number??'—')}</td><td class="student-name">${esc(a.name)}</td><td>${a.score==null?'—':'<span class="grade-score '+(a.score>=75?'good':'low')+'">'+esc(a.score)+'</span>'}</td><td>${esc(new Date(a.submittedAt).toLocaleString('id-ID'))}</td></tr>`).join('')}</tbody></table></div>`:'<p class="import-help">Belum ada murid yang mengirim jawaban kuis ini.</p>';
+    body.innerHTML=data.attempts.length?`<div class="table-wrap"><table><thead><tr><th>NO</th><th>NAMA</th><th>NILAI</th><th>DIKIRIM</th></tr></thead><tbody>${data.attempts.sort((a,b)=>(a.number||0)-(b.number||0)).map(a=>`<tr><td>${esc(a.number??'—')}</td><td class="student-name">${esc(a.name)}</td><td>${(a.score??a.clientScore)==null?'—':'<span class="grade-score '+((a.score??a.clientScore)>=75?'good':'low')+'">'+esc(a.score??a.clientScore)+(a.score==null?' (klien)':'')+'</span>'}</td><td>${esc(new Date(a.submittedAt).toLocaleString('id-ID'))}</td></tr>`).join('')}</tbody></table></div>`:'<p class="import-help">Belum ada murid yang mengirim jawaban kuis ini.</p>';
   }catch(error){body.textContent=error.message}
 }
 

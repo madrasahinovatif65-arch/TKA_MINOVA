@@ -65,6 +65,7 @@ async function call(path, { method = 'GET', body, as } = {}) {
   assert.ok(quiz.data.html.includes('pecahan'));
 
   assert.strictEqual((await call('/api/student/quiz/q1', { method: 'POST', body: { answer: 'jawabanku', score: 88 }, as: 'ani' })).status, 201);
+  assert.strictEqual((await call('/api/student/quiz/q1', { method: 'POST', body: { answer: 'ulang', score: 100 }, as: 'ani' })).status, 409, 'duplicate student submit rejected');
   const after = await call('/api/student/quizzes', { as: 'ani' });
   assert.strictEqual(after.data.quizzes[0].submitted, true, 'submission is reflected');
 
@@ -73,7 +74,7 @@ async function call(path, { method = 'GET', body, as } = {}) {
 
   const attempts = await call('/api/quiz-attempts?quizId=q1', { as: 'admin' });
   assert.strictEqual(attempts.status, 200);
-  assert.ok(attempts.data.attempts.some((a) => a.name === 'Ani' && a.score === 88), 'admin sees the submission');
+  assert.ok(attempts.data.attempts.some((a) => a.name === 'Ani' && a.clientScore === 88 && a.score === null), 'admin sees the submission, client score is not trusted');
 
   assert.strictEqual((await call('/api/logout', { as: 'ani' })).status, 200);
   cookies.student = '';
