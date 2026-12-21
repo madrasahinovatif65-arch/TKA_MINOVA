@@ -65,7 +65,16 @@ const session = (req) => auth.verify(auth.readCookie(req, COOKIE));
 const setSession = (token, maxAge) => `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(maxAge / 1000)}${process.env.VERCEL ? '; Secure' : ''}`;
 const clearSession = () => `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${process.env.VERCEL ? '; Secure' : ''}`;
 
-const adminPassword = () => process.env.ADMIN_PASSWORD || (process.env.VERCEL ? null : 'admin');
+const adminPassword = () => {
+  const pwd = process.env.ADMIN_PASSWORD;
+  if (!pwd) {
+    if (process.env.VERCEL) throw Error('ADMIN_PASSWORD wajib diset di production.');
+    // ponytail: dev-only fallback
+    console.warn('⚠️  DEV MODE: admin password="admin" | Set ADMIN_PASSWORD untuk deployment.');
+    return 'admin';
+  }
+  return pwd;
+};
 
 async function state() {
   const data = await db.get(STATE);
@@ -81,10 +90,11 @@ async function createSession(body) {
   if (!valid) return { status: 400, data: { error: 'Valid HTML quiz required' } };
   // ponytail: random 6 digits with retry; a counter would need a transaction.
   let code;
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 20; i++) {
     code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
     if (!(await db.get(sessionPath(code)))) break;
   }
+  if (!code || await db.get(sessionPath(code))) return { status: 500, data: { error: 'Failed to generate unique code' } };
   const title = body.title.trim();
   await db.set(sessionPath(code), {
     code, title: title.slice(0, 100), html: body.html,
@@ -356,8 +366,10 @@ async function handler(req, res) {
 
     return reply(res, 404, { error: 'API route not found' });
   } catch (e) {
+    const known = ['Payload too large', 'Invalid JSON', 'ADMIN_PASSWORD', 'Firebase', 'Session', 'Token', 'Kuis', 'Kelas'];
+    const safe = known.some(msg => e.message?.includes(msg));
     const status = e.message === 'Payload too large' ? 413 : e.message === 'Invalid JSON' ? 400 : 500;
-    return reply(res, status, { error: e.message || 'Bad request' });
+    return reply(res, status, { error: safe ? e.message : 'Internal server error' });
   }
 }
 

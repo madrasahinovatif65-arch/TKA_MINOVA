@@ -2,15 +2,31 @@
 
 Versi lokal untuk manajemen kelas, daftar siswa, presensi, kuis, dan riwayat nilai.
 
-## Menjalankan
+## Setup
 
-Butuh Node.js 18 atau lebih baru. Dari folder proyek:
+Butuh Node.js 18 atau lebih baru.
 
-```powershell
+### 1. Environment Variables
+
+Salin `.env.example` ke `.env.local`:
+
+```bash
+cp .env.example .env.local
+```
+
+Isi variabel wajib:
+- `ADMIN_PASSWORD`: Password untuk login admin (wajib di production)
+- `FIREBASE_SERVICE_ACCOUNT` atau `FIREBASE_PROJECT_ID` + credential lain (optional, untuk persistent storage)
+
+Tanpa Firebase, data tersimpan di memory + localStorage browser.
+
+### 2. Jalankan Server
+
+```bash
 npm start
 ```
 
-Buka http://localhost:3000. Data disimpan pada `localStorage` browser, sehingga tetap tersedia di browser dan perangkat yang sama. PIN siswa disimpan sebagai teks biasa secara lokal; jangan gunakan PIN asli sebelum autentikasi dan penyimpanan aman server diterapkan.
+Buka http://localhost:3000.
 
 ## Kuis dan riwayat nilai
 
