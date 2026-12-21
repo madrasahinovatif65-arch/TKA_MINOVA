@@ -14,7 +14,13 @@ function parseMatrix(rows){if(rows.length<2)throw Error('Tidak ada baris data di
 function validateImport(rows,c){const numbers=new Set(c.students.map(s=>s.number)),pins=new Set(c.students.map(s=>s.pin)),errors=[];for(const r of rows){if(!r.name||!Number.isInteger(r.number)||r.number<1||r.number>999||!/^[0-9]{4}$/.test(r.pin))errors.push(`Baris ${r.row}: nama, nomor 1–999, dan PIN 4 digit wajib valid.`);else if(numbers.has(r.number))errors.push(`Baris ${r.row}: nomor absen ${r.number} duplikat.`);else if(pins.has(r.pin))errors.push(`Baris ${r.row}: PIN duplikat.`);else{numbers.add(r.number);pins.add(r.pin)}}if(!rows.length)errors.push('Tidak ada siswa untuk diimpor.');return errors}
 function render(){document.querySelector('#breadcrumb').textContent=({attendance:'Kehadiran',classes:'Kelas saya',quizzes:'Dashboard kuis',grades:'Riwayat nilai'})[view]||'Ringkasan';if(view==='quizzes')return renderQuizzes();if(view==='grades')return renderGrades();if(view==='attendance')return attendance();if(view==='classes'&&chosen)return roster();if(view==='classes'){app.innerHTML=header('Kelas saya','Kelola daftar kelas dan data siswa.','<button class="button primary" id="add-class">＋ Buat kelas</button>')+cards();document.querySelector('#add-class').onclick=newClass;return bind()}let students=db.classes.reduce((n,c)=>n+c.students.length,0);app.innerHTML=header('Dasbor','Ringkasan kelas, siswa, dan presensi.',`<span class="date">${new Intl.DateTimeFormat('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date())}</span>`)+`<div class="stats"><article class="stat"><div class="stat-top">Total kelas</div><strong>${db.classes.length}</strong><small>kelas</small></article><article class="stat"><div class="stat-top">Total siswa</div><strong>${students}</strong><small>siswa</small></article><article class="stat"><div class="stat-top">Sesi presensi</div><strong>${db.sessions.length}</strong><small>sesi presensi</small></article></div><div class="section-head"><div><h2>Kelas saya</h2><p>Akses daftar siswa dan kelola kehadiran kelas.</p></div><button class="button primary" id="add-class">＋ Buat kelas</button></div>${cards()}`;document.querySelector('#add-class').onclick=newClass;bind()}
 function showQuizHeaderLogout(){const button=document.querySelector('#quiz-logout');button.hidden=false;button.onclick=logout}
-function renderQuizzes(){const qs=db.quizzes.filter(q=>!selectedClass||q.classId===selectedClass);app.innerHTML=header('Dashboard kuis','Kelola daftar kuis kelas dan pantau nilai yang sudah dicatat.','<button class="button primary" id="new-quiz">＋ Unggah HTML kuis</button> <button class="button secondary" id="create-session">Bagikan ke murid</button>')+`<div class="stats"><article class="stat"><div class="stat-top">Total kuis</div><strong>${qs.length}</strong><small>kuis</small></article><article class="stat"><div class="stat-top">Nilai tercatat</div><strong>${db.grades.filter(g=>qs.some(q=>q.id===g.quizId)).length}</strong><small>nilai tercatat</small></article><article class="stat"><div class="stat-top">Kelas aktif</div><strong>${db.classes.length}</strong><small>kelas</small></article></div><div class="section-head"><div><h2>Bank kuis</h2><p>Kuis lokal untuk pencatatan; pelaksanaan dan penilaian otomatis belum tersedia.</p></div>${db.classes.length>1?`<select id="quiz-filter"><option value="">Semua kelas</option>${db.classes.map(c=>`<option value="${c.id}" ${selectedClass===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`:''}</div>${qs.length?`<div class="table-wrap"><table><thead><tr><th>JUDUL KUIS</th><th>KELAS</th><th>TANGGAL</th><th>DURASI</th><th>HASIL</th><th></th></tr></thead><tbody>${qs.map(q=>`<tr><td class="student-name">${esc(q.title)}</td><td>${esc(db.classes.find(c=>c.id===q.classId)?.name||'Kelas dihapus')}</td><td>${esc(q.date)}</td><td>${esc(q.filename||'—')} · ${q.duration} menit</td><td>${db.grades.filter(g=>g.quizId===q.id).length} nilai</td><td class="row-actions"><button class="button ${q.published?'primary':'secondary'}" data-quiz-publish="${q.id}">${q.published?'Aktif':'Bagikan'}</button> <button class="button secondary" data-quiz-token="${q.id}">Buat token</button><details class="row-menu"><summary class="button secondary" aria-label="Aksi lainnya">⋯</summary><div class="row-menu-list"><button type="button" class="button secondary" data-quiz-attempts="${q.id}">Hasil murid</button><button type="button" class="button secondary" data-quiz-grade="${q.id}">Catat nilai</button><button type="button" class="button secondary" data-quiz-reset="${q.id}">Reset hasil</button><button type="button" class="button secondary" data-quiz-delete="${q.id}">Hapus</button></div></details></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty"><b>Belum ada kuis</b><p>Buat kuis untuk kelas. Nilai siswa dapat dicatat setelah kuis dibuat.</p></div>'}`;document.querySelector('#new-quiz').onclick=openQuizUpload;document.querySelector('#create-session').onclick=openLiveSession;document.querySelector('#quiz-filter')?.addEventListener('change',e=>{selectedClass=e.target.value||null;render()});document.querySelectorAll('[data-quiz-token]').forEach(b=>b.onclick=()=>generateQuizToken(b.dataset.quizToken));document.querySelectorAll('[data-quiz-publish]').forEach(b=>b.onclick=()=>toggleQuizPublish(b.dataset.quizPublish));document.querySelectorAll('[data-quiz-attempts]').forEach(b=>b.onclick=()=>showQuizAttempts(b.dataset.quizAttempts));document.querySelectorAll('[data-quiz-reset]').forEach(b=>b.onclick=()=>resetQuizResults(b.dataset.quizReset));document.querySelectorAll('[data-quiz-grade]').forEach(b=>b.onclick=()=>openGradeDialog(b.dataset.quizGrade));document.querySelectorAll('[data-quiz-delete]').forEach(b=>b.onclick=()=>{if(confirm('Hapus kuis ini dan nilai terkait?')){db.quizzes=db.quizzes.filter(q=>q.id!==b.dataset.quizDelete);db.grades=db.grades.filter(g=>g.quizId!==b.dataset.quizDelete);save();render();toast('Kuis dihapus')}})}
+function renderQuizzes(){const qs=db.quizzes.filter(q=>!selectedClass||q.classId===selectedClass);app.innerHTML=header('Dashboard kuis','Kelola daftar kuis kelas dan pantau nilai yang sudah dicatat.','<button class="button primary" id="new-quiz">＋ Unggah HTML kuis</button> <button class="button secondary" id="new-structured">＋ Kuis terstruktur</button> <button class="button secondary" id="create-session">Bagikan ke murid</button>')+`<div class="stats"><article class="stat"><div class="stat-top">Total kuis</div><strong>${qs.length}</strong><small>kuis</small></article><article class="stat"><div class="stat-top">Nilai tercatat</div><strong>${db.grades.filter(g=>qs.some(q=>q.id===g.quizId)).length}</strong><small>nilai tercatat</small></article><article class="stat"><div class="stat-top">Kelas aktif</div><strong>${db.classes.length}</strong><small>kelas</small></article></div><div class="section-head"><div><h2>Bank kuis</h2><p>Kuis lokal untuk pencatatan; pelaksanaan dan penilaian otomatis belum tersedia.</p></div>${db.classes.length>1?`<select id="quiz-filter"><option value="">Semua kelas</option>${db.classes.map(c=>`<option value="${c.id}" ${selectedClass===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`:''}</div>${qs.length?`<div class="table-wrap"><table><thead><tr><th>JUDUL KUIS</th><th>KELAS</th><th>TANGGAL</th><th>DURASI</th><th>HASIL</th><th></th></tr></thead><tbody>${qs.map(q=>`<tr><td class="student-name">${esc(q.title)}</td><td>${esc(db.classes.find(c=>c.id===q.classId)?.name||'Kelas dihapus')}</td><td>${esc(q.date)}</td><td>${esc(q.filename||'—')} · ${q.duration} menit</td><td>${db.grades.filter(g=>g.quizId===q.id).length} nilai</td><td class="row-actions"><button class="button ${q.published?'primary':'secondary'}" data-quiz-publish="${q.id}">${q.published?'Aktif':'Bagikan'}</button> <button class="button secondary" data-quiz-token="${q.id}">Buat token</button><details class="row-menu"><summary class="button secondary" aria-label="Aksi lainnya">⋯</summary><div class="row-menu-list"><button type="button" class="button secondary" data-quiz-attempts="${q.id}">Hasil murid</button>${q.mode==='structured'?`<button type="button" class="button secondary" data-quiz-essay="${q.id}">Koreksi uraian</button>`:''}<button type="button" class="button secondary" data-quiz-grade="${q.id}">Catat nilai</button><button type="button" class="button secondary" data-quiz-reset="${q.id}">Reset hasil</button><button type="button" class="button secondary" data-quiz-delete="${q.id}">Hapus</button></div></details></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty"><b>Belum ada kuis</b><p>Buat kuis untuk kelas. Nilai siswa dapat dicatat setelah kuis dibuat.</p></div>'}`;document.querySelector('#new-quiz').onclick=openQuizUpload;document.querySelector('#new-structured').onclick=openStructuredDialog;document.querySelector('#create-session').onclick=openLiveSession;document.querySelector('#quiz-filter')?.addEventListener('change',e=>{selectedClass=e.target.value||null;render()});document.querySelectorAll('[data-quiz-token]').forEach(b=>b.onclick=()=>generateQuizToken(b.dataset.quizToken));document.querySelectorAll('[data-quiz-publish]').forEach(b=>b.onclick=()=>toggleQuizPublish(b.dataset.quizPublish));document.querySelectorAll('[data-quiz-attempts]').forEach(b=>b.onclick=()=>showQuizAttempts(b.dataset.quizAttempts));document.querySelectorAll('[data-quiz-essay]').forEach(b=>b.onclick=()=>gradeEssays(b.dataset.quizEssay));document.querySelectorAll('[data-quiz-reset]').forEach(b=>b.onclick=()=>resetQuizResults(b.dataset.quizReset));document.querySelectorAll('[data-quiz-grade]').forEach(b=>b.onclick=()=>openGradeDialog(b.dataset.quizGrade));document.querySelectorAll('[data-quiz-delete]').forEach(b=>b.onclick=()=>{if(confirm('Hapus kuis ini dan nilai terkait?')){db.quizzes=db.quizzes.filter(q=>q.id!==b.dataset.quizDelete);db.grades=db.grades.filter(g=>g.quizId!==b.dataset.quizDelete);save();render();toast('Kuis dihapus')}})}
+function openStructuredDialog(editId){const dialog=document.querySelector('#structured-dialog'),form=document.querySelector('#structured-form'),title=document.querySelector('#structured-title'),classSelect=document.querySelector('#structured-class'),duration=document.querySelector('#structured-duration'),container=document.querySelector('#structured-questions');title.value='';duration.value='30';classSelect.innerHTML=db.classes.map(c=>`<option value="${c.id}" ${c.id===(selectedClass||db.classes[0]?.id)?'selected':''}>${esc(c.name)}</option>`).join('');container.innerHTML='';if(editId){const quiz=db.quizzes.find(q=>q.id===editId);if(quiz&&quiz.mode==='structured'){title.value=quiz.title;duration.value=quiz.duration;classSelect.value=quiz.classId;for(const q of quiz.questions||[])addQuestionBlock(container,q)}}if(!container.children.length)addQuestionBlock(container);showDialog(dialog)}
+function addQuestionBlock(container,data){const id='q'+(container.children.length+1),block=document.createElement('div');block.className='question-block';block.dataset.qid=id;block.innerHTML=`<div class="question-head"><strong>Soal ${container.children.length+1}</strong><button type="button" class="button secondary small" data-remove-q>Hapus</button></div><label>Tipe soal</label><select data-q-type required><option value="mcq">Pilihan tunggal</option><option value="multi">Pilihan ganda</option><option value="short">Isian singkat</option><option value="essay">Uraian</option></select><label>Pertanyaan</label><textarea data-q-prompt required maxlength="2000" rows="3" placeholder="Teks soal">${esc(data?.prompt||'')}</textarea><div data-q-options></div><label>Bobot soal (poin)</label><input type="number" data-q-points min="1" max="100" value="${data?.points||10}" required><hr>`;const typeSelect=block.querySelector('[data-q-type]'),optionsDiv=block.querySelector('[data-q-options]');typeSelect.value=data?.type||'mcq';typeSelect.onchange=()=>renderOptions(optionsDiv,typeSelect.value,data);block.querySelector('[data-remove-q]').onclick=()=>{block.remove();renumberQuestions(container)};renderOptions(optionsDiv,typeSelect.value,data);container.appendChild(block)}
+function renderOptions(div,type,data){if(type==='mcq'||type==='multi'){const opts=(data?.options||[{id:'o1',text:''},{id:'o2',text:''}]).map((o,i)=>({id:o.id||'o'+(i+1),text:o.text||''})),correct=new Set(data?.correct||[]);div.innerHTML=`<label>Pilihan jawaban</label><div class="option-list">${opts.map((o,i)=>`<div class="option-row"><input type="${type==='mcq'?'radio':'checkbox'}" name="correct-${div.closest('.question-block').dataset.qid}" data-opt-correct="${o.id}" ${correct.has(o.id)?'checked':''}><input type="text" data-opt-text="${o.id}" maxlength="500" placeholder="Opsi ${String.fromCharCode(65+i)}" value="${esc(o.text)}" required></div>`).join('')}</div><button type="button" class="button secondary small" data-add-option>＋ Tambah opsi</button>`;div.querySelector('[data-add-option]').onclick=()=>{const list=div.querySelector('.option-list'),newId='o'+(list.children.length+1),idx=list.children.length;list.insertAdjacentHTML('beforeend',`<div class="option-row"><input type="${type==='mcq'?'radio':'checkbox'}" name="correct-${div.closest('.question-block').dataset.qid}" data-opt-correct="${newId}"><input type="text" data-opt-text="${newId}" maxlength="500" placeholder="Opsi ${String.fromCharCode(65+idx)}" required></div>`)}}else if(type==='short'){const keys=data?.accepted||[''];div.innerHTML=`<label>Kunci jawaban (alternatif yang diterima)</label><div class="key-list">${keys.map((k,i)=>`<input type="text" data-short-key="${i}" maxlength="200" placeholder="Kunci ${i+1}" value="${esc(k)}" ${i===0?'required':''}>`).join('')}</div><button type="button" class="button secondary small" data-add-key>＋ Tambah alternatif</button>`;div.querySelector('[data-add-key]').onclick=()=>{const list=div.querySelector('.key-list'),idx=list.children.length;list.insertAdjacentHTML('beforeend',`<input type="text" data-short-key="${idx}" maxlength="200" placeholder="Kunci ${idx+1}">`)}}else div.innerHTML='<p class="import-help">Jawaban uraian dikoreksi guru setelah siswa mengirim.</p>'}
+function renumberQuestions(container){[...container.children].forEach((block,i)=>{block.querySelector('.question-head strong').textContent='Soal '+(i+1)})}
+document.querySelector('#add-question').onclick=()=>addQuestionBlock(document.querySelector('#structured-questions'));
+document.querySelector('#structured-form').onsubmit=async e=>{e.preventDefault();const title=clean(document.querySelector('#structured-title').value,100),classId=document.querySelector('#structured-class').value,duration=Number(document.querySelector('#structured-duration').value);if(!title||!classId||duration<1||duration>240)return toast('Lengkapi judul, kelas, dan durasi.');const blocks=[...document.querySelectorAll('.question-block')],questions=[];for(const block of blocks){const type=block.querySelector('[data-q-type]').value,prompt=clean(block.querySelector('[data-q-prompt]').value,2000),points=Number(block.querySelector('[data-q-points]').value);if(!prompt||points<1||points>100)return toast('Teks soal dan bobot harus diisi.');const q={id:block.dataset.qid,type,prompt,points};if(type==='mcq'||type==='multi'){const opts=[...block.querySelectorAll('[data-opt-text]')].map(inp=>({id:inp.dataset.optText,text:clean(inp.value,500)})).filter(o=>o.text);const correct=[...block.querySelectorAll('[data-opt-correct]:checked')].map(inp=>inp.dataset.optCorrect);if(opts.length<2||opts.length>8)return toast('Pilihan jawaban harus 2–8 opsi.');if(!correct.length)return toast('Pilih minimal 1 kunci jawaban.');if(type==='mcq'&&correct.length!==1)return toast('Pilihan tunggal butuh tepat 1 kunci.');q.options=opts;q.correct=correct}else if(type==='short'){const keys=[...block.querySelectorAll('[data-short-key]')].map(inp=>clean(inp.value,200)).filter(k=>k);if(!keys.length)return toast('Kunci jawaban singkat minimal 1.');q.accepted=keys}questions.push(q)}if(!questions.length)return toast('Minimal 1 soal.');const quiz={id:crypto.randomUUID(),title,classId,duration,date:today(),published:false,mode:'structured',questions};db.quizzes.push(quiz);save();render();closeDialog(document.querySelector('#structured-dialog'));toast('Kuis terstruktur disimpan.')};
 function renderGrades(){const rows=db.grades.filter(g=>!selectedClass||g.classId===selectedClass).sort((a,b)=>b.date.localeCompare(a.date)),sum=rows.reduce((n,g)=>n+g.score,0),students=new Set(rows.map(g=>g.studentId));app.innerHTML=header('Riwayat nilai','Nilai siswa, kuis, tanggal, dan rata-rata hasil yang tercatat.',db.classes.length?'<button class="button primary" id="new-grade">＋ Catat nilai</button>':'')+`<div class="stats"><article class="stat"><div class="stat-top">Entri nilai</div><strong>${rows.length}</strong><small>entri nilai</small></article><article class="stat"><div class="stat-top">Rata-rata kelas</div><strong>${rows.length?(sum/rows.length).toFixed(1):'—'}</strong><small>rata-rata nilai</small></article><article class="stat"><div class="stat-top">Siswa dinilai</div><strong>${students.size}</strong><small>siswa dinilai</small></article></div><div class="section-head"><div><h2>Riwayat perolehan nilai</h2><p>Riwayat tersimpan lokal pada browser ini.</p></div>${db.classes.length>1?`<select id="grade-filter"><option value="">Semua kelas</option>${db.classes.map(c=>`<option value="${c.id}" ${selectedClass===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`:''}</div>${rows.length?`<div class="table-wrap"><table><thead><tr><th>TANGGAL</th><th>SISWA</th><th>KELAS</th><th>KUIS</th><th>NILAI</th><th>RATA-RATA SISWA</th><th>CATATAN</th></tr></thead><tbody>${rows.map(g=>{const own=rows.filter(x=>x.studentId===g.studentId);return `<tr><td>${esc(g.date)}</td><td class="student-name">${esc(db.classes.flatMap(c=>c.students).find(s=>s.id===g.studentId)?.name||'Siswa dihapus')}</td><td>${esc(db.classes.find(c=>c.id===g.classId)?.name||'Kelas dihapus')}</td><td>${esc(db.quizzes.find(q=>q.id===g.quizId)?.title||'Manual')}</td><td><span class="grade-score ${g.score>=75?'good':'low'}">${g.score}</span></td><td>${(own.reduce((n,x)=>n+x.score,0)/own.length).toFixed(1)}</td><td>${esc(g.note||'—')}</td></tr>`}).join('')}</tbody></table></div>`:'<div class="empty"><b>Belum ada riwayat nilai</b><p>Gunakan tombol Catat nilai untuk menyimpan hasil siswa.</p></div>'}`;document.querySelector('#new-grade')?.addEventListener('click',()=>openGradeDialog());document.querySelector('#grade-filter')?.addEventListener('change',e=>{selectedClass=e.target.value||null;render()})}
 let activeLiveCode=null,livePoll=null;
 function openLiveSession(){const available=db.quizzes.filter(q=>q.html||q.hasHtml);if(!available.length)return toast('Unggah HTML kuis terlebih dahulu.');const select=document.querySelector('#live-session-quiz');select.innerHTML=available.map(q=>`<option value="${q.id}">${esc(q.title)}</option>`).join('');document.querySelector('#live-session-title').value=available[0].title;document.querySelector('#live-session-result').textContent='';showDialog(document.querySelector('#live-session-dialog'))}
@@ -38,7 +44,7 @@ document.querySelectorAll('[data-close-dialog]').forEach(b=>b.onclick=()=>docume
 document.querySelector('#student-import-file').onchange=async e=>{const file=e.target.files[0],c=cls();e.target.value='';if(!file||!c)return;try{const rows=/\.xlsx$/i.test(file.name)?await parseXlsx(await file.arrayBuffer()):/\.csv$/i.test(file.name)?parseCSV(await file.text()):(()=>{throw Error('Pilih file .xlsx atau .csv.')})();const errors=validateImport(rows,c),preview=document.querySelector('#import-preview'),button=document.querySelector('#confirm-import');pendingStudents=errors.length?[]:rows;preview.innerHTML=errors.length?`<b>${errors.length} masalah ditemukan:</b><ul>${errors.slice(0,8).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>${errors.length>8?`<p>dan ${errors.length-8} masalah lain.</p>`:''}`:`<b>${rows.length} siswa siap diimpor.</b><p>Nomor, nama, dan PIN sudah lolos validasi.</p>`;button.disabled=errors.length>0;document.querySelector('#import-dialog').showModal()}catch(error){toast(error.message||'File gagal dibaca.')} };
 document.querySelector('#import-form').onsubmit=e=>{e.preventDefault();const c=cls();if(!c||!pendingStudents.length)return;const errors=validateImport(pendingStudents,c);if(errors.length)return toast(errors[0]);c.students.push(...pendingStudents.map(s=>({id:crypto.randomUUID(),number:s.number,name:s.name,pin:s.pin})));const count=pendingStudents.length;pendingStudents=[];save();document.querySelector('#import-dialog').close();render();toast(`${count} siswa berhasil diimpor`)};
 document.querySelector('#import-dialog').addEventListener('close',()=>{pendingStudents=[];document.querySelector('#student-import-file').value='';document.querySelector('#import-preview').textContent='';document.querySelector('#confirm-import').disabled=true});
-for(const id of ['class-dialog','student-dialog','import-dialog','quiz-dialog','grade-dialog','attempts-dialog'])document.querySelector('#'+id).addEventListener('click',e=>{if(e.target===e.currentTarget)closeDialog(e.currentTarget)});function attendance(){let c=cls();if(!c){app.innerHTML=header('Kehadiran','Pilih kelas untuk mencatat presensi.')+cards();return bind()}let date=document.querySelector('#att-date')?.value||today(),s=db.sessions.find(x=>x.classId===c.id&&x.date===date);app.innerHTML=header(esc(c.name),'Presensi '+esc(c.subject),'<button class="button secondary" id="back">← Pilih kelas</button>')+`<div class="section-head"><div><h2>${c.students.length} siswa</h2><p>H Hadir · S Sakit · I Izin · A Alpa</p></div></div><div class="attendance-toolbar"><input id="topic" maxlength="120" placeholder="Topik pertemuan" value="${esc(s?.topic||'')}"><input id="att-date" type="date" value="${esc(date)}"><button class="button secondary" id="all">Tandai semua hadir</button><button class="button primary" id="save-att">Simpan presensi</button></div>${c.students.length?`<div class="table-wrap"><table><thead><tr><th>NO. ABSEN</th><th>NAMA SISWA</th><th>STATUS</th><th>CATATAN</th></tr></thead><tbody>${[...c.students].sort((a,b)=>a.number-b.number).map(x=>`<tr><td>${x.number}</td><td class="student-name">${esc(x.name)}</td><td><select data-status="${x.id}"><option value="H" ${(!s?.records[x.id]||s.records[x.id].status==='H')?'selected':''}>Hadir</option><option value="S" ${s?.records[x.id]?.status==='S'?'selected':''}>Sakit</option><option value="I" ${s?.records[x.id]?.status==='I'?'selected':''}>Izin</option><option value="A" ${s?.records[x.id]?.status==='A'?'selected':''}>Alpa</option></select></td><td><input data-note="${x.id}" maxlength="140" placeholder="Catatan (opsional)" value="${esc(s?.records[x.id]?.note||'')}"></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty"><b>Belum ada siswa</b><p>Tambahkan siswa ke kelas terlebih dahulu.</p></div>'}`;document.querySelector('#back').onclick=()=>{chosen=null;render()};document.querySelector('#att-date').onchange=()=>render();document.querySelector('#all').onclick=()=>document.querySelectorAll('[data-status]').forEach(x=>x.value='H');document.querySelector('#save-att').onclick=()=>{let d=document.querySelector('#att-date').value;if(!d)return toast('Pilih tanggal pertemuan.');let session=db.sessions.find(x=>x.classId===c.id&&x.date===d);if(!session){session={id:crypto.randomUUID(),classId:c.id,date:d,topic:'',records:{}};db.sessions.push(session)}session.topic=clean(document.querySelector('#topic').value,120);for(let x of c.students)session.records[x.id]={status:document.querySelector(`[data-status="${CSS.escape(x.id)}"]`).value,note:clean(document.querySelector(`[data-note="${CSS.escape(x.id)}"]`).value,140)};save();render();toast('Presensi berhasil disimpan')}}
+for(const id of ['class-dialog','student-dialog','import-dialog','quiz-dialog','grade-dialog','attempts-dialog','structured-dialog','essay-dialog'])document.querySelector('#'+id).addEventListener('click',e=>{if(e.target===e.currentTarget)closeDialog(e.currentTarget)});function attendance(){let c=cls();if(!c){app.innerHTML=header('Kehadiran','Pilih kelas untuk mencatat presensi.')+cards();return bind()}let date=document.querySelector('#att-date')?.value||today(),s=db.sessions.find(x=>x.classId===c.id&&x.date===date);app.innerHTML=header(esc(c.name),'Presensi '+esc(c.subject),'<button class="button secondary" id="back">← Pilih kelas</button>')+`<div class="section-head"><div><h2>${c.students.length} siswa</h2><p>H Hadir · S Sakit · I Izin · A Alpa</p></div></div><div class="attendance-toolbar"><input id="topic" maxlength="120" placeholder="Topik pertemuan" value="${esc(s?.topic||'')}"><input id="att-date" type="date" value="${esc(date)}"><button class="button secondary" id="all">Tandai semua hadir</button><button class="button primary" id="save-att">Simpan presensi</button></div>${c.students.length?`<div class="table-wrap"><table><thead><tr><th>NO. ABSEN</th><th>NAMA SISWA</th><th>STATUS</th><th>CATATAN</th></tr></thead><tbody>${[...c.students].sort((a,b)=>a.number-b.number).map(x=>`<tr><td>${x.number}</td><td class="student-name">${esc(x.name)}</td><td><select data-status="${x.id}"><option value="H" ${(!s?.records[x.id]||s.records[x.id].status==='H')?'selected':''}>Hadir</option><option value="S" ${s?.records[x.id]?.status==='S'?'selected':''}>Sakit</option><option value="I" ${s?.records[x.id]?.status==='I'?'selected':''}>Izin</option><option value="A" ${s?.records[x.id]?.status==='A'?'selected':''}>Alpa</option></select></td><td><input data-note="${x.id}" maxlength="140" placeholder="Catatan (opsional)" value="${esc(s?.records[x.id]?.note||'')}"></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty"><b>Belum ada siswa</b><p>Tambahkan siswa ke kelas terlebih dahulu.</p></div>'}`;document.querySelector('#back').onclick=()=>{chosen=null;render()};document.querySelector('#att-date').onchange=()=>render();document.querySelector('#all').onclick=()=>document.querySelectorAll('[data-status]').forEach(x=>x.value='H');document.querySelector('#save-att').onclick=()=>{let d=document.querySelector('#att-date').value;if(!d)return toast('Pilih tanggal pertemuan.');let session=db.sessions.find(x=>x.classId===c.id&&x.date===d);if(!session){session={id:crypto.randomUUID(),classId:c.id,date:d,topic:'',records:{}};db.sessions.push(session)}session.topic=clean(document.querySelector('#topic').value,120);for(let x of c.students)session.records[x.id]={status:document.querySelector(`[data-status="${CSS.escape(x.id)}"]`).value,note:clean(document.querySelector(`[data-note="${CSS.escape(x.id)}"]`).value,140)};save();render();toast('Presensi berhasil disimpan')}}
 function initJoinPage(){
   const tokenMatch=location.pathname.match(/^\/join\/([A-Za-z0-9_-]{24})\/([\w-]{1,80})\/?$/),tokenOnly=location.pathname.match(/^\/join\/([A-Za-z0-9_-]{24})\/?$/),pathMatch=location.pathname.match(/^\/join(?:\/(\d{6}))?\/?$/);
   if(!pathMatch&&!tokenMatch&&!tokenOnly)return;
@@ -264,32 +270,117 @@ async function showStudent(me){
 
 // Full-screen quiz for a logged-in student: same chrome as the /join flow.
 let quizTimer=null,quizState=null;
-async function openStudentQuiz(quizId){
-  const page=shell('student-join-page');
+async function openStructuredDialog(editId){
+  const dialog=document.querySelector('#structured-dialog'),form=document.querySelector('#structured-form');
+  const quiz=editId?db.quizzes.find(q=>q.id===editId):null;
+  document.querySelector('#structured-title').value=quiz?.title||'';
+  document.querySelector('#structured-duration').value=quiz?.duration||30;
+  const classSelect=document.querySelector('#structured-class');
+  classSelect.innerHTML=db.classes.map(c=>`<option value="${c.id}" ${c.id===(quiz?.classId||selectedClass||db.classes[0]?.id)?'selected':''}>${esc(c.name)}</option>`).join('');
+  const container=document.querySelector('#structured-questions');
+  const state={questions:quiz?.questions?JSON.parse(JSON.stringify(quiz.questions)):[]};
+  const renderQuestions=()=>{
+    container.innerHTML=state.questions.map((q,i)=>{
+      const typeLabel={'mcq':'Pilihan tunggal','multi':'Pilihan ganda','short':'Isian singkat','essay':'Uraian'}[q.type]||q.type;
+      return `<div class="question-item" data-index="${i}"><h4>Soal ${i+1} · ${typeLabel}</h4><div class="form-row"><div><label>Tipe soal</label><select data-field="type">${['mcq','multi','short','essay'].map(t=>`<option value="${t}" ${q.type===t?'selected':''}>${{'mcq':'Pilihan tunggal','multi':'Pilihan ganda','short':'Isian singkat','essay':'Uraian'}[t]}</option>`).join('')}</select></div><div><label>Bobot poin</label><input type="number" min="1" max="100" data-field="points" value="${q.points||10}"></div></div><label>Soal</label><textarea data-field="prompt" rows="3" maxlength="2000" placeholder="Tuliskan soal di sini">${esc(q.prompt||'')}</textarea>${(q.type==='mcq'||q.type==='multi')?`<label>Opsi jawaban (centang yang benar)</label><div class="option-list">${(q.options||[]).map((o,oi)=>`<div class="option-item"><input type="${q.type==='mcq'?'radio':'checkbox'}" name="correct-q${i}" value="${oi}" ${(q.correct||[]).includes(o.id)?'checked':''}><input type="text" data-option="${oi}" maxlength="500" value="${esc(o.text)}" placeholder="Opsi ${oi+1}"><button type="button" class="button secondary" data-remove-option="${oi}">Hapus</button></div>`).join('')}</div><button type="button" class="button secondary" data-add-option="${i}">＋ Tambah opsi</button>`:(q.type==='short')?`<label>Kunci jawaban (satu per baris, case-insensitive)</label><textarea data-field="accepted" rows="3" maxlength="2000" placeholder="Jakarta\nDKI Jakarta">${(q.accepted||[]).join('\n')}</textarea>`:'<p class="import-help">Jawaban uraian dikoreksi manual oleh guru setelah siswa mengirim.</p>'}<div class="question-actions"><button type="button" class="button secondary" data-move-up="${i}" ${i===0?'disabled':''}>↑ Pindah ke atas</button><button type="button" class="button secondary" data-move-down="${i}" ${i===state.questions.length-1?'disabled':''}>↓ Pindah ke bawah</button><button type="button" class="button secondary" data-remove="${i}">Hapus soal</button></div></div>`;
+    }).join('')||'<p class="import-help">Belum ada soal. Klik Tambah soal untuk mulai.</p>';
+    container.querySelectorAll('[data-field]').forEach(el=>{
+      const idx=Number(el.closest('[data-index]').dataset.index),field=el.dataset.field;
+      el.oninput=()=>{
+        if(field==='type'){state.questions[idx].type=el.value;if(el.value==='mcq'||el.value==='multi'){if(!state.questions[idx].options)state.questions[idx].options=[{id:'o1',text:''}];state.questions[idx].correct=[];}else if(el.value==='short'){state.questions[idx].accepted=[''];}renderQuestions();}
+        else if(field==='points')state.questions[idx].points=Number(el.value)||10;
+        else if(field==='prompt')state.questions[idx].prompt=el.value;
+        else if(field==='accepted')state.questions[idx].accepted=el.value.split('\n').map(l=>l.trim()).filter(Boolean);
+      };
+    });
+    container.querySelectorAll('[data-option]').forEach(el=>{
+      const idx=Number(el.closest('[data-index]').dataset.index),oi=Number(el.dataset.option);
+      el.oninput=()=>{if(state.questions[idx].options[oi])state.questions[idx].options[oi].text=el.value;};
+    });
+    container.querySelectorAll('input[type=radio],input[type=checkbox]').forEach(el=>{
+      const idx=Number(el.closest('[data-index]').dataset.index);
+      el.onchange=()=>{
+        const checked=Array.from(el.closest('.option-list').querySelectorAll('input[type=radio]:checked,input[type=checkbox]:checked')).map(c=>Number(c.value));
+        state.questions[idx].correct=checked.map(oi=>state.questions[idx].options[oi]?.id).filter(Boolean);
+      };
+    });
+    container.querySelectorAll('[data-add-option]').forEach(btn=>{
+      const idx=Number(btn.dataset.addOption);
+      btn.onclick=()=>{const opts=state.questions[idx].options||[];const nextId='o'+(opts.length+1);opts.push({id:nextId,text:''});state.questions[idx].options=opts;renderQuestions();};
+    });
+    container.querySelectorAll('[data-remove-option]').forEach(btn=>{
+      const idx=Number(btn.closest('[data-index]').dataset.index),oi=Number(btn.dataset.removeOption);
+      btn.onclick=()=>{state.questions[idx].options.splice(oi,1);state.questions[idx].options.forEach((o,i)=>o.id='o'+(i+1));renderQuestions();};
+    });
+    container.querySelectorAll('[data-move-up]').forEach(btn=>{
+      const idx=Number(btn.dataset.moveUp);
+      btn.onclick=()=>{if(idx>0){[state.questions[idx-1],state.questions[idx]]=[state.questions[idx],state.questions[idx-1]];renderQuestions();}};
+    });
+    container.querySelectorAll('[data-move-down]').forEach(btn=>{
+      const idx=Number(btn.dataset.moveDown);
+      btn.onclick=()=>{if(idx<state.questions.length-1){[state.questions[idx],state.questions[idx+1]]=[state.questions[idx+1],state.questions[idx]];renderQuestions();}};
+    });
+    container.querySelectorAll('[data-remove]').forEach(btn=>{
+      const idx=Number(btn.dataset.remove);
+      btn.onclick=()=>{if(confirm('Hapus soal ini?')){state.questions.splice(idx,1);renderQuestions();}};
+    });
+  };
+  renderQuestions();
+  document.querySelector('#add-question').onclick=()=>{state.questions.push({id:'q'+(state.questions.length+1),type:'mcq',prompt:'',options:[{id:'o1',text:''}],correct:[],points:10});renderQuestions();};
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    const title=clean(document.querySelector('#structured-title').value,100),classId=document.querySelector('#structured-class').value,duration=Number(document.querySelector('#structured-duration').value);
+    if(!title||!classId||!duration||duration<1||duration>240)return toast('Judul, kelas, dan durasi wajib diisi.');
+    if(!state.questions.length)return toast('Tambahkan minimal 1 soal.');
+    const questions=state.questions.map((q,i)=>({...q,id:'q'+(i+1)}));
+    const data={id:quiz?.id||crypto.randomUUID(),title,classId,duration,date:quiz?.date||today(),published:quiz?.published||false,mode:'structured',questions};
+    if(quiz){const idx=db.quizzes.findIndex(q=>q.id===quiz.id);db.quizzes[idx]=data;}else{db.quizzes.push(data);}
+    save();closeDialog(dialog);render();toast(quiz?'Kuis diperbarui':'Kuis terstruktur disimpan');
+  };
+  showDialog(dialog);
+}
+async function openEssayGrading(quizId){
+  const quiz=db.quizzes.find(q=>q.id===quizId);
+  if(!quiz||quiz.mode!=='structured')return toast('Kuis tidak ditemukan.');
+  const dialog=document.querySelector('#essay-dialog'),list=document.querySelector('#essay-grade-list');
+  list.textContent='Memuat…';
+  showDialog(dialog);
   try{
-    const r=await fetch('/api/student/quiz/'+encodeURIComponent(quizId));
-    const quiz=await r.json();
-    if(!r.ok)throw Error(quiz.error||'Kuis tidak tersedia.');
-    hideShells();page.hidden=false;page.classList.remove('form-stage');
-    document.querySelector('#join-title').textContent=quiz.title;
-    document.querySelector('#join-meta').textContent=quiz.duration+' menit · '+(quiz.attempt?'sudah dikirim':'dikerjakan');showQuizHeaderLogout();
-    document.querySelector('#join-form').hidden=true;
-    document.querySelector('#join-done').hidden=!quiz.attempt;
-    document.querySelector('#join-frame').hidden=Boolean(quiz.attempt);
-    document.querySelector('#join-foot').hidden=Boolean(quiz.attempt);
-    const frame=document.querySelector('#join-frame');
-    frame.srcdoc=quiz.html;
-    quizState={quizId,submitted:Boolean(quiz.attempt)};
-    document.querySelector('#join-progress').textContent=quiz.attempt?'Jawaban sudah terkirim':'Jawaban belum dikirim';
-    document.querySelector('#join-timer').hidden=true;
-    clearInterval(quizTimer);
-    const start=quiz.attempt?null:Date.now()+quiz.duration*60000;
-    const tick=()=>{if(!start)return;const left=Math.max(0,start-Date.now());const el=document.querySelector('#join-timer');el.hidden=false;el.textContent=String(Math.floor(left/60000)).padStart(2,'0')+':'+String(Math.floor(left%60000/1000)).padStart(2,'0');el.classList.toggle('low',left<=300000);if(!left){clearInterval(quizTimer);submitStudentQuiz(true)}};
-    if(start){tick();quizTimer=setInterval(tick,1000)}
-  }catch(error){
-    hideShells();shell('student-home').hidden=false;
-    document.querySelector('#student-quizzes').insertAdjacentHTML('afterbegin','<p class="quiz-empty">'+esc(error.message)+'</p>');
-  }
+    const r=await fetch('/api/quiz-attempts?quizId='+encodeURIComponent(quizId)),data=await r.json();
+    if(!r.ok)throw Error(data.error||'Gagal memuat hasil');
+    const essays=quiz.questions.filter(q=>q.type==='essay');
+    if(!essays.length)return list.textContent='Tidak ada soal uraian di kuis ini.';
+    const attempts=data.attempts.filter(a=>a.mode==='structured'&&a.needsManual&&a.needsManual.length>0);
+    if(!attempts.length)return list.textContent='Semua jawaban sudah dikoreksi atau belum ada yang perlu dikoreksi.';
+    const state={};
+    list.innerHTML=attempts.map(a=>{
+      const pending=essays.filter(eq=>a.needsManual.includes(eq.id));
+      return `<div class="grading-row"><div class="student-info"><strong>${esc(a.name)} (No. ${a.number})</strong>${pending.map(eq=>{
+        const ans=a.responses?.[eq.id]||'';
+        const prevScore=a.manualScores?.[eq.id];
+        const key='a'+a.id+'q'+eq.id;
+        if(prevScore==null)state[key]=0;else state[key]=prevScore;
+        return `<div style="margin-top:1rem"><p style="font-weight:600;margin-bottom:0.5rem">${esc(eq.prompt)} (${eq.points} poin)</p><p style="color:var(--muted);margin-bottom:0.5rem;white-space:pre-wrap">${esc(ans)||'(tidak dijawab)'}</p><label style="display:flex;align-items:center;gap:0.5rem"><span>Nilai:</span><input type="number" min="0" max="${eq.points}" data-key="${key}" data-student="${a.studentId}" data-question="${eq.id}" value="${state[key]}" style="width:80px;padding:0.5rem;border:1px solid var(--line);border-radius:4px"><span class="max-points">/ ${eq.points}</span></label></div>`;
+      }).join('')}</div></div>`;
+    }).join('');
+    list.querySelectorAll('input[type=number]').forEach(inp=>inp.oninput=()=>state[inp.dataset.key]=Number(inp.value));
+    document.querySelector('#save-essay-grade').onclick=async()=>{
+      const scores={};
+      for(const inp of list.querySelectorAll('input[type=number]')){
+        const sid=inp.dataset.student,qid=inp.dataset.question,val=Number(inp.value);
+        if(!scores[sid])scores[sid]={};
+        scores[sid][qid]=val;
+      }
+      let saved=0;
+      for(const [sid,qs] of Object.entries(scores)){
+        try{
+          const r=await fetch(`/api/quiz/${encodeURIComponent(quizId)}/attempts/${encodeURIComponent(sid)}/grade`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scores:qs})});
+          if(r.ok)saved++;
+        }catch{}
+      }
+      closeDialog(dialog);toast(`${saved} jawaban dikoreksi.`);
+    };
+  }catch(error){list.textContent=error.message;}
 }
 async function submitStudentQuiz(auto){
   if(!quizState||quizState.submitted)return;
@@ -297,11 +388,13 @@ async function submitStudentQuiz(auto){
   const button=document.querySelector('#join-submit'),progress=document.querySelector('#join-progress');
   button.disabled=true;progress.textContent='Mengirim jawaban…';
   try{
-    const r=await fetch('/api/student/quiz/'+encodeURIComponent(quizState.quizId),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({result:window.__lastQuizResult??null})});
+    const body=quizState.mode==='structured'?{responses:quizState.responses}:{result:window.__lastQuizResult??null};
+    const r=await fetch('/api/student/quiz/'+encodeURIComponent(quizState.quizId),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     if(!r.ok)throw Error();
     quizState.submitted=true;clearInterval(quizTimer);
     document.querySelector('#join-timer').hidden=true;
     document.querySelector('#join-frame').hidden=true;
+    document.querySelector('#join-structured').hidden=true;
     document.querySelector('#join-foot').hidden=true;
     document.querySelector('#join-done').hidden=false;
     document.querySelector('#join-title').textContent='Jawaban terkirim';
@@ -349,3 +442,176 @@ document.querySelectorAll('.pw-toggle').forEach(btn=>{
 boot();
 if(esc('<test>')!=='&lt;test&gt;')throw Error('Input escaping self-check failed');
 console.info('Self-check passed: HTML input is escaped.');
+
+// Structured quiz builder & rendering
+function openStructuredDialog(){
+  const dialog=document.querySelector('#structured-dialog'),form=document.querySelector('#structured-form');
+  form.reset();document.querySelector('#structured-questions').innerHTML='';
+  document.querySelector('#structured-class').innerHTML=db.classes.map(c=>`<option value="${c.id}" ${c.id===(selectedClass||db.classes[0]?.id)?'selected':''}>${esc(c.name)}</option>`).join('');
+  showDialog(dialog);
+}
+let questionIndex=0;
+function addQuestion(data){
+  const id=`q${++questionIndex}`,container=document.querySelector('#structured-questions'),card=document.createElement('div');
+  card.className='question-card';card.dataset.qid=id;
+  card.innerHTML=`<div class="question-card-head"><select data-type="${id}"><option value="mcq">Pilihan tunggal</option><option value="multi">Pilihan ganda</option><option value="short">Isian singkat</option><option value="essay">Uraian</option></select><button type="button" data-remove="${id}">×</button></div><label>Teks soal</label><textarea data-prompt="${id}" required maxlength="2000" placeholder="Tulis soal di sini">${esc(data?.prompt||'')}</textarea><label>Bobot (1–100)</label><input type="number" data-points="${id}" min="1" max="100" value="${data?.points||10}" required><div data-options="${id}"></div>`;
+  container.appendChild(card);
+  card.querySelector(`[data-remove="${id}"]`).onclick=()=>card.remove();
+  const typeSelect=card.querySelector(`[data-type="${id}"]`),optContainer=card.querySelector(`[data-options="${id}"]`);
+  if(data?.type)typeSelect.value=data.type;
+  typeSelect.onchange=()=>renderQuestionOptions(id,typeSelect.value,data);
+  renderQuestionOptions(id,typeSelect.value,data);
+}
+function renderQuestionOptions(qid,type,data){
+  const container=document.querySelector(`[data-options="${qid}"]`);
+  if(type==='mcq'||type==='multi'){
+    container.innerHTML=`<label>Pilihan jawaban</label><div class="option-list" data-opts="${qid}"></div><button type="button" class="add-option-btn" data-add-opt="${qid}">＋ Tambah opsi</button>`;
+    const list=container.querySelector(`[data-opts="${qid}"]`),addBtn=container.querySelector(`[data-add-opt="${qid}"]`);
+    const opts=data?.options||[{id:'o1',text:'',correct:false},{id:'o2',text:'',correct:false}];
+    opts.forEach((o,i)=>addOption(qid,type,list,{id:`o${i+1}`,text:o.text||'',correct:Array.isArray(data?.correct)?data.correct.includes(o.id||`o${i+1}`):false}));
+    addBtn.onclick=()=>addOption(qid,type,list,{id:`o${list.children.length+1}`,text:'',correct:false});
+  }else if(type==='short'){
+    const keys=data?.accepted||[''];
+    container.innerHTML=`<label>Kunci jawaban (1–10 alternatif, case-insensitive)</label><div class="option-list" data-keys="${qid}">${keys.map((k,i)=>`<div class="option-row"><input type="text" data-key="${qid}-${i}" maxlength="200" value="${esc(k)}" placeholder="Jawaban yang diterima"><button type="button" data-rmkey="${qid}-${i}">×</button></div>`).join('')}</div><button type="button" class="add-option-btn" data-add-key="${qid}">＋ Tambah alternatif</button>`;
+    container.querySelectorAll(`[data-rmkey^="${qid}-"]`).forEach(b=>b.onclick=()=>b.closest('.option-row').remove());
+    container.querySelector(`[data-add-key="${qid}"]`).onclick=()=>{
+      const keyList=container.querySelector(`[data-keys="${qid}"]`),idx=keyList.children.length,row=document.createElement('div');
+      row.className='option-row';row.innerHTML=`<input type="text" data-key="${qid}-${idx}" maxlength="200" placeholder="Jawaban yang diterima"><button type="button" data-rmkey="${qid}-${idx}">×</button>`;
+      keyList.appendChild(row);row.querySelector(`[data-rmkey="${qid}-${idx}"]`).onclick=()=>row.remove();
+    };
+  }else container.innerHTML='<p class="import-help">Jawaban uraian dikoreksi guru setelah siswa mengirim.</p>';
+}
+function addOption(qid,type,list,data){
+  const row=document.createElement('div');row.className='option-row';
+  row.innerHTML=`<input type="${type==='mcq'?'radio':'checkbox'}" name="${qid}-correct" data-opt-correct="${qid}-${data.id}" ${data.correct?'checked':''}><input type="text" data-opt-text="${qid}-${data.id}" value="${esc(data.text)}" placeholder="Teks pilihan" maxlength="500" required><button type="button" data-rmopt="${qid}-${data.id}">×</button>`;
+  list.appendChild(row);
+  row.querySelector(`[data-rmopt="${qid}-${data.id}"]`).onclick=()=>{if(list.children.length>2)row.remove();else toast('Minimal 2 opsi diperlukan')};
+}
+document.querySelector('#add-question').onclick=()=>addQuestion();
+document.querySelector('#structured-form').onsubmit=async e=>{
+  e.preventDefault();
+  const title=clean(document.querySelector('#structured-title').value,100),classId=document.querySelector('#structured-class').value,duration=Number(document.querySelector('#structured-duration').value);
+  if(!title||!classId||!duration)return toast('Lengkapi judul, kelas, dan durasi.');
+  const cards=document.querySelectorAll('.question-card'),questions=[];
+  for(const card of cards){
+    const qid=card.dataset.qid,type=card.querySelector(`[data-type="${qid}"]`).value,prompt=clean(card.querySelector(`[data-prompt="${qid}"]`).value,2000),points=Number(card.querySelector(`[data-points="${qid}"]`).value);
+    if(!prompt||!points)return toast('Setiap soal harus punya teks dan bobot.');
+    const q={id:qid,type,prompt,points};
+    if(type==='mcq'||type==='multi'){
+      const opts=[],correct=[];
+      card.querySelectorAll(`[data-opt-text^="${qid}-"]`).forEach(inp=>{
+        const oid=inp.dataset.optText.split('-').pop(),text=clean(inp.value,500);
+        if(!text)return;
+        opts.push({id:oid,text});
+        if(card.querySelector(`[data-opt-correct="${qid}-${oid}"]`)?.checked)correct.push(oid);
+      });
+      if(opts.length<2)return toast('Minimal 2 opsi per soal pilihan.');
+      if(!correct.length)return toast('Tandai minimal 1 jawaban benar.');
+      if(type==='mcq'&&correct.length!==1)return toast('Pilihan tunggal butuh tepat 1 jawaban benar.');
+      q.options=opts;q.correct=correct;
+    }else if(type==='short'){
+      const keys=[];
+      card.querySelectorAll(`[data-key^="${qid}-"]`).forEach(inp=>{const k=clean(inp.value,200);if(k)keys.push(k)});
+      if(!keys.length)return toast('Isian singkat butuh minimal 1 kunci jawaban.');
+      q.accepted=keys;
+    }
+    questions.push(q);
+  }
+  if(!questions.length)return toast('Tambahkan minimal 1 soal.');
+  const quiz={id:crypto.randomUUID(),classId,title,duration,date:today(),published:false,mode:'structured',questions};
+  db.quizzes.push(quiz);save();closeDialog(document.querySelector('#structured-dialog'));render();toast('Kuis terstruktur berhasil dibuat.');
+};
+
+async function openStudentQuiz(quizId){
+  const page=shell('student-join-page');
+  try{
+    const r=await fetch('/api/student/quiz/'+encodeURIComponent(quizId)),quiz=await r.json();
+    if(!r.ok)throw Error(quiz.error||'Kuis tidak tersedia.');
+    hideShells();page.hidden=false;page.classList.remove('form-stage');
+    document.querySelector('#join-title').textContent=quiz.title;
+    document.querySelector('#join-meta').textContent=quiz.duration+' menit · '+(quiz.attempt?'sudah dikirim':'dikerjakan');showQuizHeaderLogout();
+    document.querySelector('#join-form').hidden=true;
+    document.querySelector('#join-done').hidden=!quiz.attempt;
+    if(quiz.mode==='structured'){
+      document.querySelector('#join-frame').hidden=true;
+      document.querySelector('#join-structured').hidden=false;
+      document.querySelector('#join-foot').hidden=Boolean(quiz.attempt);
+      renderStructuredQuiz(quiz);
+    }else{
+      document.querySelector('#join-frame').hidden=Boolean(quiz.attempt);
+      document.querySelector('#join-structured').hidden=true;
+      document.querySelector('#join-foot').hidden=Boolean(quiz.attempt);
+      const frame=document.querySelector('#join-frame');frame.srcdoc=quiz.html;
+    }
+    quizState={quizId,submitted:Boolean(quiz.attempt),mode:quiz.mode||'html',responses:{}};
+  }catch(error){page.hidden=false;document.querySelector('#join-status').textContent=error.message}
+}
+function renderStructuredQuiz(quiz){
+  const container=document.querySelector('#join-structured'),submitted=quiz.attempt;
+  container.innerHTML=`<h1>${esc(quiz.title)}</h1><p class="meta">${quiz.questions.length} soal · ${quiz.duration} menit</p>${quiz.questions.map((q,i)=>{
+    const num=i+1;
+    if(q.type==='mcq'||q.type==='multi'){
+      return `<div class="quiz-question"><div class="quiz-question-head"><h3>Soal ${num}</h3><span class="points">${q.points} poin</span></div><p class="prompt">${esc(q.prompt)}</p><div class="choices">${q.options.map(o=>`<div class="choice"><input type="${q.type==='mcq'?'radio':'checkbox'}" id="${q.id}-${o.id}" name="${q.id}" value="${o.id}" ${submitted?'disabled':''}><label for="${q.id}-${o.id}">${esc(o.text)}</label></div>`).join('')}</div></div>`;
+    }else if(q.type==='short'){
+      return `<div class="quiz-question"><div class="quiz-question-head"><h3>Soal ${num}</h3><span class="points">${q.points} poin</span></div><p class="prompt">${esc(q.prompt)}</p><input type="text" id="${q.id}" maxlength="500" placeholder="Tulis jawaban singkat" ${submitted?'disabled':''}></div>`;
+    }else{
+      return `<div class="quiz-question"><div class="quiz-question-head"><h3>Soal ${num}</h3><span class="points">${q.points} poin</span></div><p class="prompt">${esc(q.prompt)}</p><textarea id="${q.id}" maxlength="5000" placeholder="Tulis jawaban uraian" rows="6" ${submitted?'disabled':''}></textarea></div>`;
+    }
+  }).join('')}`;
+  if(!submitted){
+    quiz.questions.forEach(q=>{
+      if(q.type==='mcq')document.querySelectorAll(`input[name="${q.id}"]`).forEach(inp=>inp.onchange=()=>quizState.responses[q.id]=inp.value);
+      else if(q.type==='multi')document.querySelectorAll(`input[name="${q.id}"]`).forEach(inp=>inp.onchange=()=>{quizState.responses[q.id]=Array.from(document.querySelectorAll(`input[name="${q.id}"]:checked`)).map(x=>x.value)});
+      else document.querySelector(`#${q.id}`).oninput=e=>quizState.responses[q.id]=e.target.value;
+    });
+  }
+}
+async function submitStudentQuiz(){
+  if(!quizState||quizState.submitted)return;
+  const confirmed=confirm('Kirim jawaban kuis ini? Tindakan tidak dapat dibatalkan.');
+  if(!confirmed)return;
+  document.querySelector('#join-submit').disabled=true;
+  try{
+    const body=quizState.mode==='structured'?{responses:quizState.responses}:{answer:JSON.stringify({completed:true,submittedAt:new Date().toISOString(),result:quizState.responses}).slice(0,20000)};
+    const r=await fetch('/api/student/quiz/'+encodeURIComponent(quizState.quizId),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),data=await r.json();
+    if(!r.ok)throw Error(data.error||'Gagal mengirim jawaban.');
+    quizState.submitted=true;
+    document.querySelector('#join-frame').hidden=true;document.querySelector('#join-structured').hidden=true;
+    document.querySelector('#join-foot').hidden=true;document.querySelector('#join-done').hidden=false;
+    document.querySelector('#join-title').textContent='Jawaban terkirim';
+    toast('Jawaban berhasil dikirim.');
+  }catch(error){toast(error.message);document.querySelector('#join-submit').disabled=false}
+}
+
+async function gradeEssays(quizId){
+  const quiz=db.quizzes.find(q=>q.id===quizId);
+  if(!quiz||quiz.mode!=='structured')return toast('Kuis terstruktur tidak ditemukan.');
+  const essays=quiz.questions.filter(q=>q.type==='essay');
+  if(!essays.length)return toast('Kuis ini tidak punya soal uraian.');
+  const dialog=document.querySelector('#essay-dialog'),list=document.querySelector('#essay-grade-list');
+  list.textContent='Memuat…';showDialog(dialog);
+  try{
+    const r=await fetch('/api/quiz-attempts?quizId='+encodeURIComponent(quizId)),data=await r.json();
+    if(!r.ok)throw Error(data.error||'Gagal memuat jawaban.');
+    const attempts=data.attempts.filter(a=>a.mode==='structured'&&a.needsManual&&a.needsManual.length>0);
+    if(!attempts.length){list.innerHTML='<p class="import-help">Semua jawaban sudah dikoreksi atau belum ada jawaban uraian.</p>';return}
+    list.innerHTML=attempts.map(a=>`<div class="essay-item" data-student="${a.studentId}"><div class="essay-item-head"><h4>${esc(a.name)} (${a.number})</h4></div>${essays.filter(q=>a.needsManual.includes(q.id)).map(q=>`<p><strong>Soal:</strong> ${esc(q.prompt)}</p><div class="student-answer">${esc(a.responses[q.id]||'(kosong)')}</div><div class="grade-input"><label for="grade-${a.studentId}-${q.id}">Poin (maks ${q.points}):</label><input type="number" id="grade-${a.studentId}-${q.id}" data-qid="${q.id}" min="0" max="${q.points}" value="${a.manualScores&&a.manualScores[q.id]!=null?a.manualScores[q.id]:''}" required></div>`).join('')}</div>`).join('');
+    document.querySelector('#save-essay-grade').onclick=async()=>{
+      const grades={};
+      for(const att of attempts){
+        const inputs=list.querySelectorAll(`[data-student="${att.studentId}"] input[type="number"]`),scores={};
+        for(const inp of inputs){const val=Number(inp.value);if(Number.isFinite(val))scores[inp.dataset.qid]=val}
+        if(Object.keys(scores).length)grades[att.studentId]=scores;
+      }
+      if(!Object.keys(grades).length)return toast('Belum ada poin yang diisi.');
+      for(const[studentId,scores]of Object.entries(grades)){
+        try{
+          const gr=await fetch(`/api/quiz/${encodeURIComponent(quizId)}/attempts/${encodeURIComponent(studentId)}/grade`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scores})}),gd=await gr.json();
+          if(!gr.ok)throw Error(gd.error||'Gagal menyimpan koreksi '+studentId);
+        }catch(err){toast(err.message);return}
+      }
+      closeDialog(dialog);toast('Koreksi berhasil disimpan.');
+    };
+  }catch(error){list.textContent=error.message}
+}
+document.querySelectorAll('[data-close-dialog]').forEach(btn=>btn.onclick=()=>closeDialog(document.querySelector('#'+btn.dataset.closeDialog)));

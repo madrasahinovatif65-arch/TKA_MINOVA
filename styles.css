@@ -171,3 +171,33 @@ dialog select{width:100%;appearance:auto}
   .student-preview-dialog iframe{min-height:0}
   .student-preview-dialog .eyebrow{margin-bottom:4px}
 }
+/* Structured quiz: student view */
+.structured-quiz{max-width:800px;margin:0 auto;padding:20px}
+.structured-quiz h1{font-size:28px;margin:0 0 8px}
+.structured-quiz .meta{color:var(--muted);margin:0 0 32px}
+.quiz-question{background:#fff;border:1px solid var(--line);border-radius:8px;padding:20px;margin-bottom:20px}
+.quiz-question-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.quiz-question-head h3{margin:0;font-size:18px}
+.quiz-question-head .points{color:var(--muted);font-size:14px}
+.quiz-question .prompt{margin:0 0 16px;line-height:1.6}
+.quiz-question .choices{display:flex;flex-direction:column;gap:10px}
+.quiz-question .choice{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--line);border-radius:6px;cursor:pointer;transition:background 0.15s}
+.quiz-question .choice:hover{background:var(--accent-soft)}
+.quiz-question .choice input{margin:0;cursor:pointer}
+.quiz-question .choice label{flex:1;cursor:pointer;margin:0}
+.quiz-question input[type=text],.quiz-question textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:6px;font-family:inherit}
+.quiz-question textarea{resize:vertical;min-height:120px}
+/* Structured quiz: builder */
+.question-editor{display:flex;flex-direction:column;gap:16px;margin:16px 0}
+.question-block{background:#f9fafb;border:1px solid var(--line);border-radius:8px;padding:16px}
+.question-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.question-head strong{font-size:16px}
+.option-list,.key-list{display:flex;flex-direction:column;gap:8px;margin:8px 0}
+.option-row{display:flex;align-items:center;gap:8px}
+.option-row input[type=text]{flex:1}
+.essay-item{background:#f9fafb;border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:16px}
+.essay-item-head h4{margin:0 0 12px;font-size:16px}
+.student-answer{background:#fff;border:1px solid var(--line);border-radius:6px;padding:12px;margin:8px 0;white-space:pre-wrap;word-wrap:break-word}
+.grade-input{display:flex;align-items:center;gap:8px;margin-top:8px}
+.grade-input label{font-weight:500}
+.grade-input input{width:80px}

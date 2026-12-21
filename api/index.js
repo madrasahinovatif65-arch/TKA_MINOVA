@@ -2,6 +2,7 @@
 const crypto = require('node:crypto');
 const store = require('./_firestore');
 const auth = require('./_auth');
+const quizLib = require('./_quiz');
 const limit = 1024 * 1024;
 const STATE = 'app/state';
 const COOKIE = 'tka_session';
@@ -64,6 +65,7 @@ const quizHtmlPath = (quizId) => `quizHtml/${quizId}`;
 const quizStartPath = (classId, quizId, studentId) => `quizStarts/${classId}/${quizId}/${studentId}`;
 const QUIZ_GRACE_MS = 30 * 1000;
 const hasHtml = (quiz) => Boolean(quiz && (quiz.html || quiz.hasHtml));
+const available = (quiz) => Boolean(quiz && (hasHtml(quiz) || (quizLib.isStructured(quiz) && Array.isArray(quiz.questions) && quiz.questions.length > 0)));
 async function startDeadline(classId, quizId, studentId, duration) {
   const path = quizStartPath(classId, quizId, studentId), existing = await db.get(path);
   if (existing?.deadline) return existing.deadline;
@@ -72,6 +74,38 @@ async function startDeadline(classId, quizId, studentId, duration) {
   return deadline;
 }
 const pastDeadline = (deadline) => Date.now() > deadline + QUIZ_GRACE_MS;
+async function quizPayload(quiz, attempt, deadline, extra = {}) {
+  const base = { id: quiz.id, title: quiz.title, duration: quiz.duration, mode: quizLib.isStructured(quiz) ? 'structured' : 'html', attempt: attempt || null, deadline, ...extra };
+  return quizLib.isStructured(quiz) ? { ...base, questions: quizLib.publicQuestions(quiz) } : { ...base, html: await htmlOf(quiz) };
+}
+async function saveQuizSubmission(res, body, quiz, identity, token) {
+  const path = quizAttemptPath(identity.classId, quiz.id, identity.studentId), now = Date.now();
+  if (await db.get(path)) return reply(res, 409, { error: 'Jawaban kuis ini sudah dikirim.' });
+  let attempt;
+  if (quizLib.isStructured(quiz)) {
+    const graded = quizLib.grade(quiz, body.responses);
+    const pending = graded.needsManual.length > 0;
+    attempt = {
+      id: token ? identity.studentId : crypto.randomUUID(), quizId: quiz.id, classId: identity.classId,
+      studentId: identity.studentId, name: identity.name, number: identity.number,
+      mode: 'structured', responses: graded.responses, scores: graded.scores, maxScore: graded.maxScore,
+      autoScore: graded.autoScore, manualScores: {}, needsManual: graded.needsManual,
+      score: graded.score, scoreSource: pending ? null : 'auto', submittedAt: now,
+    };
+  } else {
+    const answer = typeof body.answer === 'string' ? body.answer : JSON.stringify(body.result ?? { completed: true });
+    if (answer.length > 20000) return reply(res, 400, { error: 'Jawaban terlalu panjang.' });
+    // score is never trusted from the client; kept as clientScore for reference.
+    attempt = {
+      id: token ? identity.studentId : crypto.randomUUID(), quizId: quiz.id, classId: identity.classId,
+      studentId: identity.studentId, name: identity.name, number: identity.number, answer,
+      score: null, clientScore: Number.isFinite(body.score) ? body.score : null, submittedAt: now,
+    };
+  }
+  await db.set(path, attempt);
+  if (token) await db.set(token.key, { ...token.value, usedAt: now });
+  return reply(res, 201, { ok: true, attempt: { submittedAt: now, score: attempt.score, needsManual: attempt.needsManual || [] } });
+}
 async function htmlOf(quiz) {
   if (!quiz) return '';
   return quiz.html || (await db.get(quizHtmlPath(quiz.id)))?.html || '';
@@ -176,13 +210,13 @@ async function handleLogin(req, res) {
 async function handleStudentQuizzes(req, res, me) {
   const data = await state();
   const submitted = new Set();
-  for (const quiz of data.quizzes.filter((q) => q.classId === me.classId && q.published && hasHtml(q))) {
+  for (const quiz of data.quizzes.filter((q) => q.classId === me.classId && q.published && available(q))) {
     if (await db.get(quizAttemptPath(me.classId, quiz.id, me.studentId))) submitted.add(quiz.id);
   }
   return reply(res, 200, {
     student: { name: me.name, number: me.number },
     quizzes: data.quizzes
-      .filter((q) => q.classId === me.classId && q.published && hasHtml(q))
+      .filter((q) => q.classId === me.classId && q.published && available(q))
       .map((q) => ({ id: q.id, title: q.title, duration: q.duration, date: q.date, submitted: submitted.has(q.id) })),
   });
 }
@@ -191,7 +225,7 @@ async function handleGenerateQuizToken(req, res, me, quizId) {
   if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
   if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
   const data = await state();
-  const quiz = data.quizzes.find((q) => q.id === quizId && q.published && hasHtml(q));
+  const quiz = data.quizzes.find((q) => q.id === quizId && q.published && available(q));
   if (!quiz) return reply(res, 404, { error: 'Publikasikan kuis terlebih dahulu.' });
   const body = await readJson(req), requestedIds = Array.isArray(body.studentIds) ? [...new Set(body.studentIds.map(String))] : [String(body.studentId || '')];
   const klass = data.classes.find((c) => c.id === quiz.classId), students = klass?.students || [];
@@ -214,22 +248,16 @@ async function handleTokenQuiz(req, res, token, quizId) {
   const digest = crypto.createHash('sha256').update(token).digest('hex'), grant = await db.get(quizTokenPath(digest));
   if (!grant || grant.expiresAt < Date.now() || (quizId && grant.quizId !== quizId)) return reply(res, 401, { error: 'Token kuis tidak valid atau sudah kedaluwarsa.' });
   quizId = quizId || grant.quizId;
-  const data = await state(), quiz = data.quizzes.find((q) => q.id === quizId && q.classId === grant.classId && q.published && hasHtml(q));
+  const data = await state(), quiz = data.quizzes.find((q) => q.id === quizId && q.classId === grant.classId && q.published && available(q));
   if (!quiz) return reply(res, 404, { error: 'Kuis tidak tersedia.' });
   const attemptPath = quizAttemptPath(grant.classId, quiz.id, grant.studentId), existing = await db.get(attemptPath);
   const deadline = await startDeadline(grant.classId, quiz.id, grant.studentId, quiz.duration);
-  if (req.method === 'GET') return reply(res, 200, { id: quiz.id, title: quiz.title, duration: quiz.duration, html: await htmlOf(quiz), student: { name: grant.name, number: grant.number }, attempt: existing || null, deadline });
+  if (req.method === 'GET') return reply(res, 200, await quizPayload(quiz, existing, deadline, { student: { name: grant.name, number: grant.number } }));
   if (existing) return reply(res, 409, { error: 'Jawaban kuis ini sudah dikirim.' });
   const grantKey = quizTokenPath(digest);
   if (grant.usedAt) return reply(res, 409, { error: 'Token ini sudah digunakan.' });
   if (pastDeadline(deadline)) return reply(res, 410, { error: 'Waktu kuis sudah habis.' });
-  const body = await readJson(req), answer = typeof body.answer === 'string' ? body.answer : JSON.stringify(body.result ?? { completed: true });
-  if (answer.length > 20000) return reply(res, 400, { error: 'Jawaban terlalu panjang.' });
-  // score is never trusted from the client; kept as clientScore for reference.
-  const attempt = { id: grant.studentId, quizId: quiz.id, classId: grant.classId, studentId: grant.studentId, name: grant.name, number: grant.number, answer, score: null, clientScore: Number.isFinite(body.score) ? body.score : null, submittedAt: Date.now() };
-  await db.set(attemptPath, attempt);
-  await db.set(grantKey, { ...grant, usedAt: attempt.submittedAt });
-  return reply(res, 201, { ok: true, attempt: { submittedAt: attempt.submittedAt, score: attempt.score } });
+  return await saveQuizSubmission(res, await readJson(req), quiz, { classId: grant.classId, studentId: grant.studentId, name: grant.name, number: grant.number }, { key: grantKey, value: grant });
 }
 
 async function handleResetQuizResults(req, res, me, quizId) {
@@ -258,27 +286,39 @@ async function handleResetQuizResults(req, res, me, quizId) {
 
 async function handleStudentQuiz(req, res, me, quizId) {
   const data = await state();
-  const quiz = data.quizzes.find((q) => q.id === quizId && q.classId === me.classId && q.published && hasHtml(q));
+  const quiz = data.quizzes.find((q) => q.id === quizId && q.classId === me.classId && q.published && available(q));
   if (!quiz) return reply(res, 404, { error: 'Kuis tidak tersedia.' });
   const path = quizAttemptPath(me.classId, quiz.id, me.studentId), deadline = await startDeadline(me.classId, quiz.id, me.studentId, quiz.duration);
   if (req.method === 'GET') {
-    const existing = await db.get(path);
-    return reply(res, 200, { id: quiz.id, title: quiz.title, duration: quiz.duration, html: await htmlOf(quiz), attempt: existing || null, deadline });
+    return reply(res, 200, await quizPayload(quiz, await db.get(path), deadline));
   }
   if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
-  if (await db.get(path)) return reply(res, 409, { error: 'Jawaban kuis ini sudah dikirim.' });
   if (pastDeadline(deadline)) return reply(res, 410, { error: 'Waktu kuis sudah habis.' });
-  const body = await readJson(req);
-  const answer = typeof body.answer === 'string' ? body.answer : JSON.stringify(body.result ?? { completed: true });
-  if (answer.length > 20000) return reply(res, 400, { error: 'Jawaban terlalu panjang.' });
-  const attempt = {
-    id: crypto.randomUUID(), quizId: quiz.id, classId: me.classId, studentId: me.studentId,
-    name: me.name, number: me.number, answer,
-    score: null, clientScore: Number.isFinite(body.score) ? body.score : null,
-    submittedAt: Date.now(),
-  };
-  await db.set(path, attempt);
-  return reply(res, 201, { ok: true, attempt: { submittedAt: attempt.submittedAt, score: attempt.score } });
+  return await saveQuizSubmission(res, await readJson(req), quiz, { classId: me.classId, studentId: me.studentId, name: me.name, number: me.number }, null);
+}
+
+async function handleQuizGrade(req, res, me, quizId, studentId) {
+  if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
+  if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
+  const data = await state(), quiz = data.quizzes.find((q) => q.id === quizId);
+  if (!quiz || !quizLib.isStructured(quiz)) return reply(res, 404, { error: 'Kuis terstruktur tidak ditemukan.' });
+  const path = quizAttemptPath(quiz.classId, quiz.id, studentId);
+  const attempt = await db.get(path);
+  if (!attempt || attempt.mode !== 'structured') return reply(res, 404, { error: 'Jawaban siswa tidak ditemukan.' });
+  const body = await readJson(req), input = body?.scores && typeof body.scores === 'object' ? body.scores : {};
+  const essays = new Map((quiz.questions || []).filter((q) => q.type === 'essay').map((q) => [q.id, q.points]));
+  const manualScores = { ...(attempt.manualScores || {}) };
+  for (const [qid, raw] of Object.entries(input)) {
+    if (!essays.has(qid)) return reply(res, 400, { error: 'Soal bukan uraian.' });
+    const points = Number(raw);
+    if (!Number.isFinite(points) || points < 0 || points > essays.get(qid)) return reply(res, 400, { error: 'Poin di luar rentang soal.' });
+    manualScores[qid] = points;
+  }
+  const graded = quizLib.grade(quiz, attempt.responses, { manualScores });
+  const pending = graded.needsManual.length > 0;
+  const updated = { ...attempt, scores: graded.scores, manualScores, autoScore: graded.autoScore, needsManual: graded.needsManual, score: graded.score, scoreSource: pending ? null : 'manual', gradedAt: Date.now() };
+  await db.set(path, updated);
+  return reply(res, 200, { ok: true, score: updated.score, needsManual: updated.needsManual });
 }
 
 async function handler(req, res) {
@@ -348,10 +388,17 @@ async function handler(req, res) {
       const data = (await db.get(STATE)) || {};
       const quiz = (data.quizzes || []).find((q) => q.id === markMatch[1]);
       if (!quiz) return reply(res, 404, { error: 'Kuis tidak ditemukan.' });
+      if (body.published && quizLib.isStructured(quiz)) {
+        const invalid = quizLib.validateQuiz(quiz);
+        if (invalid) return reply(res, 400, { error: invalid });
+      }
       quiz.published = Boolean(body.published);
       await db.set(STATE, data);
       return reply(res, 200, { ok: true, published: quiz.published });
     }
+
+    const gradeAttempt = pathname.match(/^\/api\/quiz\/([\w-]{1,80})\/attempts\/([\w-]{1,80})\/grade$/);
+    if (gradeAttempt) return await handleQuizGrade(req, res, me, gradeAttempt[1], gradeAttempt[2]);
 
     if (pathname === '/api/quiz-attempts') {
       if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
