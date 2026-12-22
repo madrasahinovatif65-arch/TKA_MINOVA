@@ -1,0 +1,886 @@
+# TKA MINOVA - Backend API Documentation
+
+**Version:** 1.0  
+**Base URL:** `https://tka-minova.vercel.app/api`  
+**Last Updated:** 2026-12-22
+
+---
+
+## 📋 Table of Contents
+
+1. [Architecture](#architecture)
+2. [Authentication](#authentication)
+3. [Data Storage](#data-storage)
+4. [API Endpoints](#api-endpoints)
+5. [Data Models](#data-models)
+6. [Error Handling](#error-handling)
+7. [Security](#security)
+
+---
+
+## 🏗 Architecture
+
+### Tech Stack
+- **Runtime:** Node.js 22+ (Vercel Serverless Functions)
+- **Storage:** Firestore REST API (zero dependencies)
+- **Auth:** HMAC-SHA256 signed cookies
+- **Framework:** Vanilla Node.js HTTP (no Express/Fastify)
+
+### Core Modules
+
+| File | Purpose |
+|------|---------|
+| `api/index.js` | Main request router & handlers |
+| `api/_auth.js` | Session cookie signing/verification |
+| `api/_firestore.js` | Firestore REST client (JWT signing) |
+| `api/_quiz.js` | Structured quiz grading logic |
+
+### Design Principles
+- **Zero Dependencies:** Native `node:crypto`, `node:http` only
+- **Ponytail Architecture:** Minimal, stable, production-ready
+- **Hybrid Storage:** Firestore (production) + in-memory (local dev)
+
+---
+
+## 🔐 Authentication
+
+### Session Cookie
+
+**Cookie Name:** `tka_session`  
+**TTL:** 8 hours  
+**Signing:** HMAC-SHA256 with `SESSION_SECRET` or `ADMIN_PASSWORD`
+
+**Payload:**
+```json
+{
+  "role": "admin" | "student",
+  "classId": "uuid",
+  "studentId": "uuid",
+  "name": "string",
+  "number": 1,
+  "exp": 1234567890
+}
+```
+
+**Security:**
+- Timing-safe MAC comparison (`crypto.timingSafeEqual`)
+- HttpOnly cookie (not accessible via JavaScript)
+- Expiry checked on every request
+
+### Authentication Flow
+
+#### Admin Login
+```http
+POST /api/auth/admin
+Content-Type: application/json
+
+{
+  "password": "admin_password"
+}
+```
+
+**Response:**
+```json
+{
+  "role": "admin"
+}
+```
+**Cookie:** `tka_session=<signed_token>; HttpOnly; Path=/; Max-Age=28800`
+
+#### Student Login
+```http
+POST /api/auth/student
+Content-Type: application/json
+
+{
+  "classId": "uuid",
+  "number": 5,
+  "pin": "1234"
+}
+```
+
+**Response:**
+```json
+{
+  "role": "student",
+  "name": "Student Name",
+  "className": "Kelas 10A"
+}
+```
+
+#### Logout
+```http
+POST /api/auth/logout
+```
+
+**Response:** Cookie cleared with `Max-Age=0`
+
+---
+
+## 💾 Data Storage
+
+### Firestore Structure
+
+```
+app/
+  state                       # Main app state (classes, sessions, quizzes, grades)
+
+sessions/
+  {code}/                     # Live quiz sessions (6-digit code)
+    attempts/
+      {attemptId}             # Student attempts
+
+quizAttempts/
+  {classId}/
+    {quizId}/
+      {studentId}             # Structured quiz submissions
+
+quizTokens/
+  {digest}                    # SHA256 digest of token → grant object
+
+quizHtml/
+  {quizId}                    # Separated HTML content (>50KB)
+
+quizStarts/
+  {classId}/
+    {quizId}/
+      {studentId}             # Quiz start timestamp + deadline
+```
+
+### State Document Schema
+
+```typescript
+{
+  classes: Array<{
+    id: string;
+    name: string;
+    subject: string;
+    grade?: string;
+    year?: string;
+    students: Array<{
+      id: string;
+      name: string;
+      number: number;
+      pin: string;  // 4-digit plain text (local only)
+    }>;
+  }>;
+  
+  sessions: Array<{
+    id: string;
+    classId: string;
+    date: string;  // YYYY-MM-DD
+    topic: string;
+    records: Record<studentId, {
+      status: "H" | "S" | "I" | "A";
+      note?: string;
+    }>;
+  }>;
+  
+  quizzes: Array<{
+    id: string;
+    classId: string;
+    title: string;
+    date: string;
+    duration: number;  // minutes
+    published: boolean;
+    filename?: string;
+    html?: string;  // Inline if <50KB
+    hasHtml?: boolean;  // True if stored separately
+    mode?: "structured";
+    questions?: Array<StructuredQuestion>;
+  }>;
+  
+  grades: Array<{
+    id: string;
+    classId: string;
+    studentId: string;
+    quizId: string | null;
+    score: number;  // 0-100
+    date: string;
+    note?: string;
+  }>;
+}
+```
+
+---
+
+## 🌐 API Endpoints
+
+### Admin Endpoints
+
+#### Get Application State
+```http
+GET /api/data
+Authorization: Cookie tka_session=<admin_token>
+```
+
+**Response:**
+```json
+{
+  "classes": [...],
+  "sessions": [...],
+  "quizzes": [...],
+  "grades": [...]
+}
+```
+
+#### Update Application State
+```http
+PUT /api/data
+Content-Type: application/json
+Authorization: Cookie tka_session=<admin_token>
+
+{
+  "classes": [...],
+  "sessions": [...],
+  "quizzes": [...],
+  "grades": [...]
+}
+```
+
+**Response:**
+```json
+{
+  "ok": true
+}
+```
+
+#### Publish/Unpublish Quiz
+```http
+POST /api/quiz/{quizId}/publish
+Content-Type: application/json
+Authorization: Cookie tka_session=<admin_token>
+
+{
+  "published": true
+}
+```
+
+**Response:**
+```json
+{
+  "ok": true,
+  "published": true
+}
+```
+
+#### Generate Quiz Tokens
+```http
+POST /api/quiz/{quizId}/token
+Content-Type: application/json
+Authorization: Cookie tka_session=<admin_token>
+
+{
+  "studentIds": ["uuid1", "uuid2", "uuid3"]
+}
+```
+
+**Response:**
+```json
+{
+  "tokens": [
+    {
+      "token": "AbCdEf123456GhIjKl",
+      "student": {
+        "id": "uuid1",
+        "name": "Student Name",
+        "number": 5
+      },
+      "link": "/join/AbCdEf123456GhIjKl"
+    }
+  ],
+  "quiz": {
+    "id": "quiz-uuid",
+    "title": "Quiz Title"
+  }
+}
+```
+
+**Token Properties:**
+- **Format:** 24-char base64url (crypto.randomBytes(18))
+- **Storage:** SHA256 digest as key
+- **TTL:** 30 days
+- **Revocation:** Regenerating token for same student revokes previous unused token
+
+#### Get Quiz Attempts
+```http
+GET /api/quiz-attempts?quizId={quizId}
+Authorization: Cookie tka_session=<admin_token>
+```
+
+**Response:**
+```json
+{
+  "attempts": [
+    {
+      "id": "uuid",
+      "studentId": "uuid",
+      "name": "Student Name",
+      "number": 5,
+      "score": 85,
+      "clientScore": 85,
+      "submittedAt": 1234567890,
+      "responses": {...},
+      "scores": {...}
+    }
+  ]
+}
+```
+
+#### Grade Essay Question
+```http
+POST /api/quiz/{quizId}/attempts/{studentId}/grade
+Content-Type: application/json
+Authorization: Cookie tka_session=<admin_token>
+
+{
+  "questionId": "q1",
+  "points": 8
+}
+```
+
+**Response:**
+```json
+{
+  "ok": true,
+  "totalScore": 92
+}
+```
+
+#### Reset Quiz Results
+```http
+POST /api/quiz/{quizId}/reset-results
+Authorization: Cookie tka_session=<admin_token>
+```
+
+**Response:**
+```json
+{
+  "ok": true,
+  "reset": 15,
+  "revokedTokens": 10
+}
+```
+
+**Side Effects:**
+- Deletes all `quizAttempts/{classId}/{quizId}/*`
+- Revokes all `quizTokens/*` where `quizId` matches
+- Removes grades where `quizId` matches
+
+---
+
+### Student Endpoints
+
+#### Get Available Quizzes
+```http
+GET /api/student/quizzes
+Authorization: Cookie tka_session=<student_token>
+```
+
+**Response:**
+```json
+{
+  "student": {
+    "name": "Student Name",
+    "number": 5
+  },
+  "quizzes": [
+    {
+      "id": "uuid",
+      "title": "Quiz Title",
+      "duration": 30,
+      "date": "2026-12-22",
+      "submitted": false
+    }
+  ]
+}
+```
+
+**Filters:**
+- Only published quizzes
+- Only quizzes in student's class
+- Only quizzes with HTML or valid structured questions
+
+#### Get Quiz Details
+```http
+GET /api/student/quiz/{quizId}
+Authorization: Cookie tka_session=<student_token>
+```
+
+**Response (HTML Quiz):**
+```json
+{
+  "id": "uuid",
+  "title": "Quiz Title",
+  "duration": 30,
+  "mode": "html",
+  "html": "<html>...</html>",
+  "attempt": null,
+  "deadline": 1234567890
+}
+```
+
+**Response (Structured Quiz):**
+```json
+{
+  "id": "uuid",
+  "title": "Quiz Title",
+  "duration": 30,
+  "mode": "structured",
+  "questions": [
+    {
+      "id": "q1",
+      "prompt": "What is 2+2?",
+      "type": "mcq",
+      "points": 10,
+      "options": [
+        {"id": "o1", "text": "3"},
+        {"id": "o2", "text": "4"}
+      ]
+    }
+  ],
+  "attempt": null,
+  "deadline": 1234567890
+}
+```
+
+**Deadline Behavior:**
+- First GET starts timer
+- Stored in `quizStarts/{classId}/{quizId}/{studentId}`
+- Grace period: 30 seconds after deadline
+
+#### Submit Quiz Answers
+```http
+POST /api/student/quiz/{quizId}
+Content-Type: application/json
+Authorization: Cookie tka_session=<student_token>
+
+// HTML Quiz
+{
+  "result": { "completed": true },
+  "answer": "JSON string of answers"
+}
+
+// Structured Quiz
+{
+  "responses": {
+    "q1": "o2",
+    "q2": ["o1", "o3"],
+    "q3": "essay answer"
+  }
+}
+```
+
+**Response:**
+```json
+{
+  "ok": true,
+  "score": 85,
+  "needsManual": ["q3"]
+}
+```
+
+**Validation:**
+- Cannot submit after deadline + grace period (410 Gone)
+- Cannot submit twice (409 Conflict)
+- Answer max 20KB
+
+---
+
+### Token-Based Access (No Login)
+
+#### Access Quiz via Token
+```http
+GET /api/token/{token}/quiz/{quizId}
+```
+
+**Response:** Same as `/api/student/quiz/{quizId}` but no cookie required
+
+#### Submit Quiz via Token
+```http
+POST /api/token/{token}/quiz/{quizId}
+Content-Type: application/json
+
+{
+  "result": {...},
+  "answer": "..."
+}
+```
+
+**Token Properties:**
+- Single-use: marked `usedAt` after first quiz fetch
+- Can still submit after fetch
+- Expires after 30 days
+- Tied to specific student + quiz
+
+---
+
+### Live Session Endpoints
+
+#### Create Live Session
+```http
+POST /api/sessions
+Content-Type: application/json
+Authorization: Cookie tka_session=<admin_token>
+
+{
+  "title": "Live Quiz Session",
+  "html": "<html>...</html>",
+  "duration": 30
+}
+```
+
+**Response:**
+```json
+{
+  "code": "123456",
+  "joinPath": "/join/123456"
+}
+```
+
+**Session Code:**
+- 6-digit random number (000000-999999)
+- Collision retry up to 20 times
+- 1M possible combinations
+
+#### Get Live Session
+```http
+GET /api/join/{code}
+```
+
+**Response:**
+```json
+{
+  "code": "123456",
+  "title": "Live Quiz",
+  "duration": 30,
+  "html": "<html>...</html>"
+}
+```
+
+#### Submit Live Session Attempt
+```http
+POST /api/join/{code}/attempts
+Content-Type: application/json
+
+{
+  "name": "Student Name",
+  "answer": "JSON string"
+}
+```
+
+**Response:**
+```json
+{
+  "ok": true
+}
+```
+
+**Limits:**
+- Max 200 attempts per session
+- Max 20KB answer length
+
+#### Get Live Session Attempts (Admin)
+```http
+GET /api/join/{code}/attempts
+Authorization: Cookie tka_session=<admin_token>
+```
+
+**Response:**
+```json
+{
+  "code": "123456",
+  "title": "Live Quiz",
+  "attempts": [
+    {
+      "id": "uuid",
+      "name": "Student Name",
+      "joinedAt": 1234567890,
+      "submitted": true
+    }
+  ]
+}
+```
+
+---
+
+## 📦 Data Models
+
+### StructuredQuestion
+
+```typescript
+type QuestionType = "mcq" | "multi" | "short" | "essay" | "matching";
+
+interface StructuredQuestion {
+  id: string;
+  prompt: string;
+  type: QuestionType;
+  points: number;
+  
+  // For mcq/multi
+  options?: Array<{
+    id: string;
+    text: string;
+  }>;
+  correct?: string[];  // option IDs
+  
+  // For short answer
+  accepted?: string[];  // case-insensitive alternatives
+  
+  // For matching
+  pairs?: Array<{
+    id: string;
+    left: string;
+    right: string;
+  }>;
+}
+```
+
+### QuizAttempt
+
+```typescript
+interface QuizAttempt {
+  id: string;
+  quizId: string;
+  classId: string;
+  studentId: string;
+  name: string;
+  number: number;
+  
+  // HTML quiz
+  mode?: "html";
+  answer?: string;
+  clientScore?: number;
+  score?: number | null;
+  
+  // Structured quiz
+  mode?: "structured";
+  responses: Record<string, string | string[]>;
+  scores: Record<string, number>;
+  maxScore: number;
+  autoScore: number;
+  manualScores: Record<string, number>;
+  needsManual: string[];
+  score: number;
+  scoreSource: "auto" | "manual" | null;
+  
+  submittedAt: number;
+}
+```
+
+### QuizToken
+
+```typescript
+interface QuizToken {
+  digest: string;        // SHA256 of token
+  classId: string;
+  quizId: string;
+  studentId: string;
+  name: string;
+  number: number;
+  createdAt: number;
+  expiresAt: number;     // createdAt + 30 days
+  usedAt?: number;       // First quiz fetch timestamp
+}
+```
+
+---
+
+## ⚠️ Error Handling
+
+### Standard Error Response
+
+```json
+{
+  "error": "Error message in Bahasa Indonesia"
+}
+```
+
+### HTTP Status Codes
+
+| Code | Meaning | Example |
+|------|---------|---------|
+| 200 | Success | Data retrieved |
+| 201 | Created | Token generated |
+| 400 | Bad Request | Invalid JSON, missing fields |
+| 401 | Unauthorized | Invalid credentials, expired token |
+| 403 | Forbidden | Student accessing admin endpoint |
+| 404 | Not Found | Quiz/session not found |
+| 405 | Method Not Allowed | POST to GET-only endpoint |
+| 409 | Conflict | Quiz already submitted |
+| 410 | Gone | Quiz deadline passed |
+| 413 | Payload Too Large | Body > 1MB |
+| 429 | Too Many Requests | Session attempt limit reached |
+| 500 | Internal Server Error | Database error, Firebase failure |
+
+### Error Message Whitelist
+
+Safe errors (exposed to client):
+- Messages containing: `ADMIN_PASSWORD`, `Firebase`, `Token`, `Kuis`, `Kelas`, `Session`
+
+Unsafe errors (masked):
+- Database connection errors
+- Stack traces
+- Internal paths
+
+**Masked Response:**
+```json
+{
+  "error": "Internal server error"
+}
+```
+
+---
+
+## 🔒 Security
+
+### Authentication
+- ✅ HMAC-SHA256 signed cookies
+- ✅ Timing-safe MAC comparison
+- ✅ 8-hour session expiry
+- ✅ HttpOnly cookies (XSS protection)
+
+### Authorization
+- ✅ Role-based access control (admin/student)
+- ✅ Student can only access own class quizzes
+- ✅ Student cannot access other students' attempts
+- ✅ Admin endpoints require admin role
+
+### Input Validation
+- ✅ JSON payload size limit: 1MB
+- ✅ Answer length limit: 20KB
+- ✅ Session attempt limit: 200 per session
+- ✅ PIN validation: 4-digit numeric only
+- ✅ Student number: 1-999 range
+
+### Secrets Management
+- ✅ Admin password from `ADMIN_PASSWORD` env var
+- ✅ Session secret from `SESSION_SECRET` or fallback to `ADMIN_PASSWORD`
+- ✅ Firebase credentials from env (never hardcoded)
+- ✅ Production enforces `ADMIN_PASSWORD` (throws if missing on Vercel)
+
+### Data Protection
+- ⚠️ Student PINs stored plain text (local storage only warning in UI)
+- ✅ Session cookies HttpOnly
+- ✅ No sensitive data in localStorage
+- ✅ Quiz tokens hashed (SHA256) before storage
+- ✅ Token digest never exposed to client
+
+### Rate Limiting
+- ✅ Session collision retry: 20 attempts
+- ✅ Live session attempts: 200 max
+- ⚠️ No global rate limiting (relying on Vercel limits)
+
+### Audit Trail
+- ✅ Quiz token creation timestamp
+- ✅ Quiz token usage timestamp
+- ✅ Quiz submission timestamp
+- ✅ Quiz start timestamp (deadline tracking)
+
+---
+
+## 🚀 Deployment
+
+### Environment Variables
+
+**Required (Production):**
+```bash
+ADMIN_PASSWORD=<strong_password>
+```
+
+**Optional:**
+```bash
+SESSION_SECRET=<different_secret>  # Defaults to ADMIN_PASSWORD
+```
+
+**Firebase (Optional - for persistent storage):**
+
+Option 1: Full service account JSON
+```bash
+FIREBASE_SERVICE_ACCOUNT='{"project_id":"...","private_key":"...","client_email":"..."}'
+```
+
+Option 2: Individual fields
+```bash
+FIREBASE_PROJECT_ID=tka-minova
+FIREBASE_CLIENT_EMAIL=firebase-adminsdk-xxx@tka-minova.iam.gserviceaccount.com
+FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+```
+
+**Without Firebase:**
+- Data stored in-memory (lost on function cold start)
+- localStorage persists client-side data
+- Suitable for local development only
+
+### Vercel Configuration
+
+**vercel.json:**
+```json
+{
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 10
+    }
+  }
+}
+```
+
+**Node Version:**
+```json
+{
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
+```
+
+---
+
+## 📝 Notes
+
+### Ponytail Decisions
+
+**Zero Dependencies:**
+- JWT signing: native `node:crypto` RSA-SHA256
+- HMAC cookies: native `crypto.createHmac`
+- HTTP parsing: native `http.IncomingMessage`
+- Base64url: `Buffer.toString('base64url')`
+
+**Limitations Accepted:**
+- No request logging (add middleware if needed)
+- No rate limiting beyond Vercel defaults
+- No request validation library (manual validation)
+- No ORM (direct Firestore REST)
+
+**Upgrade Paths:**
+When traffic/complexity grows:
+1. Add Redis for rate limiting
+2. Add structured logging (Datadog/Sentry)
+3. Add request validation library (Zod)
+4. Add database indexes for quiz attempts
+5. Split `index.js` into route modules
+
+---
+
+## 🔄 Changelog
+
+**2026-12-22:**
+- ✅ Quiz token generation (1 token per student)
+- ✅ Token-based quiz access (no login required)
+- ✅ Structured quiz auto-grading
+- ✅ Essay question manual grading
+- ✅ Quiz deadline enforcement with grace period
+- ✅ Session collision retry increased to 20x
+- ✅ Safe error message filtering
+- ✅ Admin password validation in production
+
+**2026-12-21:**
+- ✅ Separated large quiz HTML to dedicated storage
+- ✅ Quiz attempt list optimization
+- ✅ Matching question type support
+
+---
+
+**Maintained by:** TKA MINOVA Development Team  
+**License:** Internal Use Only  
+**Support:** madrasahinovatif65-arch/TKA_MINOVA
