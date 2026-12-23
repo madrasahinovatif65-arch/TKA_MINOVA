@@ -6,7 +6,7 @@ const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8'
 // /join rewrite) to the same handler Vercel runs as a serverless function.
 function serveStatic(req,res,u){
   const pathname=u.split('?')[0];
-  const target=/^\/join(\/\d{6})?\/?$/.test(pathname)?'/index.html':pathname;
+  const target=/^\/join(\/[A-Za-z0-9_-]+)?\/?$/.test(pathname)?'/index.html':pathname;
   const file=path.resolve(__dirname,'.'+(target==='/'?'/index.html':target));
   if(!file.startsWith(__dirname+path.sep)){res.writeHead(403);return res.end('Forbidden')}
   fs.readFile(file,(error,data)=>{

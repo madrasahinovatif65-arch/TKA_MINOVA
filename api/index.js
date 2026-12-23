@@ -367,6 +367,21 @@ async function handler(req, res) {
     const tokenMatch = pathname.match(/^\/api\/quiz\/([\w-]{1,80})\/token$/);
     if (tokenMatch) return await handleGenerateQuizToken(req, res, me, tokenMatch[1]);
 
+    const tokenList = pathname.match(/^\/api\/quiz\/([\w-]{1,80})\/tokens$/);
+    if (tokenList) {
+      if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
+      if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
+      const data = await state();
+      if (!data.quizzes.some((q) => q.id === tokenList[1])) return reply(res, 404, { error: 'Kuis tidak ditemukan.' });
+      const items = (await db.listAll('quizTokens')).filter((t) => t.value?.quizId === tokenList[1]);
+      return reply(res, 200, {
+        tokens: items.map(({ value }) => ({
+          studentId: value.studentId, name: value.name, number: value.number,
+          createdAt: value.createdAt, expiresAt: value.expiresAt, usedAt: value.usedAt || null,
+        })),
+      });
+    }
+
     const resetMatch = pathname.match(/^\/api\/quiz\/([\w-]{1,80})\/reset-results$/);
     if (resetMatch) return await handleResetQuizResults(req, res, me, resetMatch[1]);
 
