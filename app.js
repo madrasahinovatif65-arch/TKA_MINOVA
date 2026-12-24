@@ -2272,7 +2272,7 @@
           '',
           'Catatan: pemeriksaan ini tidak menyimpan, menerbitkan, atau menjalankan file HTML.'
         ];
-        output.textContent = lines.join('\\n');
+        output.textContent = lines.join('\n');
         if (result.status === 'valid') showToast('Struktur asesmen valid. Tetap periksa isi dan kunci sebelum digunakan.', 'success');
         else showToast('Pemeriksaan selesai. Perhatikan status, kesalahan, dan peringatan.', 'warning');
       } catch (err) {
