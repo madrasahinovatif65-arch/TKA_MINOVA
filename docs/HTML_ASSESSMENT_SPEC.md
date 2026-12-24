@@ -260,3 +260,15 @@ Atribut kunci (`data-answer`) adalah metadata privat saat proses unggah. Jangan 
 Materi HTML biasa dapat ditandai dengan `<main data-minova-material data-material-id="MATERI-1">...</main>` pada dokumen root yang memiliki `data-content-type="MATERIAL"`. Parser mengekstrak konten elemen tersebut sebagai materi kandidat; guru tetap harus memeriksanya.
 
 Contoh file lengkap tersedia di `examples/minova-html-standard.html` (metadata JSON MINOVA) dan `examples/minova-semantic-html.html` (HTML biasa dengan atribut semantik). Keduanya adalah contoh sumber untuk proses unggah; jangan sajikan file sumber yang berisi kunci secara langsung kepada murid.
+
+
+## Pemeriksaan unggahan pada dashboard (Tahap 3)
+
+Guru/admin dapat memuat file HTML ke editor kuis, lalu memilih **Periksa Struktur & Kunci**. Dashboard mengirim HTML ke endpoint admin-only `POST /api/assessment/inspect`. Endpoint memakai parser konservatif MINOVA dan mengembalikan status, metadata, jumlah soal/stimulus, kesalahan, peringatan, serta ringkasan kunci untuk pemeriksaan guru.
+
+Batas dan keamanan:
+- Endpoint hanya menerima sesi admin; murid tidak dapat meminta hasil pemeriksaan atau kunci.
+- HTML tidak dieksekusi oleh endpoint pemeriksaan.
+- Pemeriksaan tidak menyimpan, mengimpor, atau menerbitkan file.
+- File HTML biasa tetap berstatus `needs_review`; guru harus memeriksa kunci dan kelengkapan metadata.
+- Fitur ini belum mengubah format HTML asesmen menjadi kuis terstruktur yang dapat dinilai otomatis. Integrasi impor, penyimpanan terpisah untuk kunci, sanitasi HTML, dan viewer siswa terisolasi tetap menjadi tahap berikutnya.
