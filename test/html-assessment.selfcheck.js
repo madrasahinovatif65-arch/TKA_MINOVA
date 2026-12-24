@@ -1,0 +1,79 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { parseHtml, validateConfig, publicAssessment } = require('../api/_html-assessment.js');
+
+const config = {
+  schema_version: '1.0',
+  content_type: 'EXAM',
+  title: 'Contoh TKA',
+  subject: 'MAT',
+  grade: 6,
+  duration_minutes: 30,
+  stimuli: [{ id: 'ST-1', type: 'text', content: 'Bacalah stimulus.' }],
+  questions: [
+    {
+      id: 'Q-1', type: 'MCQ', structure: 'GROUP', stimulus_id: 'ST-1',
+      prompt: 'Pilih satu jawaban.', options: [{ id: 'A', text: 'Satu' }, { id: 'B', text: 'Dua' }],
+      answer: ['A'], indicator: 'Memahami informasi', cognitive_level: 'KU', points: 1, scoring: 'EXACT',
+    },
+    {
+      id: 'Q-2', type: 'MCMA', structure: 'GROUP', stimulus_id: 'ST-1',
+      prompt: 'Pilih semua jawaban.', options: [{ id: 'A', text: 'Satu' }, { id: 'B', text: 'Dua' }, { id: 'C', text: 'Tiga' }],
+      answer: ['A', 'C'], indicator: 'Menerapkan konsep', cognitive_level: 'AP', points: 2, scoring: 'EXACT',
+    },
+    {
+      id: 'Q-3', type: 'CATEGORY', structure: 'GROUP', stimulus_id: 'ST-1',
+      prompt: 'Kategorikan pernyataan.', categories: [{ id: 'TRUE', label: 'Benar' }, { id: 'FALSE', label: 'Salah' }],
+      statements: [{ id: 'S1', text: 'Pernyataan satu', answer: 'TRUE' }, { id: 'S2', text: 'Pernyataan dua', answer: 'FALSE' }],
+      indicator: 'Menalar informasi', cognitive_level: 'R', points: 2, scoring: 'EXACT',
+    },
+  ],
+};
+
+const standardHtml = '<!doctype html><html lang="id"><head><title>Contoh</title></head><body><script type="application/json" id="minova-config">' +
+  JSON.stringify(config) + '</script><h1>Soal</h1></body></html>';
+const standard = parseHtml(standardHtml);
+assert.equal(standard.source, 'standard');
+assert.equal(standard.status, 'valid');
+assert.deepEqual(standard.errors, []);
+assert.equal(standard.config.questions.length, 3);
+assert.equal(validateConfig(config).length, 0);
+
+const publicData = publicAssessment(config);
+assert.equal(publicData.questions[0].answer, undefined, 'MCQ key must not be projected');
+assert.equal(publicData.questions[1].answer, undefined, 'MCMA key must not be projected');
+assert.equal(publicData.questions[2].statements[0].answer, undefined, 'CATEGORY keys must not be projected');
+assert.equal(publicData.questions[1].options[0].text, 'Satu');
+
+const duplicate = structuredClone(config);
+duplicate.questions[1].answer = ['A', 'A'];
+assert.ok(validateConfig(duplicate).some((message) => message.includes('Kunci opsi tidak valid')));
+
+const broken = standardHtml.replace('"grade":6', '"grade":5');
+assert.equal(parseHtml(broken).status, 'invalid');
+
+const semanticHtml = `<!doctype html>
+<html lang="id" data-subject="MAT" data-grade="6" data-duration-minutes="20" data-content-type="EXAM">
+<head><title>HTML biasa</title></head><body>
+<section data-minova-stimulus data-stimulus-id="ST-1" data-stimulus-type="text">Bacaan contoh.</section>
+<section data-minova-question data-question-id="Q-1" data-question-type="MCQ" data-structure="GROUP" data-stimulus-id="ST-1" data-indicator="Membaca informasi" data-cognitive-level="KU" data-points="1">
+  <p data-minova-prompt>Pertanyaan?</p>
+  <label data-option-id="A" data-answer="true">Jawaban benar</label>
+  <label data-option-id="B">Jawaban lain</label>
+</section>
+</body></html>`;
+const semantic = parseHtml(semanticHtml);
+assert.equal(semantic.source, 'semantic');
+assert.equal(semantic.status, 'needs_review', 'ordinary HTML always requires teacher review');
+assert.equal(semantic.config.questions[0].answer[0], 'A');
+assert.equal(semantic.config.questions[0].prompt, 'Pertanyaan?');
+assert.ok(semantic.warnings.length);
+
+const unknown = parseHtml('<html><head><title>Tanpa metadata</title></head><body><p>Materi</p></body></html>');
+assert.equal(unknown.status, 'needs_review');
+assert.equal(unknown.config, null);
+assert.equal(parseHtml('').status, 'invalid');
+assert.equal(parseHtml('<html></html>' + 'x'.repeat(1024 * 1024)).status, 'invalid');
+
+console.log('self-check passed: MINOVA HTML parser, validator, and public projection');
