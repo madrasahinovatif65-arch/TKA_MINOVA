@@ -1,1 +1,148 @@
-/* Breakpoint mobile ada di styles.css (adaptasi DRAFT_MATCHING) */
+/* Tahap 9 — responsive layout, touch usability, and accessibility polish.
+   Loaded after styles.css so these rules intentionally refine existing components. */
+
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid rgba(4, 120, 87, .42);
+  outline-offset: 2px;
+}
+
+button, .btn, .nav-item, .q-nav-pill, .status-btn {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.btn { min-height: 38px; }
+.btn-sm { min-height: 34px; }
+.btn-xs { min-height: 30px; }
+
+.content { min-width: 0; }
+.card, .quiz-card, .question-item { min-width: 0; }
+.card-subtitle, .item-sub, .quiz-card-meta { overflow-wrap: anywhere; }
+.table-wrap { max-width: 100%; overscroll-behavior-x: contain; }
+.table-wrap table { min-width: 600px; }
+.table-wrap thead th { position: sticky; top: 0; z-index: 1; }
+.form-control { min-height: 40px; }
+textarea.form-control { min-height: 92px; }
+
+.student-header { gap: 12px; }
+.student-header > div { min-width: 0; }
+.student-header button { min-height: 38px; }
+.quiz-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+.stats-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); }
+.quiz-card-actions > * { max-width: 100%; }
+
+#teacher-home .content,
+#student-home .content {
+  max-width: 1160px;
+  padding-top: 24px;
+}
+#teacher-home .card,
+#student-home .card { box-shadow: 0 3px 12px rgba(6, 78, 59, .045); }
+#teacher-home .teacher-assessment-card { min-height: 190px; }
+#teacher-results-panel { scroll-margin-top: 18px; }
+
+#admin-sidebar { overscroll-behavior: contain; }
+.sidebar-nav { scrollbar-width: thin; }
+.nav-item { min-height: 40px; }
+.nav-item:focus-visible { outline-offset: -2px; }
+.topbar { min-width: 0; }
+.topbar-left, .topbar-right { min-width: 0; }
+.topbar-title { overflow-wrap: anywhere; }
+
+.assessment-question-card,
+.assessment-sidebar,
+#runner-structured-wrap > .card { min-width: 0; }
+.assessment-prompt,
+.assessment-stimulus-content { overflow-wrap: anywhere; }
+.assessment-answer label,
+.runner-option { min-height: 46px; }
+.assessment-footer { flex-wrap: wrap; }
+.assessment-footer button { min-height: 42px; }
+.q-nav-pill { min-width: 38px; min-height: 40px; }
+.preview-frame { display: block; }
+
+@media (max-width: 900px) {
+  .topbar { align-items: flex-start; }
+  .topbar-left { flex: 1 1 100%; }
+  .topbar-right { width: 100%; justify-content: flex-start; }
+  .topbar-right .btn { flex: 0 0 auto; }
+  .content { padding: 16px 14px 30px; }
+  .two-col-grid, .two-col-equal { grid-template-columns: minmax(0, 1fr); }
+  .table-wrap { border-radius: 8px; }
+  .modal-box { max-height: calc(100dvh - 24px); }
+}
+
+@media (max-width: 640px) {
+  .auth-wrapper { padding: 14px; align-items: flex-start; }
+  .auth-card { margin: auto 0; }
+  .auth-card-body { padding: 22px 18px 20px; }
+  .brand-header h1 { font-size: 20px; }
+  .env-bar { overflow-wrap: anywhere; }
+
+  .student-header {
+    padding: 12px 14px;
+    align-items: flex-start;
+  }
+  .student-header > div:first-child { flex: 1 1 100%; }
+  .student-header > div:last-child { width: 100%; }
+  .student-header > div:last-child button { flex: 1 1 auto; }
+  .student-header .assessment-top-actions { width: auto; flex: 0 0 auto; }
+  .student-header .assessment-top-actions button { flex: 0 0 auto; }
+
+  #teacher-home .content,
+  #student-home .content { padding: 14px 12px 26px; }
+  .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .stat-card { padding: 14px; }
+  .stat-value { font-size: 24px; }
+  .card { padding: 15px; }
+  .card-header { align-items: flex-start; }
+  .card-header > div { min-width: 0; }
+  .toolbar { align-items: stretch; }
+  .toolbar .form-control,
+  .toolbar .search-input { width: 100%; min-width: 0; }
+  .quiz-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .quiz-card { padding: 15px; }
+  .quiz-card-actions { gap: 8px; }
+  .quiz-card-actions .btn { flex: 1 1 auto; }
+
+  .form-row, .form-row-3, .matching-row { grid-template-columns: minmax(0, 1fr); }
+  .teacher-assignment-class { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .teacher-assignment-class strong { grid-column: 1 / -1; }
+
+  .assessment-main { padding: 12px 10px 24px; }
+  .assessment-layout { gap: 12px; }
+  .assessment-question-card { padding: 14px; }
+  .assessment-question-head { align-items: flex-start; }
+  .assessment-prompt { font-size: 15px; line-height: 1.65; }
+  .assessment-stimulus { padding: 13px; }
+  .assessment-footer { align-items: stretch; }
+  .assessment-footer > button,
+  .assessment-footer-right { flex: 1 1 100%; }
+  .assessment-footer-right button { flex: 1 1 0; }
+  .q-nav-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .assessment-category-row { grid-template-columns: minmax(0, 1fr); }
+
+  .modal-overlay { padding: 8px; align-items: flex-end; }
+  .modal-box { max-height: calc(100dvh - 16px); border-radius: 14px 14px 8px 8px; }
+  .modal-head, .modal-body, .modal-foot { padding-left: 15px; padding-right: 15px; }
+  .toast-container { left: 10px; right: 10px; top: 10px; max-width: none; }
+}
+
+@media (max-width: 380px) {
+  .content { padding-left: 10px; padding-right: 10px; }
+  .topbar { padding: 9px 10px; }
+  .topbar-right { gap: 6px; }
+  .topbar-right .btn { font-size: 11.5px; padding: 6px 8px; }
+  .stats-grid { grid-template-columns: minmax(0, 1fr); }
+  .live-code-digits { font-size: 28px; letter-spacing: 4px; }
+  .assessment-top-actions { flex-wrap: wrap; }
+  .assessment-footer-right { flex-direction: column; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
