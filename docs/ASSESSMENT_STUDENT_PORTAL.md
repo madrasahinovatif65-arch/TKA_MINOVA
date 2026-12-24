@@ -29,3 +29,12 @@ Tahap 5 menyediakan API dan viewer fullframe untuk asesmen MINOVA kelas 6.
 - Analisis butir dan halaman guru untuk melihat hasil belum dibuat.
 - Draf jawaban belum disimpan otomatis; keluar sebelum mengumpulkan akan menghilangkan jawaban lokal. Tenggat tetap berjalan.
 - Pengujian mandiri telah ditambahkan pada `npm test`, tetapi harus dijalankan di lingkungan Node.js 22 sebelum dianggap lulus.
+
+
+## Tahap 6 — Hasil dan Analisis Asesmen
+- Admin dapat membuka `GET /api/assessments/:id/results` untuk rekap kelas dan analisis butir.
+- Endpoint hanya menerima sesi admin; hasil murid tetap tidak menyertakan kunci.
+- Rekap mencakup seluruh daftar siswa kelas: sudah mengumpulkan, sedang mengerjakan (jika waktu mulai tercatat), dan belum mulai.
+- Analisis butir menghitung jumlah benar dan indeks kemudahan dari peserta yang telah mengumpulkan. Kategori deskriptif: ≥70% mudah, 40–69,9% sedang, dan <40% sulit.
+- Rincian jawaban dan kunci hanya dikirim melalui endpoint admin untuk membantu koreksi dan refleksi.
+- Akses guru mapel belum diaktifkan karena sistem autentikasi saat ini baru memiliki role admin dan student.

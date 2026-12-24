@@ -868,3 +868,10 @@
   .assessment-title { font-size:14px; }
   .assessment-top-actions { gap:6px; }
 }
+
+
+/* MINOVA assessment results */
+.assessment-result-detail { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-muted); }
+.assessment-result-detail summary { cursor: pointer; color: var(--primary-deep); font-weight: 600; font-size: 12.5px; }
+.assessment-result-detail .table-wrap { margin-top: 10px; }
+#assessment-results-participants > tr:nth-child(2n) { background: var(--surface-muted); }

@@ -20,6 +20,7 @@
       grades: 'Buku Nilai Siswa',
       quizzes: 'Manajemen Kuis & Token',
       attempts: 'Monitoring Hasil & Koreksi Esai',
+      'assessment-results': 'Hasil & Analisis Asesmen MINOVA',
       live: 'Manajemen Live Session (6 Digit)'
     };
 
@@ -64,6 +65,8 @@
       attemptsQuizId: null,
       attemptsCache: [],
       activeAttemptDetail: null,
+      assessmentResultsList: [],
+      assessmentResultsCurrent: null,
 
       // Admin Live Session state
       liveSessionsCache: [],
@@ -368,6 +371,8 @@
       // --- Pemeriksaan Asesmen HTML (khusus admin) ---
       inspectHtmlAssessment(html) { return this.request('/assessment/inspect', { method: 'POST', body: { html } }); },
       importHtmlAssessment(html, classId, reviewed) { return this.request('/assessments/import', { method: 'POST', body: { html, classId, reviewed } }); },
+      listHtmlAssessments() { return this.request('/assessments'); },
+      getHtmlAssessmentResults(id) { return this.request(`/assessments/${encodeURIComponent(id)}/results`); },
 
       // --- Kuis HTML ---
       getQuizHtml(quizId) { return this.request(`/quiz/${encodeURIComponent(quizId)}/html`); },
@@ -466,6 +471,8 @@
         renderQuizzes();
       } else if (sectionName === 'attempts' && typeof initAttemptsSection === 'function') {
         initAttemptsSection();
+      } else if (sectionName === 'assessment-results' && typeof initAssessmentResultsSection === 'function') {
+        initAssessmentResultsSection();
       } else if (sectionName === 'live' && typeof initLiveAdminSection === 'function') {
         initLiveAdminSection();
       }
@@ -3543,6 +3550,115 @@
       switchView('auth');
     }
 
+
+    async function initAssessmentResultsSection() {
+      const select = $('assessment-results-select');
+      if (!select) return;
+      select.innerHTML = '<option value="">Memuat daftar asesmen...</option>';
+      $('assessment-results-summary').innerHTML = '';
+      $('assessment-results-participants').innerHTML = '';
+      $('assessment-results-items').innerHTML = '';
+      try {
+        const response = await ApiClient.listHtmlAssessments();
+        APP.assessmentResultsList = response.assessments || [];
+        const options = APP.assessmentResultsList.filter((item) => item.contentType !== 'MATERIAL');
+        select.innerHTML = '<option value="">-- Pilih asesmen --</option>' + options.map((item) =>
+          `<option value="${esc(item.id)}">${esc(item.title)} — ${esc(item.className || '')} (${esc(item.status)})</option>`).join('');
+        if (!options.length) {
+          $('assessment-results-empty').textContent = 'Belum ada asesmen latihan atau ujian yang diimpor.';
+          $('assessment-results-empty').classList.remove('hidden');
+          return;
+        }
+        $('assessment-results-empty').classList.add('hidden');
+        const preferred = APP.assessmentResultsCurrent?.assessment?.id;
+        if (preferred && options.some((item) => item.id === preferred)) select.value = preferred;
+        else select.value = options[0].id;
+        await loadAssessmentResults(select.value);
+      } catch (err) {
+        select.innerHTML = '<option value="">Gagal memuat asesmen</option>';
+        $('assessment-results-empty').textContent = `Gagal memuat daftar asesmen: ${err.message}`;
+        $('assessment-results-empty').classList.remove('hidden');
+      }
+    }
+
+    async function loadAssessmentResults(id) {
+      if (!id) return;
+      const summary = $('assessment-results-summary');
+      summary.innerHTML = '<div class="alert alert-info">Memuat hasil dan analisis...</div>';
+      $('assessment-results-empty').classList.add('hidden');
+      try {
+        APP.assessmentResultsCurrent = await ApiClient.getHtmlAssessmentResults(id);
+        renderAssessmentResults();
+      } catch (err) {
+        summary.innerHTML = '';
+        $('assessment-results-empty').textContent = `Gagal memuat hasil asesmen: ${err.message}`;
+        $('assessment-results-empty').classList.remove('hidden');
+      }
+    }
+
+    function assessmentResponseLabel(question, result) {
+      if (!result || result.response === null || result.response === undefined) return 'Belum menjawab';
+      if (question.type === 'MCQ') return question.options.find((item) => item.id === result.response)?.text || String(result.response);
+      if (question.type === 'MCMA') {
+        const ids = Array.isArray(result.response) ? result.response : [];
+        return ids.length ? ids.map((id) => question.options.find((item) => item.id === id)?.text || id).join('; ') : 'Tidak memilih';
+      }
+      if (question.type === 'CATEGORY') {
+        const pairs = Object.entries(result.response || {});
+        return pairs.length ? pairs.map(([sid, cid]) => {
+          const statement = question.statements.find((item) => item.id === sid);
+          const category = question.categories.find((item) => item.id === cid);
+          return `${statement?.text || sid}: ${category?.label || cid}`;
+        }).join(' | ') : 'Belum mengisi kategori';
+      }
+      return '—';
+    }
+
+    function assessmentAnswerKeyLabel(question) {
+      if (question.type === 'MCQ') return question.options.find((item) => item.id === question.answer?.[0])?.text || '—';
+      if (question.type === 'MCMA') return (question.answer || []).map((id) => question.options.find((item) => item.id === id)?.text || id).join('; ');
+      if (question.type === 'CATEGORY') return (question.statements || []).map((statement) => {
+        const category = question.categories.find((item) => item.id === statement.answer);
+        return `${statement.text}: ${category?.label || statement.answer}`;
+      }).join(' | ');
+      return '—';
+    }
+
+    function renderAssessmentResults() {
+      const current = APP.assessmentResultsCurrent;
+      if (!current?.analysis) return;
+      const { assessment, analysis } = current;
+      const s = analysis.summary;
+      $('assessment-results-summary').innerHTML = [
+        ['Peserta terdaftar', s.total], ['Sudah mengumpulkan', s.submitted],
+        ['Belum mengumpulkan', s.notSubmitted], ['Partisipasi', `${s.participationRate}%`],
+        ['Rata-rata nilai', s.averageScore === null ? '—' : s.averageScore],
+        ['Nilai tertinggi', s.highestScore === null ? '—' : s.highestScore],
+      ].map(([label, value]) => `<div class="card stat-card"><div class="stat-label">${esc(label)}</div><div class="stat-value">${esc(value)}</div></div>`).join('');
+
+      $('assessment-results-meta').textContent = `${assessment.title} • ${assessment.className || 'Kelas'} • ${assessment.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia'} • ${assessment.questionCount} soal`;
+      $('assessment-results-participants').innerHTML = analysis.participants.map((person) => {
+        const status = person.status === 'submitted' ? 'Sudah mengumpulkan' : person.status === 'in_progress' ? 'Sedang mengerjakan' : 'Belum mulai';
+        const detail = person.status === 'submitted' ? `
+          <details class="assessment-result-detail">
+            <summary>Lihat rincian jawaban</summary>
+            <div class="table-wrap"><table><thead><tr><th>No.</th><th>Pertanyaan</th><th>Jawaban siswa</th><th>Kunci</th><th>Hasil</th></tr></thead><tbody>
+            ${analysis.questions.map((q, index) => {
+              const result = person.responses?.[q.id];
+              return `<tr><td>${index + 1}</td><td>${esc(q.prompt)}</td><td>${esc(assessmentResponseLabel(q, result))}</td><td>${esc(assessmentAnswerKeyLabel(q))}</td><td>${result?.correct ? '<span class="badge badge-success">Benar</span>' : '<span class="badge badge-danger">Belum tepat</span>'} (${Number(result?.score) || 0}/${q.points})</td></tr>`;
+            }).join('')}
+            </tbody></table></div>
+          </details>` : '';
+        return `<tr><td>${esc(person.number ?? '—')}</td><td>${esc(person.name)}</td><td>${esc(status)}</td><td>${person.score === null ? '—' : esc(person.score)}</td><td>${person.submittedAt ? esc(new Date(person.submittedAt).toLocaleString('id-ID')) : '—'}</td></tr><tr><td colspan="5">${detail}</td></tr>`;
+      }).join('');
+      $('assessment-results-items').innerHTML = analysis.questions.map((q, index) => {
+        const rate = q.facilityIndex === null ? 'Belum ada data' : `${q.facilityIndex}%`;
+        const difficulty = q.facilityIndex === null ? 'Belum dianalisis' : q.facilityIndex >= 70 ? 'Mudah' : q.facilityIndex >= 40 ? 'Sedang' : 'Sulit';
+        return `<tr><td>${index + 1}</td><td>${esc(q.prompt)}</td><td>${esc(q.indicator || '—')}</td><td>${esc(q.cognitiveLevel || '—')}</td><td>${q.correctCount}/${analysis.summary.submitted}</td><td>${esc(rate)}</td><td>${esc(difficulty)}</td><td>${esc(assessmentAnswerKeyLabel(q))}</td></tr>`;
+      }).join('');
+      $('assessment-results-empty').classList.toggle('hidden', analysis.participants.length > 0);
+    }
+
     /* =========================================================
        19. PENGIKATAN SELURUH EVENT LISTENER & BOOTSTRAP
        ========================================================= */
@@ -3874,6 +3990,10 @@
         const regenBtn = e.target.closest('[data-regen-token]');
         if (regenBtn) generateSelectedTokens([regenBtn.dataset.regenToken]);
       });
+
+      // Hasil dan analisis asesmen MINOVA
+      $('assessment-results-select').addEventListener('change', (e) => loadAssessmentResults(e.target.value));
+      $('btn-refresh-assessment-results').addEventListener('click', () => initAssessmentResultsSection());
 
       // Attempts & Essay Grading
       $('btn-refresh-attempts').addEventListener('click', () => {

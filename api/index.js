@@ -495,6 +495,31 @@ async function handler(req, res) {
       return reply(res, 201, { ok: true, result: assessmentRuntime.studentAttempt(attempt) });
     }
 
+
+    const assessmentResults = pathname.match(/^\/api\/assessments\/(asm_[A-Za-z0-9-]{1,80})\/results$/);
+    if (assessmentResults) {
+      if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin yang boleh melihat hasil asesmen.' });
+      if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
+      const record = await db.get(assessmentPath(assessmentResults[1]));
+      if (!record) return reply(res, 404, { error: 'Asesmen tidak ditemukan.' });
+      const data = await state();
+      const klass = (data.classes || []).find((item) => item.id === record.classId);
+      if (!klass) return reply(res, 409, { error: 'Kelas asesmen tidak ditemukan pada data madrasah.' });
+      const participants = [];
+      for (const student of (klass.students || [])) {
+        const attempt = await db.get(assessmentAttemptPath(record.id, student.id));
+        const start = attempt ? null : await db.get(assessmentStartPath(record.id, student.id));
+        participants.push({
+          studentId: student.id, name: student.name, number: student.number,
+          startedAt: start?.startedAt || null, attempt,
+        });
+      }
+      return reply(res, 200, {
+        assessment: assessmentRecords.adminSummary(record),
+        analysis: assessmentRuntime.analyzeAssessment(record.config, participants),
+      });
+    }
+
     const assessmentDetail = pathname.match(/^\/api\/assessments\/(asm_[A-Za-z0-9-]{1,80})$/);
     if (assessmentDetail) {
       if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });

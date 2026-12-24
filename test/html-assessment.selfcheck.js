@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const { parseHtml, validateConfig, publicAssessment } = require('../api/_html-assessment.js');
 const assessmentRecords = require('../api/_assessment-record.js');
+const assessmentRuntime = require('../api/_assessment-runtime.js');
 
 const config = {
   schema_version: '1.0',
@@ -132,4 +133,24 @@ assert.equal(unknown.config, null);
 assert.equal(parseHtml('').status, 'invalid');
 assert.equal(parseHtml('<html></html>' + 'x'.repeat(1024 * 1024)).status, 'invalid');
 
-console.log('self-check passed: MINOVA HTML parser, validator, and public projection');
+
+const analysis = assessmentRuntime.analyzeAssessment(config, [
+  { studentId: 's1', name: 'Satu', number: 1, attempt: { score: 100, earned: 5, maximum: 5, submittedAt: 1000, responses: {
+    'Q-1': { response: 'A', correct: true, score: 1 }, 'Q-2': { response: ['A', 'C'], correct: true, score: 2 },
+    'Q-3': { response: { S1: 'TRUE', S2: 'FALSE' }, correct: true, score: 2 },
+  } } },
+  { studentId: 's2', name: 'Dua', number: 2, startedAt: 500 },
+  { studentId: 's3', name: 'Tiga', number: 3 },
+]);
+assert.equal(analysis.summary.total, 3);
+assert.equal(analysis.summary.submitted, 1);
+assert.equal(analysis.summary.notSubmitted, 2);
+assert.equal(analysis.summary.participationRate, 33.3);
+assert.equal(analysis.questions[0].facilityIndex, 100);
+assert.equal(analysis.participants[1].status, 'in_progress');
+assert.equal(analysis.participants[2].status, 'not_started');
+const emptyAnalysis = assessmentRuntime.analyzeAssessment(config, []);
+assert.equal(emptyAnalysis.summary.averageScore, null);
+assert.equal(emptyAnalysis.questions[0].facilityIndex, null);
+
+console.log('self-check passed: MINOVA parser, projection, scoring, and item analysis');
