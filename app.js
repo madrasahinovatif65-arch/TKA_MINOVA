@@ -3542,6 +3542,11 @@
         if (delBtn) deleteQuiz(delBtn.dataset.deleteQuiz);
       });
 
+      $('quiz-form-html').addEventListener('input', () => {
+        $('html-assessment-reviewed').checked = false;
+        $('html-assessment-import-result').classList.add('hidden');
+      });
+
       const htmlFileInput = $('quiz-form-html-file');
       if (htmlFileInput) {
         htmlFileInput.addEventListener('change', (e) => {
@@ -3551,8 +3556,11 @@
           const reader = new FileReader();
           reader.onload = () => {
             $('quiz-form-html').value = String(reader.result || '');
+            $('html-assessment-reviewed').checked = false;
+            $('html-assessment-import-result').classList.add('hidden');
+            $('html-assessment-import-result').textContent = '';
             if (!$('quiz-form-title').value.trim()) $('quiz-form-title').value = file.name.replace(/\.html?$/i, '');
-            showToast('File HTML dimuat ke editor.', 'success', 2000);
+            showToast('File HTML dimuat ke editor. Periksa kembali sebelum impor.', 'success', 2000);
           };
           reader.onerror = () => showToast('Gagal membaca file HTML.', 'error');
           reader.readAsText(file);
