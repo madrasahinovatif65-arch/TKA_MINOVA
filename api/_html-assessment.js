@@ -160,19 +160,28 @@ function parseStandard(html) {
 }
 
 function parseSemantic(html) {
-  const rootAttrs = attributes((/<html\\b([^>]*)>/i.exec(html) || ['', ''])[1] || '');
+  const rootTag = /<html\b([^>]*)>/i.exec(html);
+  const rootAttrs = attributes(rootTag ? rootTag[1] : '');
   const contentType = String(rootAttrs['data-content-type'] || 'EXAM').toUpperCase();
   const questionBlocks = markedElements(html, 'data-minova-question');
   const materialBlocks = markedElements(html, 'data-minova-material');
   if (!questionBlocks.length && !(contentType === 'MATERIAL' && materialBlocks.length)) return null;
+
   const stimuli = markedElements(html, 'data-minova-stimulus').map((el) => ({
     id: el.attrs['data-stimulus-id'] || '',
     type: el.attrs['data-stimulus-type'] || 'html',
     content: el.inner,
   }));
-  for (let i = 0; i < materialBlocks.length; i++) {
-    stimuli.push({ id: materialBlocks[i].attrs['data-material-id'] || 'MATERIAL-' + (i + 1), type: 'html', content: materialBlocks[i].inner });
+  if (contentType === 'MATERIAL') {
+    for (let i = 0; i < materialBlocks.length; i++) {
+      stimuli.push({
+        id: materialBlocks[i].attrs['data-material-id'] || 'MATERIAL-' + (i + 1),
+        type: 'html',
+        content: materialBlocks[i].inner,
+      });
+    }
   }
+
   const questions = questionBlocks.map((block) => {
     const a = block.attrs;
     const type = String(a['data-question-type'] || '').toUpperCase();
@@ -189,15 +198,14 @@ function parseSemantic(html) {
       scoring: String(a['data-scoring'] || 'EXACT').toUpperCase(),
     };
     if (type === 'MCQ' || type === 'MCMA') {
-      base.options = markedElements(block.inner, 'data-option-id').map((el) => ({
-        id: el.attrs['data-option-id'], text: textContent(el.inner),
-      }));
-      base.answer = markedElements(block.inner, 'data-option-id')
-        .filter((el) => /^(true|1|yes)$/i.test(el.attrs['data-answer'] || ''))
+      const options = markedElements(block.inner, 'data-option-id');
+      base.options = options.map((el) => ({ id: el.attrs['data-option-id'], text: textContent(el.inner) }));
+      base.answer = options.filter((el) => /^(true|1|yes)$/i.test(el.attrs['data-answer'] || ''))
         .map((el) => el.attrs['data-option-id']);
     } else if (type === 'CATEGORY') {
       base.categories = markedElements(block.inner, 'data-minova-category').map((el) => ({
-        id: el.attrs['data-category-id'] || '', label: textContent(el.inner),
+        id: el.attrs['data-category-id'] || '',
+        label: textContent(el.inner),
       }));
       base.statements = markedElements(block.inner, 'data-minova-statement').map((el) => ({
         id: el.attrs['data-statement-id'] || '',
@@ -207,19 +215,24 @@ function parseSemantic(html) {
     }
     return base;
   });
+
   const config = {
     schema_version: '1.0',
-    content_type: String((attributes((/<html\b([^>]*)>/i.exec(html) || ['', ''])[1] || '')['data-content-type']) || 'EXAM').toUpperCase(),
+    content_type: contentType,
     title: textContent((/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(html) || ['', ''])[1]) || 'Konten HTML tanpa judul',
-    subject: String((/<html\b([^>]*)>/i.exec(html) || ['', ''])[1] || '').match(/data-subject\s*=\s*["']?(IND|MAT)/i)?.[1]?.toUpperCase() || '',
-    grade: Number((/<html\b([^>]*)>/i.exec(html) || ['', ''])[1] || '').match(/data-grade\s*=\s*["']?(\d+)/i)?.[1] || 0,
-    duration_minutes: Number((/<html\b([^>]*)>/i.exec(html) || ['', ''])[1] || '').match(/data-duration-minutes\s*=\s*["']?(\d+)/i)?.[1] || 0,
-    stimuli, questions,
+    subject: String(rootAttrs['data-subject'] || '').toUpperCase(),
+    grade: Number(rootAttrs['data-grade'] || 0),
+    duration_minutes: Number(rootAttrs['data-duration-minutes'] || 0),
+    stimuli,
+    questions,
   };
   const errors = validateConfig(config);
   const warnings = ['HTML biasa selalu memerlukan pemeriksaan dan konfirmasi guru sebelum diterbitkan.'];
   if (questions.some((q) => !q.indicator || !q.cognitive_level || !q.points)) warnings.push('Sebagian metadata indikator, level kognitif, atau bobot belum terbaca.');
-  if (questions.some((q) => !q.answer?.length && q.type !== 'CATEGORY') || questions.some((q) => q.type === 'CATEGORY' && q.statements.some((s) => !s.answer))) warnings.push('Kunci jawaban belum terbaca lengkap; jangan terbitkan sebelum dikonfirmasi.');
+  if (questions.some((q) => !q.answer?.length && q.type !== 'CATEGORY') ||
+      questions.some((q) => q.type === 'CATEGORY' && q.statements.some((statement) => !statement.answer))) {
+    warnings.push('Kunci jawaban belum terbaca lengkap; jangan terbitkan sebelum dikonfirmasi.');
+  }
   return { source: 'semantic', status: 'needs_review', config, errors, warnings };
 }
 
