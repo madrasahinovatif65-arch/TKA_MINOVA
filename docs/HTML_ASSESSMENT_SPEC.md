@@ -1,0 +1,222 @@
+# TKA MINOVA — Spesifikasi HTML Materi dan Asesmen
+
+Status: rancangan fondasi v1.0  
+Branch: `feat/html-assessment-foundation`
+
+## 1. Tujuan dan batas produk
+
+TKA MINOVA ditujukan khusus untuk murid kelas 6 MI dengan dua mata pelajaran:
+- Bahasa Indonesia (`IND`)
+- Matematika (`MAT`)
+
+Peran aplikasi:
+- `admin`: mengelola pengguna, kelas, penugasan, konten, dan pemantauan lintas mapel.
+- `teacher`: mengelola konten dan hasil untuk mata pelajaran yang ditugaskan.
+- `student`: mengakses materi dan mengerjakan latihan/ujian yang ditugaskan.
+
+Jenis konten:
+- `MATERIAL`: materi, tanpa penilaian.
+- `PRACTICE`: latihan, jawaban dan hasil disimpan untuk umpan balik.
+- `EXAM`: ujian/simulasi, penilaian dan analisis dilakukan server.
+
+Materi dan asesmen dibuka melalui viewer fullframe yang responsif. Fullframe adalah pengalaman tampilan, bukan izin untuk menjalankan HTML unggahan dengan hak akses aplikasi utama.
+
+## 2. Prinsip arsitektur
+
+1. HTML adalah sumber tampilan dan, bila tersedia, sumber metadata soal.
+2. Backend adalah sumber kebenaran untuk kunci, aturan skor, hasil, dan analitik.
+3. Kunci jawaban tidak boleh dikirim ke browser murid, termasuk melalui komentar HTML, atribut tersembunyi, JavaScript, CSS, atau payload API.
+4. File unggahan dianggap tidak tepercaya. File harus divalidasi dan disanitasi; konten aktif harus diisolasi dari origin aplikasi.
+5. Parser tidak boleh menebak kunci atau indikator yang tidak dapat dipastikan.
+6. Konten dan asesmen yang sudah pernah dikerjakan harus immutable per versi. Revisi membuat versi baru.
+7. Satu stimulus boleh dipakai bersama oleh soal dengan tipe jawaban berbeda.
+8. Analisis hanya dihitung dari respons yang tersimpan di server, bukan skor kiriman browser.
+
+## 3. Dua jalur unggah (Opsi C)
+
+### A. HTML standar MINOVA
+- Parser membaca blok JSON `<script type="application/json" id="minova-config">`.
+- Struktur metadata divalidasi terhadap schema version.
+- Jika valid, data soal dan kunci dipisahkan: HTML publik untuk murid; answer key dan metadata privat untuk server.
+- Guru tetap melihat ringkasan hasil parsing sebelum menerbitkan.
+
+### B. HTML biasa
+- Parser mencoba mendeteksi elemen yang diberi atribut semantik, misalnya `data-minova-question`, `data-question-id`, `data-question-type`, `data-option-id`, dan `data-answer`.
+- Sistem boleh mengenali pola umum HTML, tetapi hasil deteksi hanya kandidat.
+- Kunci, tipe, opsi, stimulus, indikator, level kognitif, dan bobot yang ambigu harus dikonfirmasi guru.
+- Jika kunci tidak tersedia atau tidak dapat dipastikan, konten tidak boleh diterbitkan sebagai asesmen otomatis. Guru dapat mengunggah ulang dalam format standar atau melengkapi metadata melalui layar pemeriksaan.
+- Untuk HTML biasa yang hanya berisi tampilan interaktif dengan logika JavaScript tertutup, MINOVA tidak boleh mengklaim dapat mengekstrak jawaban dengan akurat. Diperlukan adapter/protokol respons yang disetujui.
+
+## 4. Metadata kanonis
+
+Contoh kerangka:
+
+```json
+{
+  "schema_version": "1.0",
+  "content_type": "EXAM",
+  "title": "Simulasi TKA Matematika",
+  "subject": "MAT",
+  "grade": 6,
+  "duration_minutes": 60,
+  "stimuli": [
+    {
+      "id": "ST-001",
+      "type": "html",
+      "content": "<p>Stimulus bacaan, tabel, grafik, atau ilustrasi.</p>"
+    }
+  ],
+  "questions": [
+    {
+      "id": "MAT-001",
+      "type": "MCQ",
+      "structure": "SINGLE",
+      "stimulus_id": null,
+      "prompt": "Berapakah hasil 12 x 8?",
+      "options": [
+        { "id": "A", "text": "86" },
+        { "id": "B", "text": "96" },
+        { "id": "C", "text": "108" },
+        { "id": "D", "text": "112" }
+      ],
+      "answer": ["B"],
+      "indicator": "Melakukan perkalian bilangan",
+      "cognitive_level": "KU",
+      "points": 1,
+      "scoring": "EXACT"
+    },
+    {
+      "id": "MAT-002",
+      "type": "MCMA",
+      "structure": "GROUP",
+      "stimulus_id": "ST-001",
+      "prompt": "Pilih semua pernyataan yang benar.",
+      "options": [
+        { "id": "A", "text": "Pernyataan A" },
+        { "id": "B", "text": "Pernyataan B" },
+        { "id": "C", "text": "Pernyataan C" },
+        { "id": "D", "text": "Pernyataan D" }
+      ],
+      "answer": ["A", "C"],
+      "indicator": "Menafsirkan informasi",
+      "cognitive_level": "R",
+      "points": 1,
+      "scoring": "EXACT"
+    },
+    {
+      "id": "MAT-003",
+      "type": "CATEGORY",
+      "structure": "GROUP",
+      "stimulus_id": "ST-001",
+      "prompt": "Tentukan kategori untuk setiap pernyataan.",
+      "categories": [
+        { "id": "TRUE", "label": "Benar" },
+        { "id": "FALSE", "label": "Salah" }
+      ],
+      "statements": [
+        { "id": "S1", "text": "Pernyataan pertama", "answer": "TRUE" },
+        { "id": "S2", "text": "Pernyataan kedua", "answer": "FALSE" }
+      ],
+      "indicator": "Mengevaluasi informasi",
+      "cognitive_level": "AP",
+      "points": 2,
+      "scoring": "EXACT"
+    }
+  ]
+}
+```
+
+## 5. Kamus nilai
+
+### Tipe jawaban
+- `MCQ`: satu pilihan benar; respons berupa satu option ID.
+- `MCMA`: lebih dari satu pilihan benar; respons berupa himpunan option ID.
+- `CATEGORY`: setiap pernyataan dijawab secara mandiri dengan satu category ID.
+
+### Struktur soal
+- `SINGLE`: soal berdiri sendiri; `stimulus_id` harus null.
+- `GROUP`: soal terkait stimulus; `stimulus_id` harus mengacu ke stimulus yang ada.
+
+Satu stimulus dapat dipakai oleh banyak soal dan tipe soal yang berbeda.
+
+### Level kognitif
+- `KU`: Knowing and Understanding.
+- `AP`: Applying.
+- `R`: Reasoning.
+
+### Penskoran awal
+- `EXACT`: skor penuh hanya jika seluruh respons pada butir cocok dengan kunci; selain itu nol.
+- Tidak ada pengurangan nilai untuk jawaban salah.
+- Untuk CATEGORY, semua pernyataan dalam satu butir harus tepat untuk memperoleh skor penuh pada versi awal.
+- Desain data tetap menyediakan ruang bagi metode penskoran parsial di versi mendatang, tetapi tidak diaktifkan pada tahap awal.
+- Bobot `points` adalah nilai maksimum butir dan harus positif.
+
+## 6. Bentuk respons yang disimpan
+
+Respons disimpan per question ID:
+- MCQ: string option ID.
+- MCMA: array option ID.
+- CATEGORY: object berisi statement ID dan category ID.
+
+Contoh:
+```json
+{
+  "MAT-001": "B",
+  "MAT-002": ["A", "C"],
+  "MAT-003": { "S1": "TRUE", "S2": "FALSE" }
+}
+```
+
+Server harus menolak ID soal, opsi, pernyataan, atau kategori yang tidak terdaftar. Respons tidak boleh mengubah kunci atau bobot yang tersimpan.
+
+## 7. Analisis yang direncanakan
+
+Per butir:
+- tingkat kesukaran (proporsi skor/benar sesuai tipe soal);
+- daya pembeda dengan metode dan batas kelompok yang terdokumentasi;
+- distribusi opsi untuk MCQ dan MCMA;
+- distribusi kategori per pernyataan untuk CATEGORY;
+- waktu pengerjaan jika event waktu tersedia.
+
+Per kompetensi:
+- penguasaan indikator;
+- distribusi KU/AP/R;
+- perbandingan hasil latihan dan ujian.
+
+Untuk MCMA, analisis opsi dilakukan per opsi dan harus membedakan pilihan benar yang dipilih, pilihan benar yang terlewat, serta pengecoh yang dipilih. Untuk CATEGORY, analisis dilakukan per pernyataan. Statistik butir diberi peringatan bila jumlah peserta terlalu kecil; hasil statistik tidak otomatis menyatakan soal baik/buruk.
+
+## 8. Fullframe dan isolasi HTML
+
+- Viewer memenuhi area konten pada ponsel dan desktop.
+- Navigasi keluar/kembali tetap tersedia di shell MINOVA.
+- HTML unggahan tidak dijalankan dengan akses ke origin aplikasi utama.
+- Gunakan origin terisolasi atau mekanisme sandbox ketat dengan komunikasi terbatas melalui protokol pesan tervalidasi.
+- Tidak mengirim session cookie, token, answer key, atau data privat ke frame.
+- Jangan mengandalkan CSS `display:none` untuk menyembunyikan kunci.
+- Sanitasi konten dan kebijakan resource eksternal perlu ditetapkan sebelum fitur upload diaktifkan.
+
+## 9. Tahapan implementasi
+
+1. Fondasi spesifikasi dan contoh HTML (dokumen ini).
+2. Schema validator dan parser HTML standar MINOVA.
+3. Deteksi HTML biasa dan layar pemeriksaan/konfirmasi.
+4. Pemisahan konten publik dan kunci privat di backend.
+5. Fullframe viewer terisolasi.
+6. Pengumpulan respons terstruktur dan penskoran server.
+7. Analisis butir, indikator, dan level kognitif.
+8. Pengujian keamanan, kompatibilitas, dan migrasi data.
+
+## 10. Kesenjangan awal terhadap kode yang ada
+
+Pembacaan awal repo menunjukkan `api/_quiz.js` saat ini mengenal `mcq`, `multi`, `short`, dan `essay`, dengan model `correct`/ `accepted` serta penskoran exact-set untuk multi. Belum ada model CATEGORY, stimulus bersama, struktur SINGLE/GROUP, maupun KU/AP/R dalam validator tersebut.
+
+Karena itu, implementasi harus memperluas model secara kompatibel dan menambahkan migrasi/adapter untuk kuis lama. Jangan menghapus dukungan data lama sebelum data produksi diperiksa.
+
+## 11. Kriteria penerimaan tahap fondasi
+
+- Spesifikasi membedakan tipe jawaban, struktur soal, dan level kognitif.
+- Satu stimulus dapat direferensikan oleh berbagai tipe soal.
+- Kunci jawaban dipisahkan dari payload publik murid.
+- Parser tidak menebak data yang tidak tersedia.
+- HTML biasa dengan metadata tidak lengkap masuk status pemeriksaan, bukan otomatis diterbitkan.
+- Konten lama tetap dapat dibaca selama proses transisi.
