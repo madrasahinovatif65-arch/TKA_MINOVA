@@ -58,3 +58,13 @@ Tahap 5 menyediakan API dan viewer fullframe untuk asesmen MINOVA kelas 6.
 - Self-check baru menguji reservasi slot serentak, kedaluwarsa jendela, batas akses lintas role, penyaringan asesmen sesuai penugasan guru, dan proyeksi asesmen murid tanpa properti kunci jawaban.
 - Jalankan seluruh pemeriksaan dengan npm test; workflow GitHub Actions juga memeriksa sintaks modul pembatas login.
 - Catatan: pembatas menggunakan fixed window 15 menit; ini bukan sistem deteksi bot adaptif atau CAPTCHA. Pengujian integrasi berjalan pada penyimpanan memori lokal; pengujian Firestore produksi dan browser end-to-end tetap perlu dilakukan sebelum rilis.
+
+
+## Tahap 9 — Penyempurnaan UI/UX dan Responsivitas
+- Aturan tampilan responsif dipusatkan pada `mobile.css`, yang dimuat setelah stylesheet dasar.
+- Penyempurnaan mencakup navigasi admin, kartu dan statistik portal guru/murid, toolbar, tabel yang dapat digulir horizontal, form, modal, serta viewer asesmen.
+- Area interaktif mendapat ukuran sentuh minimum yang lebih nyaman dan indikator fokus keyboard yang jelas.
+- Tata letak menyesuaikan breakpoint 900px, 640px, dan 380px; preferensi `prefers-reduced-motion` dihormati.
+- Self-check `test/responsive-ui.selfcheck.js` memeriksa keberadaan breakpoint, style portal, fokus keyboard, dan reduced motion.
+- Perubahan ini tidak mengubah API, aturan penilaian, timer, maupun pembatasan akses.
+- Validasi tampilan melalui browser pada perangkat fisik dan pengujian visual lintas browser tetap menjadi bagian uji akhir Tahap 10.
