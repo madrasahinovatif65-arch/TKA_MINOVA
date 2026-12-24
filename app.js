@@ -2982,7 +2982,7 @@
     function assessmentAnswered(question) {
       const value = APP.assessmentRunner.answers[question.id];
       if (question.type === 'MCMA') return Array.isArray(value) && value.length > 0;
-      if (question.type === 'CATEGORY') return value && Object.keys(value).length > 0;
+      if (question.type === 'CATEGORY') return value && Object.values(value).some((item) => typeof item === 'string' && item.length > 0);
       return typeof value === 'string' && value.length > 0;
     }
 
