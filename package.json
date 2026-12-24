@@ -4,7 +4,8 @@
   "private": true,
   "description": "Aplikasi manajemen kelas lokal TKA MINOVa",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node test/auth.selfcheck.js && node test/html-assessment.selfcheck.js"
   },
   "engines": {
     "node": "22.x"
