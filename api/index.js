@@ -471,6 +471,7 @@ async function handler(req, res) {
           await db.create(assessmentStartPath(record.id, me.studentId), proposed);
           start = await db.get(assessmentStartPath(record.id, me.studentId));
         }
+        if (!existing && Date.now() > start.deadline + 30000) return reply(res, 410, { error: 'Waktu asesmen ini telah berakhir.' });
         const projection = assessmentRecords.studentProjection(record);
         return reply(res, 200, { assessment: projection.assessment, submitted: Boolean(existing), result: assessmentRuntime.studentAttempt(existing), deadline: start.deadline });
       }
