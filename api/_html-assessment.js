@@ -244,12 +244,17 @@ function publicAssessment(config) {
     subject: config.subject,
     grade: config.grade,
     duration_minutes: config.duration_minutes,
-    stimuli: (config.stimuli || []).map(({ id, type, content }) => ({ id, type, content })),
+    stimuli: (config.stimuli || []).map((s) => ({ id: s.id, type: s.type, content: s.content })),
     questions: (config.questions || []).map((q) => {
-      const copy = { ...q };
-      delete copy.answer;
-      if (Array.isArray(copy.statements)) copy.statements = copy.statements.map(({ id, text }) => ({ id, text }));
-      return copy;
+      const safe = {
+        id: q.id, type: q.type, structure: q.structure, stimulus_id: q.stimulus_id,
+        prompt: q.prompt, indicator: q.indicator, cognitive_level: q.cognitive_level,
+        points: q.points, scoring: q.scoring,
+      };
+      if (Array.isArray(q.options)) safe.options = q.options.map((o) => ({ id: o.id, text: o.text }));
+      if (Array.isArray(q.categories)) safe.categories = q.categories.map((c) => ({ id: c.id, label: c.label }));
+      if (Array.isArray(q.statements)) safe.statements = q.statements.map((s) => ({ id: s.id, text: s.text }));
+      return safe;
     }),
   };
 }
