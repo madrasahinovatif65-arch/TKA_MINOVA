@@ -4,6 +4,7 @@ const store = require('./_firestore');
 const auth = require('./_auth');
 const quizLib = require('./_quiz');
 const htmlAssessment = require('./_html-assessment');
+const assessmentRecords = require('./_assessment-record');
 const limit = 1024 * 1024;
 const STATE = 'app/state';
 const COOKIE = 'tka_session';
@@ -67,6 +68,7 @@ const attemptsPath = (code) => `sessions/${code}/attempts`;
 const quizAttemptPath = (classId, quizId, studentId) => `quizAttempts/${classId}/${quizId}/${studentId}`;
 const quizTokenPath = (digest) => `quizTokens/${digest}`;
 const quizHtmlPath = (quizId) => `quizHtml/${quizId}`;
+const assessmentPath = (assessmentId) => `assessments/${assessmentId}`;
 const quizStartPath = (classId, quizId, studentId) => `quizStarts/${classId}/${quizId}/${studentId}`;
 const QUIZ_GRACE_MS = 30 * 1000;
 const hasHtml = (quiz) => Boolean(quiz && (quiz.html || quiz.hasHtml));
@@ -355,6 +357,47 @@ async function handler(req, res) {
     const me = session(req);
     if (pathname === '/api/me') {
       return me ? reply(res, 200, me) : reply(res, 401, { error: 'Belum masuk.' });
+    }
+
+
+    if (pathname === '/api/assessments/import') {
+      if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin yang boleh mengimpor asesmen.' });
+      if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
+      const body = await readJson(req);
+      if (typeof body?.html !== 'string' || !body.html.trim()) return reply(res, 400, { error: 'File HTML wajib diisi.' });
+      if (body.reviewed !== true) return reply(res, 400, { error: 'Konfirmasi pemeriksaan guru wajib diberikan sebelum impor.' });
+      const data = await state();
+      const klass = data.classes.find((item) => item.id === body.classId);
+      if (!klass) return reply(res, 400, { error: 'Pilih kelas tujuan yang tersedia.' });
+      const parsed = htmlAssessment.parseHtml(body.html);
+      if (!parsed.config || parsed.errors?.length) {
+        return reply(res, 422, { error: 'Struktur asesmen belum layak diimpor.', inspection: parsed });
+      }
+      const serializedSize = Buffer.byteLength(JSON.stringify(parsed.config), 'utf8');
+      if (serializedSize > 800 * 1024) return reply(res, 413, { error: 'Data hasil parsing terlalu besar untuk satu dokumen asesmen.' });
+      const id = 'asm_' + crypto.randomUUID();
+      const record = assessmentRecords.createRecord({
+        id, classId: klass.id, parsed, sourceHash: crypto.createHash('sha256').update(body.html).digest('hex'),
+        createdAt: Date.now(), createdBy: me.role,
+      });
+      await db.set(assessmentPath(id), record);
+      return reply(res, 201, { assessment: assessmentRecords.adminSummary(record) });
+    }
+
+    if (pathname === '/api/assessments') {
+      if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
+      if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
+      const items = await db.listAll('assessments');
+      return reply(res, 200, { assessments: items.map((item) => assessmentRecords.adminSummary(item.value)).filter(Boolean) });
+    }
+
+    const assessmentDetail = pathname.match(/^\\/api\\/assessments\\/(asm_[A-Za-z0-9-]{1,80})$/);
+    if (assessmentDetail) {
+      if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
+      if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
+      const record = await db.get(assessmentPath(assessmentDetail[1]));
+      if (!record) return reply(res, 404, { error: 'Asesmen tidak ditemukan.' });
+      return reply(res, 200, { assessment: { ...assessmentRecords.adminSummary(record), config: record.config } });
     }
 
     if (pathname === '/api/assessment/inspect') {
