@@ -120,7 +120,7 @@ function assessmentHtml(subject, key) {
 
   const teacherResults = await call('GET', '/api/assessments/' + matId + '/results', null, teacherCookie);
   assert.equal(teacherResults.status, 200, 'assigned teacher can view assessment results');
-  assert.equal(teacherResults.data.analysis.participants[0].attempt.score, 100);
+  assert.equal(teacherResults.data.analysis.participants[0].score, 100);
   assert.equal((await call('GET', '/api/assessments/' + indId + '/results', null, teacherCookie)).status, 403,
     'teacher cannot view results for an unassigned subject');
   const adminResults = await call('GET', '/api/assessments/' + matId + '/results', null, adminCookie);
