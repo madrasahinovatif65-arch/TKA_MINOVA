@@ -352,10 +352,9 @@
       },
 
       // --- Autentikasi ---
-      listClasses() { return this.request('/classes'); },
-      loginAdmin(password) { return this.request('/login', { method: 'POST', body: { role: 'admin', password } }); },
-      loginStudent(classId, number, pin) {
-        return this.request('/login', { method: 'POST', body: { role: 'student', classId, number: Number(number), pin } });
+      async login(identifier, credential) {
+        const result = await this.request('/login', { method: 'POST', body: { identifier, credential } });
+        return result.data;
       },
       getMe() { return this.request('/me'); },
       logout() { return this.request('/logout', { method: 'POST' }); },
@@ -428,16 +427,6 @@
       // Tutup sidebar mobile jika terbuka
       $('admin-sidebar')?.classList.remove('open');
       $('sidebar-backdrop')?.classList.remove('show');
-    }
-
-    function switchAuthTab(tabName) {
-      $$('[data-auth-tab]').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.authTab === tabName);
-      });
-      $('form-login-admin').classList.toggle('hidden', tabName !== 'admin');
-      $('form-login-student').classList.toggle('hidden', tabName !== 'student');
-      $('form-access-token').classList.toggle('hidden', tabName !== 'token');
-      $('form-join-live').classList.toggle('hidden', tabName !== 'live');
     }
 
     function switchAdminSection(sectionName) {
@@ -765,65 +754,38 @@
     /* =========================================================
        7. AUTENTIKASI (LOGIN, LOGOUT, CEK SESI)
        ========================================================= */
-    async function loadPublicClasses() {
-      const sel = $('student-class-id');
-      if (!sel) return;
-      try {
-        const res = await ApiClient.listClasses();
-        const list = Array.isArray(res?.classes) ? res.classes : [];
-        const prev = sel.value;
-        sel.innerHTML = list.length
-          ? '<option value="">-- Pilih kelas --</option>' + list.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}${c.subject ? ` — ${esc(c.subject)}` : ''}</option>`).join('')
-          : '<option value="">Belum ada kelas terdaftar</option>';
-        if (prev && list.some((c) => c.id === prev)) sel.value = prev;
-      } catch {
-        sel.innerHTML = '<option value="">Gagal memuat daftar kelas</option>';
-      }
-    }
-
-    async function handleAdminLogin(e) {
+    async function handleLogin(e) {
       e.preventDefault();
-      const pw = $('admin-password').value;
-      if (!pw) return;
+      const identifier = $('login-identifier').value.trim();
+      const credential = $('login-credential').value;
+      if (!identifier || !credential) return;
 
       const submitBtn = e.target.querySelector('button[type="submit"]');
       setButtonLoading(submitBtn, true, 'Memverifikasi...');
       try {
-        await ApiClient.loginAdmin(pw);
-        $('admin-password').value = '';
-        APP.role = 'admin';
-        switchView('admin');
-        switchAdminSection('overview');
-        await loadAdminState(true);
-        showToast('Berhasil masuk sebagai Admin.', 'success');
+        const user = await ApiClient.login(identifier, credential);
+        $('login-credential').value = '';
+        APP.role = user.role;
+        if (user.role === 'admin') {
+          switchView('admin');
+          switchAdminSection('overview');
+          await loadAdminState(true);
+          showToast('Berhasil masuk sebagai Admin.', 'success');
+        } else if (user.role === 'student') {
+          APP.studentProfile = {
+            name: user.name || '',
+            className: user.className || '',
+            classId: user.classId,
+            number: user.number
+          };
+          switchView('student');
+          await loadStudentPortal();
+          showToast('Selamat datang di Portal Siswa.', 'success');
+        } else {
+          throw new Error('Peran pengguna tidak dikenali.');
+        }
       } catch (err) {
-        showToast(`Login admin gagal: ${err.message}`, 'error');
-      } finally {
-        setButtonLoading(submitBtn, false);
-      }
-    }
-
-    async function handleStudentLogin(e) {
-      e.preventDefault();
-      const classId = $('student-class-id').value.trim();
-      const number = $('student-number').value.trim();
-      const pin = $('student-pin').value.trim();
-
-      if (!classId) { showToast('Pilih kelas terlebih dahulu.', 'warning'); return; }
-      if (!/^\d{4}$/.test(pin)) { showToast('PIN harus tepat 4 digit angka (0–9).', 'warning'); return; }
-
-      const submitBtn = e.target.querySelector('button[type="submit"]');
-      setButtonLoading(submitBtn, true, 'Memverifikasi...');
-      try {
-        const res = await ApiClient.loginStudent(classId, number, pin);
-        $('student-pin').value = '';
-        APP.role = 'student';
-        APP.studentProfile = { name: res?.name || '', className: res?.className || '', classId, number: Number(number) };
-        switchView('student');
-        await loadStudentPortal();
-        showToast('Selamat datang di Portal Siswa.', 'success');
-      } catch (err) {
-        showToast(`Login siswa gagal: ${err.message}`, 'error');
+        showToast(`Login gagal: ${err.message}`, 'error');
       } finally {
         setButtonLoading(submitBtn, false);
       }
@@ -844,7 +806,6 @@
         APP.selectedSessionId = null;
         APP.revealedPinIds.clear();
         switchView('auth');
-        switchAuthTab('admin');
         showToast('Anda telah keluar dari sesi.', 'info', 2500);
       };
 
@@ -853,15 +814,6 @@
       } else {
         await performLogout();
       }
-    }
-
-    function extractTokenFromInput(raw) {
-      const val = (raw || '').trim();
-      if (!val) return '';
-      const parsed = parseTokenInput(val);
-      if (parsed.token) return parsed.token;
-      const match = val.match(/[A-Za-z0-9_-]{24}/);
-      return match ? match[0] : '';
     }
 
     async function startTokenQuizFlow(tokenVal) {
@@ -889,32 +841,10 @@
       } catch (err) {
         showToast(`Token tidak valid / tidak dapat dibuka: ${err.message}`, 'error');
         switchView('auth');
-        switchAuthTab('token');
       }
     }
 
-    async function handleAccessTokenSubmit(e) {
-      e.preventDefault();
-      const tokenVal = extractTokenFromInput($('token-input').value);
-      if (!tokenVal) { showToast('Masukkan token kuis 24 karakter atau tautan /join/...', 'warning'); return; }
-      const btn = e.target.querySelector('button[type="submit"]');
-      setButtonLoading(btn, true, 'Membuka kuis...');
-      try { await startTokenQuizFlow(tokenVal); } finally { setButtonLoading(btn, false); }
-    }
-
-    async function handleJoinLiveSubmit(e) {
-      e.preventDefault();
-      const code = $('live-code').value.trim();
-      const name = $('live-participant-name').value.trim();
-      if (!/^\d{6}$/.test(code)) { showToast('Kode Live Session harus tepat 6 digit angka.', 'warning'); return; }
-      const btn = e.target.querySelector('button[type="submit"]');
-      setButtonLoading(btn, true, 'Memeriksa sesi...');
-      try { await startLiveJoinFlow(code, name); } finally { setButtonLoading(btn, false); }
-    }
-
     async function restoreSessionOnBoot() {
-      await loadPublicClasses();
-
       const parts = window.location.pathname.split('/').filter(Boolean);
       if (parts[0] === 'join' && parts[1]) {
         if (/^\d{6}$/.test(parts[1])) return startLiveJoinFlow(parts[1], '');
@@ -1197,7 +1127,9 @@
       const query = ($('students-search').value || '').trim().toLowerCase();
       const list = getStudentsByClass(cls.id).filter((s) => {
         if (!query) return true;
-        return s.name.toLowerCase().includes(query) || String(s.number).includes(query);
+        return s.name.toLowerCase().includes(query)
+          || String(s.number).includes(query)
+          || String(s.id).toLowerCase().includes(query);
       });
 
       if (list.length === 0) {
@@ -1214,6 +1146,12 @@
           <tr>
             <td><strong>${esc(s.number)}</strong></td>
             <td>${esc(s.name)}</td>
+            <td>
+              <div class="pin-cell">
+                <code>${esc(s.id)}</code>
+                <button class="btn-icon" title="Salin ID Login" aria-label="Salin ID Login" data-copy-login-id="${esc(s.id)}">${ICONS.copy}</button>
+              </div>
+            </td>
             <td>
               <div class="pin-cell">
                 <span class="pin-value">${revealed ? esc(s.pin) : '••••'}</span>
@@ -3191,7 +3129,6 @@
         } else {
           APP.role = null;
           switchView('auth');
-          switchAuthTab('admin');
         }
       };
 
@@ -3240,7 +3177,6 @@
       } catch (err) {
         showToast(`Sesi Live tidak ditemukan: ${err.message}`, 'error');
         switchView('auth');
-        switchAuthTab('live');
       }
     }
 
@@ -3311,7 +3247,6 @@
       APP.liveRunner = { active: false };
       APP.role = null;
       switchView('auth');
-      switchAuthTab('live');
     }
 
     /* =========================================================
@@ -3320,14 +3255,7 @@
     function bindAllEvents() {
       initEyeButtons(document);
 
-      // Auth Tabs & Forms
-      $$('[data-auth-tab]').forEach((btn) => {
-        btn.addEventListener('click', () => switchAuthTab(btn.dataset.authTab));
-      });
-      $('form-login-admin').addEventListener('submit', handleAdminLogin);
-      $('form-login-student').addEventListener('submit', handleStudentLogin);
-      $('form-access-token').addEventListener('submit', handleAccessTokenSubmit);
-      $('form-join-live').addEventListener('submit', handleJoinLiveSubmit);
+      $('form-login').addEventListener('submit', handleLogin);
 
       // Toggle password visibility (delegated)
       document.addEventListener('click', (e) => {
@@ -3432,6 +3360,8 @@
       $('students-search').addEventListener('input', renderStudents);
       $('btn-toggle-all-pins').addEventListener('click', toggleAllPins);
       $('students-table-body').addEventListener('click', (e) => {
+        const copyBtn = e.target.closest('[data-copy-login-id]');
+        if (copyBtn) { copyText(copyBtn.dataset.copyLoginId, 'ID Login Siswa'); return; }
         const pinBtn = e.target.closest('[data-toggle-pin]');
         if (pinBtn) { togglePinReveal(pinBtn.dataset.togglePin); return; }
         const editBtn = e.target.closest('[data-edit-student]');

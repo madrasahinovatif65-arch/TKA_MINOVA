@@ -14,7 +14,7 @@
   <div id="sidebar-backdrop" class="backdrop"></div>
 
   <!-- =========================================================
-       VIEW 1: HALAMAN LOGIN & AKSES CEPAT (TANPA DATA DUMMY)
+       VIEW 1: HALAMAN LOGIN
        ========================================================= -->
   <section id="login-page" class="auth-wrapper">
     <div class="auth-card">
@@ -26,72 +26,20 @@
           <p>Madrasah Inovatif &bull; Manajemen Kelas, Kuis &amp; Penilaian</p>
         </div>
 
-        <div class="tabs" role="tablist">
-          <button class="tab-btn active" data-auth-tab="admin" role="tab">Admin</button>
-          <button class="tab-btn" data-auth-tab="student" role="tab">Siswa</button>
-          <button class="tab-btn" data-auth-tab="token" role="tab">Token</button>
-          <button class="tab-btn" data-auth-tab="live" role="tab">Live Kode</button>
-        </div>
-
-        <!-- Tab 1: Login Admin -->
-        <form id="form-login-admin">
+        <form id="form-login">
           <div class="form-group">
-            <label for="admin-password">Kata Sandi Admin</label>
+            <label for="login-identifier">ID Pengguna</label>
+            <input id="login-identifier" type="text" class="form-control" autocomplete="username" placeholder="Username admin atau ID siswa" required />
+            <div class="form-hint">Siswa menggunakan ID login pada daftar siswa.</div>
+          </div>
+          <div class="form-group">
+            <label for="login-credential">PIN / Kata Sandi</label>
             <div class="password-wrapper">
-              <input id="admin-password" type="password" class="form-control" placeholder="Masukkan kata sandi admin" required />
-              <button type="button" class="eye-toggle-btn" data-toggle-password="admin-password" aria-label="Lihat kata sandi" title="Lihat kata sandi"></button>
+              <input id="login-credential" type="password" class="form-control" autocomplete="current-password" placeholder="Masukkan PIN atau kata sandi" required />
+              <button type="button" class="eye-toggle-btn" data-toggle-password="login-credential" aria-label="Lihat kata sandi" title="Lihat kata sandi"></button>
             </div>
           </div>
-          <button type="submit" class="btn btn-primary btn-full">Masuk sebagai Admin</button>
-        </form>
-
-        <!-- Tab 2: Login Siswa -->
-        <form id="form-login-student" class="hidden">
-          <div class="form-group">
-            <label for="student-class-id">Kelas</label>
-            <select id="student-class-id" class="form-control" required>
-              <option value="">-- Pilih kelas --</option>
-            </select>
-            <div class="form-hint">Daftar kelas diambil langsung dari server.</div>
-          </div>
-          <div class="form-group">
-            <label for="student-number">Nomor Absen</label>
-            <input id="student-number" type="number" min="1" max="999" class="form-control" placeholder="1 - 999" required />
-          </div>
-          <div class="form-group">
-            <label for="student-pin">PIN Siswa (4 Digit)</label>
-            <div class="password-wrapper">
-              <input id="student-pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" class="form-control mono" placeholder="••••" required />
-              <button type="button" class="eye-toggle-btn" data-toggle-password="student-pin" aria-label="Lihat PIN" title="Lihat PIN"></button>
-            </div>
-            <div class="form-hint">Hanya 4 digit angka (0–9). Klik ikon mata untuk melihat PIN.</div>
-          </div>
-          <button type="submit" class="btn btn-primary btn-full">Masuk sebagai Siswa</button>
-        </form>
-
-        <!-- Tab 3: Akses Kuis via Token (Tanpa Login) -->
-        <form id="form-access-token" class="hidden">
-          <div class="alert alert-info" style="margin-bottom:12px;">
-            Token berlaku 30 hari dan ditandai terpakai saat jawaban dikumpulkan. Tidak perlu login.
-          </div>
-          <div class="form-group">
-            <label for="token-input">Token Kuis (24 Karakter) atau Tautan /join/...</label>
-            <input id="token-input" type="text" class="form-control mono" placeholder="Tempel token atau tautan kuis..." required />
-          </div>
-          <button type="submit" class="btn btn-primary btn-full">Buka Kuis via Token</button>
-        </form>
-
-        <!-- Tab 4: Gabung Live Session (6 Digit) -->
-        <form id="form-join-live" class="hidden">
-          <div class="form-group">
-            <label for="live-code">Kode Sesi (6 Digit)</label>
-            <input id="live-code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" class="form-control mono" placeholder="Contoh: 123456" required />
-          </div>
-          <div class="form-group">
-            <label for="live-participant-name">Nama Lengkap Peserta</label>
-            <input id="live-participant-name" type="text" class="form-control" placeholder="Masukkan nama Anda" required />
-          </div>
-          <button type="submit" class="btn btn-primary btn-full">Gabung Live Session</button>
+          <button type="submit" class="btn btn-primary btn-full">Masuk</button>
         </form>
 
         <div class="env-bar">
@@ -260,7 +208,7 @@
               </div>
 
               <div class="toolbar">
-                <input id="students-search" type="search" class="form-control search-input" placeholder="Cari nama atau nomor absen siswa..." />
+                <input id="students-search" type="search" class="form-control search-input" placeholder="Cari nama, ID, atau nomor absen siswa..." />
                 <button id="btn-toggle-all-pins" class="btn btn-outline btn-sm">Lihat Semua PIN</button>
               </div>
 
@@ -270,6 +218,7 @@
                     <tr>
                       <th style="width:76px;">Absen</th>
                       <th>Nama Siswa</th>
+                      <th>ID Login</th>
                       <th style="width:140px;">PIN (4 Digit)</th>
                       <th style="width:104px; text-align:right;">Aksi</th>
                     </tr>

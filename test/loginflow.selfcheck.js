@@ -1,9 +1,10 @@
 'use strict';
 // Login flow over HTTP with a cookie jar, against a running local server.
-// Usage: node test/loginflow.selfcheck.js [baseUrl] [adminPassword]
+// Usage: node test/loginflow.selfcheck.js [baseUrl] [adminPassword] [adminUsername]
 const assert = require('node:assert');
 const base = process.argv[2] || 'http://127.0.0.1:3055';
 const adminPassword = process.argv[3] || 'admin';
+const adminUsername = process.argv[4] || process.env.ADMIN_USERNAME || 'admin';
 
 function client() {
   let jar = '';
@@ -27,18 +28,15 @@ function client() {
   assert.strictEqual((await anon('/api/me')).status, 401, 'anonymous has no session');
   assert.strictEqual((await anon('/api/data')).status, 401, 'anonymous cannot read teacher data');
 
-  const classes = await anon('/api/classes');
-  assert.strictEqual(classes.status, 200, 'login screen can list classes');
-  assert.ok(Array.isArray(classes.data.classes), 'class list shape');
-  assert.ok(!JSON.stringify(classes.data).includes('"pin"'), 'no PINs leak in the public class list');
-
   // --- admin ---
   const admin = client();
-  const badAdmin = await admin('/api/login', { method: 'POST', body: { role: 'admin', password: 'salah-sekali' } });
+  const badAdmin = await admin('/api/login', { method: 'POST', body: { identifier: adminUsername, credential: 'salah-sekali' } });
   assert.strictEqual(badAdmin.status, 401, 'wrong admin password rejected');
 
-  const okAdmin = await admin('/api/login', { method: 'POST', body: { role: 'admin', password: adminPassword } });
+  const okAdmin = await admin('/api/login', { method: 'POST', body: { identifier: adminUsername, credential: adminPassword } });
   assert.strictEqual(okAdmin.status, 200, 'admin login works');
+  assert.strictEqual(okAdmin.data.success, true);
+  assert.strictEqual(okAdmin.data.data.role, 'admin');
   assert.strictEqual((await admin('/api/me')).data.role, 'admin');
   assert.ok(okAdmin.setCookie.includes('HttpOnly'), 'session cookie is HttpOnly');
 
@@ -62,11 +60,11 @@ function client() {
 
   // --- student ---
   const student = client();
-  assert.strictEqual((await student('/api/login', { method: 'POST', body: { role: 'student', classId, number: 1, pin: '0000' } })).status, 401, 'wrong PIN rejected');
-  assert.strictEqual((await student('/api/login', { method: 'POST', body: { role: 'student', classId, number: 7, pin: '1234' } })).status, 401, 'unknown number rejected');
-  const okStudent = await student('/api/login', { method: 'POST', body: { role: 'student', classId, number: 1, pin: '1234' } });
+  assert.strictEqual((await student('/api/login', { method: 'POST', body: { identifier: studentId, credential: '0000' } })).status, 401, 'wrong PIN rejected');
+  assert.strictEqual((await student('/api/login', { method: 'POST', body: { identifier: 'unknown-student', credential: '1234' } })).status, 401, 'unknown ID rejected');
+  const okStudent = await student('/api/login', { method: 'POST', body: { identifier: studentId, credential: '1234' } });
   assert.strictEqual(okStudent.status, 200, 'student login works');
-  assert.strictEqual(okStudent.data.name, 'Ani Uji');
+  assert.strictEqual(okStudent.data.data.name, 'Ani Uji');
 
   assert.strictEqual((await student('/api/data')).status, 403, 'student cannot read teacher data');
 

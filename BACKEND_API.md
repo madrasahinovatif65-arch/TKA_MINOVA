@@ -69,44 +69,47 @@
 
 ### Authentication Flow
 
-#### Admin Login
+#### Login Admin dan Siswa
 ```http
-POST /api/auth/admin
+POST /api/login
 Content-Type: application/json
 
 {
-  "password": "admin_password"
+  "identifier": "admin",
+  "credential": "admin_password"
 }
 ```
 
-**Response:**
+Untuk admin, `identifier` adalah `ADMIN_USERNAME` (default `admin`) dan `credential` adalah `ADMIN_PASSWORD`. Untuk siswa, `identifier` adalah ID Login unik pada daftar siswa dan `credential` adalah PIN 4 digit. Server menentukan role dari kredensial; klien tidak mengirim role.
+
+**Response berhasil:**
 ```json
 {
-  "role": "admin"
+  "success": true,
+  "data": {
+    "role": "admin",
+    "name": "Admin"
+  },
+  "message": "Login berhasil."
+}
+```
+
+Respons login siswa memakai envelope yang sama dan menyertakan `classId`, `studentId`, `className`, dan `number` di `data`. Login gagal mengembalikan `{ "success": false, "data": null, "message": "..." }`. Keduanya membuat cookie sesi:
+```json
+{
+  "success": true,
+  "data": {
+    "role": "student",
+    "name": "Nama Siswa",
+    "className": "Kelas 10A",
+    "classId": "uuid",
+    "studentId": "uuid",
+    "number": 5
+  },
+  "message": "Login berhasil."
 }
 ```
 **Cookie:** `tka_session=<signed_token>; HttpOnly; Path=/; Max-Age=28800`
-
-#### Student Login
-```http
-POST /api/auth/student
-Content-Type: application/json
-
-{
-  "classId": "uuid",
-  "number": 5,
-  "pin": "1234"
-}
-```
-
-**Response:**
-```json
-{
-  "role": "student",
-  "name": "Student Name",
-  "className": "Kelas 10A"
-}
-```
 
 #### Logout
 ```http
@@ -790,6 +793,7 @@ ADMIN_PASSWORD=<strong_password>
 
 **Optional:**
 ```bash
+ADMIN_USERNAME=<admin_username>  # Defaults to admin
 SESSION_SECRET=<different_secret>  # Defaults to ADMIN_PASSWORD
 ```
 

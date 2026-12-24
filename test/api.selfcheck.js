@@ -2,6 +2,7 @@
 // End-to-end API check for roles, roster validation and quiz publishing.
 // Run: node test/api.selfcheck.js   (uses in-memory store, no Firebase needed)
 process.env.ADMIN_PASSWORD = 'rahasia-admin';
+process.env.ADMIN_USERNAME = 'kepala';
 process.env.SESSION_SECRET = 'selfcheck-secret';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
 delete process.env.FIREBASE_PROJECT_ID;
@@ -30,15 +31,25 @@ async function call(path, { method = 'GET', body, as } = {}) {
   await new Promise((resolve) => server.listen(0, resolve));
 
   assert.strictEqual((await call('/api/data')).status, 401, 'anonymous cannot read app state');
-  assert.strictEqual((await call('/api/login', { method: 'POST', body: { role: 'admin', password: 'salah' } })).status, 401);
-  assert.strictEqual((await call('/api/login', { method: 'POST', body: { role: 'admin', password: 'rahasia-admin' } })).status, 200);
+  const incompleteLogin = await call('/api/login', { method: 'POST', body: { identifier: 'kepala' } });
+  assert.strictEqual(incompleteLogin.status, 400);
+  assert.strictEqual(incompleteLogin.data.success, false);
+  assert.strictEqual(incompleteLogin.data.data, null);
+  const badLogin = await call('/api/login', { method: 'POST', body: { identifier: 'KEPALA', credential: 'salah' } });
+  assert.strictEqual(badLogin.status, 401);
+  assert.strictEqual(badLogin.data.success, false);
 
-  const admin = await call('/api/login', { method: 'POST', body: { role: 'admin', password: 'rahasia-admin' }, as: 'admin' });
+  const admin = await call('/api/login', { method: 'POST', body: { identifier: 'KEPALA', credential: 'rahasia-admin' }, as: 'admin' });
   assert.strictEqual(admin.status, 200);
+  assert.strictEqual(admin.data.success, true);
+  assert.strictEqual(admin.data.data.role, 'admin');
   assert.strictEqual((await call('/api/me', { as: 'admin' })).data.role, 'admin');
 
   const appState = {
-    classes: [{ id: 'c1', name: 'Kelas 6A', subject: 'Matematika', students: [{ id: 's1', name: 'Ani', number: 1, pin: '1234' }, { id: 's2', name: 'Budi', number: 2, pin: '5678' }] }],
+    classes: [
+      { id: 'c1', name: 'Kelas 6A', subject: 'Matematika', students: [{ id: 's1', name: 'Ani', number: 1, pin: '1234' }, { id: 's2', name: 'Budi', number: 2, pin: '5678' }, { id: 'shared', name: 'Ganda A', number: 3, pin: '1111' }] },
+      { id: 'c2', name: 'Kelas 6B', students: [{ id: 'shared', name: 'Ganda B', number: 1, pin: '2222' }] },
+    ],
     quizzes: [
       { id: 'q1', classId: 'c1', title: 'Pecahan', duration: 30, date: '2026-12-12', html: '<html><body>pecahan</body></html>', published: true },
       { id: 'q2', classId: 'c1', title: 'Draf', duration: 20, date: '2026-12-12', html: '<html><body>draf</body></html>', published: false },
@@ -54,9 +65,13 @@ async function call(path, { method = 'GET', body, as } = {}) {
   assert.ok(adminHtml.data.html.includes('pecahan'));
   assert.strictEqual((await call('/api/quiz/q1/html')).status, 403, 'quiz html is admin-only');
 
-  assert.strictEqual((await call('/api/login', { method: 'POST', body: { role: 'student', classId: 'c1', number: 1, pin: '9999' } })).status, 401, 'wrong PIN rejected');
-  assert.strictEqual((await call('/api/login', { method: 'POST', body: { role: 'student', classId: 'c1', number: 9, pin: '1234' } })).status, 401, 'unknown number rejected');
-  assert.strictEqual((await call('/api/login', { method: 'POST', body: { role: 'student', classId: 'c1', number: 1, pin: '1234' }, as: 'ani' })).status, 200);
+  assert.strictEqual((await call('/api/login', { method: 'POST', body: { identifier: 's1', credential: '9999' } })).status, 401, 'wrong PIN rejected');
+  assert.strictEqual((await call('/api/login', { method: 'POST', body: { identifier: 'not-a-student', credential: '1234' } })).status, 401, 'unknown ID rejected');
+  assert.strictEqual((await call('/api/login', { method: 'POST', body: { identifier: 'shared', credential: '1111' } })).status, 401, 'ambiguous student ID rejected');
+  const studentLogin = await call('/api/login', { method: 'POST', body: { identifier: 's1', credential: '1234' }, as: 'ani' });
+  assert.strictEqual(studentLogin.status, 200);
+  assert.strictEqual(studentLogin.data.data.role, 'student');
+  assert.strictEqual(studentLogin.data.data.className, 'Kelas 6A');
 
   const studentState = await call('/api/data', { as: 'ani' });
   assert.strictEqual(studentState.status, 403, 'student cannot read app state');

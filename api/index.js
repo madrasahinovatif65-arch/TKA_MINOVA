@@ -43,6 +43,10 @@ function reply(res, status, data, headers = {}) {
   res.end(JSON.stringify(data));
 }
 
+function loginReply(res, status, data, message, headers = {}) {
+  return reply(res, status, { success: status < 400, data, message }, headers);
+}
+
 function readJson(req) {
   if (req.body !== undefined) return Promise.resolve(typeof req.body === 'string' ? JSON.parse(req.body) : req.body);
   return new Promise((resolve, reject) => {
@@ -126,6 +130,8 @@ const adminPassword = () => {
   return pwd;
 };
 
+const adminUsername = () => (process.env.ADMIN_USERNAME || '').trim() || 'admin';
+
 async function state() {
   const data = await db.get(STATE);
   return {
@@ -184,26 +190,40 @@ async function handleState(req, res) {
 }
 
 async function handleLogin(req, res) {
-  if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
+  if (req.method !== 'POST') return loginReply(res, 405, null, 'Metode tidak diizinkan.');
   const body = await readJson(req);
-  if (body.role === 'admin') {
-    const expected = adminPassword();
-    if (!expected) return reply(res, 500, { error: 'ADMIN_PASSWORD belum diset di server.' });
-    if (!auth.equals(body.password, expected)) return reply(res, 401, { error: 'Password admin salah.' });
-    return reply(res, 200, { role: 'admin', name: 'Admin' },
-      { 'Set-Cookie': setSession(auth.sign({ role: 'admin' }), auth.TTL) });
+  const identifier = typeof body?.identifier === 'string' ? body.identifier.trim() : '';
+  const credential = typeof body?.credential === 'string' ? body.credential : '';
+  if (!identifier || !credential) {
+    return loginReply(res, 400, null, 'ID pengguna dan PIN/kata sandi wajib diisi.');
   }
-  if (body.role !== 'student') return reply(res, 400, { error: 'Role tidak dikenal.' });
+
+  if (auth.equals(identifier.toLowerCase(), adminUsername().toLowerCase())) {
+    const expected = adminPassword();
+    if (auth.equals(credential, expected)) {
+      return loginReply(res, 200, { role: 'admin', name: 'Admin' }, 'Login berhasil.',
+        { 'Set-Cookie': setSession(auth.sign({ role: 'admin' }), auth.TTL) });
+    }
+  }
+
   const data = await state();
-  const klass = data.classes.find((c) => c.id === body.classId);
-  if (!klass) return reply(res, 404, { error: 'Kelas tidak ditemukan.' });
-  const number = Number(body.number);
-  const student = klass.students?.find((s) => s.number === number);
-  if (!student) return reply(res, 401, { error: 'Nomor absen tidak terdaftar di kelas ini.' });
-  if (!auth.equals(String(body.pin ?? ''), String(student.pin))) return reply(res, 401, { error: 'PIN salah.' });
-  const payload = { role: 'student', classId: klass.id, studentId: student.id, name: student.name, number: student.number };
-  return reply(res, 200, { role: 'student', name: student.name, className: klass.name },
-    { 'Set-Cookie': setSession(auth.sign(payload), auth.TTL) });
+  const matches = data.classes.flatMap((klass) =>
+    (klass.students || [])
+      .filter((item) => item?.id && auth.equals(String(item.id).toLowerCase(), identifier.toLowerCase()))
+      .map((student) => ({ klass, student }))
+  );
+  if (matches.length === 1) {
+    const { klass, student } = matches[0];
+    if (auth.equals(credential, String(student.pin ?? ''))) {
+      const payload = { role: 'student', classId: klass.id, studentId: student.id, name: student.name, number: student.number };
+      return loginReply(res, 200, {
+        role: 'student', name: student.name, className: klass.name,
+        classId: klass.id, studentId: student.id, number: student.number
+      }, 'Login berhasil.', { 'Set-Cookie': setSession(auth.sign(payload), auth.TTL) });
+    }
+  }
+
+  return loginReply(res, 401, null, 'ID atau PIN/kata sandi salah.');
 }
 
 // Quizzes a student may work on: published, and belonging to their class.
@@ -477,6 +497,9 @@ async function handler(req, res) {
     const known = ['Payload too large', 'Invalid JSON', 'ADMIN_PASSWORD', 'Firebase', 'Session', 'Token', 'Kuis', 'Kelas'];
     const safe = known.some(msg => e.message?.includes(msg));
     const status = e.message === 'Payload too large' ? 413 : e.message === 'Invalid JSON' ? 400 : 500;
+    if (pathname === '/api/login') {
+      return loginReply(res, status, null, safe ? e.message : 'Terjadi kesalahan internal.');
+    }
     return reply(res, status, { error: safe ? e.message : 'Internal server error' });
   }
 }

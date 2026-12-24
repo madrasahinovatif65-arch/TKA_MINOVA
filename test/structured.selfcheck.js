@@ -47,7 +47,7 @@ async function call(path, { method = 'GET', body, as } = {}) {
 
 (async () => {
   await new Promise((resolve) => server.listen(0, resolve));
-  await call('/api/login', { method: 'POST', body: { role: 'admin', password: 'rahasia-admin' }, as: 'admin' });
+  await call('/api/login', { method: 'POST', body: { identifier: 'admin', credential: 'rahasia-admin' }, as: 'admin' });
   const appState = {
     classes: [{ id: 'c1', name: 'Kelas 6A', subject: 'Matematika', students: [{ id: 's1', name: 'Ani', number: 1, pin: '1234' }] }],
     quizzes: [
@@ -59,7 +59,7 @@ async function call(path, { method = 'GET', body, as } = {}) {
   assert.strictEqual((await call('/api/data', { method: 'PUT', body: appState, as: 'admin' })).status, 200);
   assert.strictEqual((await call('/api/quiz/bad1/publish', { method: 'POST', body: { published: true }, as: 'admin' })).status, 400, 'invalid structured quiz cannot be published');
 
-  await call('/api/login', { method: 'POST', body: { role: 'student', classId: 'c1', number: 1, pin: '1234' }, as: 'ani' });
+  await call('/api/login', { method: 'POST', body: { identifier: 's1', credential: '1234' }, as: 'ani' });
   const list = await call('/api/student/quizzes', { as: 'ani' });
   assert.deepStrictEqual(list.data.quizzes.map((q) => q.id), ['sq1'], 'structured quiz appears in student list');
 

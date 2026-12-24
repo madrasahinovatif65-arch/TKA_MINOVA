@@ -14,11 +14,14 @@ Salin `.env.example` ke `.env.local`:
 cp .env.example .env.local
 ```
 
-Isi variabel wajib:
-- `ADMIN_PASSWORD`: Password untuk login admin (wajib di production)
+Konfigurasi login:
+- `ADMIN_PASSWORD`: Password admin (wajib di production)
+- `ADMIN_USERNAME`: Username admin (opsional, default `admin`)
 - `FIREBASE_SERVICE_ACCOUNT` atau `FIREBASE_PROJECT_ID` + credential lain (optional, untuk persistent storage)
 
 Tanpa Firebase, data tersimpan di memory + localStorage browser.
+
+Login menggunakan satu formulir: admin memasukkan `ADMIN_USERNAME` dan `ADMIN_PASSWORD`; siswa memasukkan **ID Login** yang terlihat pada daftar siswa di dashboard admin dan PIN 4 digitnya.
 
 ### 2. Jalankan Server
 
