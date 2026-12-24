@@ -7,6 +7,7 @@ const htmlAssessment = require('./_html-assessment');
 const assessmentRecords = require('./_assessment-record');
 const assessmentRuntime = require('./_assessment-runtime');
 const teacherAuth = require('./_teacher-auth');
+const loginRateLimit = require('./_login-rate-limit');
 const limit = 1024 * 1024;
 const STATE = 'app/state';
 const COOKIE = 'tka_session';
@@ -155,6 +156,20 @@ const adminPassword = () => {
 };
 
 const adminUsername = () => (process.env.ADMIN_USERNAME || '').trim() || 'admin';
+const loginRateLimitOptions = { windowMs: 15 * 60 * 1000, maxAttempts: 20 };
+function clientIp(req) {
+  const direct = req.headers?.['x-real-ip'];
+  if (typeof direct === 'string' && direct.trim()) return direct.trim();
+  const forwarded = req.headers?.['x-forwarded-for'];
+  if (typeof forwarded === 'string' && forwarded.trim()) return forwarded.split(',')[0].trim();
+  return req.socket?.remoteAddress || req.connection?.remoteAddress || 'unknown';
+}
+async function allowLoginAttempt(req, identifier) {
+  const ipAllowed = await loginRateLimit.consumeLoginAttempt(db, 'ip', clientIp(req), loginRateLimitOptions);
+  if (!ipAllowed) return false;
+  return loginRateLimit.consumeLoginAttempt(db, 'account', String(identifier || '').trim().toLowerCase(), loginRateLimitOptions);
+}
+
 
 async function state() {
   const data = await db.get(STATE);
@@ -220,6 +235,10 @@ async function handleLogin(req, res) {
   const credential = typeof body?.credential === 'string' ? body.credential : '';
   if (!identifier || !credential) {
     return loginReply(res, 400, null, 'ID pengguna dan PIN/kata sandi wajib diisi.');
+  }
+
+  if (!await allowLoginAttempt(req, identifier)) {
+    return loginReply(res, 429, null, 'Terlalu banyak percobaan login. Silakan coba lagi setelah 15 menit.', { 'Retry-After': '900' });
   }
 
   if (auth.equals(identifier.toLowerCase(), adminUsername().toLowerCase())) {
