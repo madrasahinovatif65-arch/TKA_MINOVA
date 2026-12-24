@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="id" data-subject="IND" data-grade="6" data-duration-minutes="25" data-content-type="EXAM">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contoh HTML Biasa — TKA MINOVA</title>
+  <style>
+    body { font: 16px/1.6 system-ui, sans-serif; max-width: 800px; margin: 2rem auto; padding: 0 1rem; }
+    .stimulus, .question { border: 1px solid #cbd5e1; border-radius: 12px; padding: 1rem; margin: 1rem 0; }
+    label, .statement { display: block; margin: .6rem 0; }
+  </style>
+</head>
+<body>
+  <h1>Contoh Asesmen Bahasa Indonesia</h1>
+
+  <section class="stimulus" data-minova-stimulus data-stimulus-id="ST-READ-01" data-stimulus-type="text">
+    <h2>Program Membaca</h2>
+    <p>Setiap pagi, siswa kelas 6 membaca buku selama lima belas menit sebelum pelajaran dimulai.</p>
+  </section>
+
+  <section class="question"
+    data-minova-question data-question-id="IND-001" data-question-type="MCQ"
+    data-structure="GROUP" data-stimulus-id="ST-READ-01"
+    data-indicator="Menemukan informasi tersurat" data-cognitive-level="KU" data-points="1">
+    <p data-minova-prompt>Berapa lama siswa membaca setiap pagi?</p>
+    <label data-option-id="A">Lima menit</label>
+    <label data-option-id="B" data-answer="true">Lima belas menit</label>
+    <label data-option-id="C">Dua puluh menit</label>
+    <label data-option-id="D">Tiga puluh menit</label>
+  </section>
+
+  <section class="question"
+    data-minova-question data-question-id="IND-002" data-question-type="MCMA"
+    data-structure="GROUP" data-stimulus-id="ST-READ-01"
+    data-indicator="Memahami informasi bacaan" data-cognitive-level="AP" data-points="2">
+    <p data-minova-prompt>Pilih semua informasi yang sesuai dengan bacaan.</p>
+    <label data-option-id="A" data-answer="true">Kegiatan membaca dilakukan setiap pagi.</label>
+    <label data-option-id="B">Membaca dilakukan setelah pulang sekolah.</label>
+    <label data-option-id="C" data-answer="true">Membaca dilakukan sebelum pelajaran dimulai.</label>
+  </section>
+
+  <section class="question"
+    data-minova-question data-question-id="IND-003" data-question-type="CATEGORY"
+    data-structure="GROUP" data-stimulus-id="ST-READ-01"
+    data-indicator="Mengevaluasi informasi bacaan" data-cognitive-level="R" data-points="2">
+    <p data-minova-prompt>Tentukan benar atau salah setiap pernyataan.</p>
+    <span data-minova-category data-category-id="TRUE">Benar</span>
+    <span data-minova-category data-category-id="FALSE">Salah</span>
+    <p class="statement" data-minova-statement data-statement-id="S1" data-answer="TRUE">
+      Siswa membaca sebelum pelajaran dimulai.
+    </p>
+    <p class="statement" data-minova-statement data-statement-id="S2" data-answer="FALSE">
+      Siswa membaca selama satu jam.
+    </p>
+  </section>
+</body>
+</html>
