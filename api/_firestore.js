@@ -100,12 +100,15 @@ async function createJson(path, value) {
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify(toDocument(value)),
   });
-  if (res.status === 409 || res.status === 412) {
-    const error = Error('Document already exists');
-    error.status = res.status;
-    throw error;
-  }
   if (!res.ok) {
+    let details = {};
+    try { details = await res.json(); } catch {}
+    const apiStatus = details?.error?.status;
+    if (res.status === 409 || res.status === 412 || apiStatus === 'ALREADY_EXISTS' || apiStatus === 'FAILED_PRECONDITION') {
+      const error = Error('Document already exists');
+      error.status = 409;
+      throw error;
+    }
     const error = Error(`Firestore create failed (${res.status})`);
     error.status = res.status;
     throw error;
