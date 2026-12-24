@@ -71,6 +71,7 @@ const quizTokenPath = (digest) => `quizTokens/${digest}`;
 const quizHtmlPath = (quizId) => `quizHtml/${quizId}`;
 const assessmentPath = (assessmentId) => `assessments/${assessmentId}`;
 const assessmentAttemptPath = (assessmentId, studentId) => `assessmentAttempts/${assessmentId}/${studentId}`;
+const assessmentStartPath = (assessmentId, studentId) => `assessmentStarts/${assessmentId}/${studentId}`;
 const quizStartPath = (classId, quizId, studentId) => `quizStarts/${classId}/${quizId}/${studentId}`;
 const QUIZ_GRACE_MS = 30 * 1000;
 const hasHtml = (quiz) => Boolean(quiz && (quiz.html || quiz.hasHtml));
@@ -447,11 +448,20 @@ async function handler(req, res) {
       const attemptPath = assessmentAttemptPath(record.id, me.studentId);
       const existing = await db.get(attemptPath);
       if (req.method === 'GET') {
+        let start = await db.get(assessmentStartPath(record.id, me.studentId));
+        if (!start?.deadline) {
+          const now = Date.now();
+          start = { startedAt: now, deadline: now + Math.max(1, Number(record.config.duration_minutes) || 30) * 60000 };
+          await db.set(assessmentStartPath(record.id, me.studentId), start);
+        }
         const projection = assessmentRecords.studentProjection(record);
-        return reply(res, 200, { assessment: projection.assessment, submitted: Boolean(existing), result: assessmentRuntime.studentAttempt(existing) });
+        return reply(res, 200, { assessment: projection.assessment, submitted: Boolean(existing), result: assessmentRuntime.studentAttempt(existing), deadline: start.deadline });
       }
       if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
       if (existing) return reply(res, 409, { error: 'Jawaban asesmen ini sudah dikirim.' });
+      const start = await db.get(assessmentStartPath(record.id, me.studentId));
+      if (!start?.deadline) return reply(res, 409, { error: 'Waktu pengerjaan belum dimulai. Buka kembali asesmen terlebih dahulu.' });
+      if (Date.now() > start.deadline + 30000) return reply(res, 410, { error: 'Waktu pengerjaan asesmen telah berakhir.' });
       const body = await readJson(req);
       const responses = body?.responses;
       if (!responses || typeof responses !== 'object' || Array.isArray(responses) ||
