@@ -363,6 +363,9 @@
       getData() { return this.request('/data'); },
       putData(data) { return this.request('/data', { method: 'PUT', body: data }); },
 
+      // --- Pemeriksaan Asesmen HTML (khusus admin) ---
+      inspectHtmlAssessment(html) { return this.request('/assessment/inspect', { method: 'POST', body: { html } }); },
+
       // --- Kuis HTML ---
       getQuizHtml(quizId) { return this.request(`/quiz/${encodeURIComponent(quizId)}/html`); },
       setPublished(quizId, published) {
@@ -2222,6 +2225,64 @@
       }
     }
 
+    async function inspectUploadedHtmlAssessment() {
+      const html = $('quiz-form-html').value || '';
+      const output = $('html-assessment-inspection');
+      const button = $('btn-inspect-html-assessment');
+      if (!html.trim()) {
+        showToast('Muat file HTML atau isi kode HTML terlebih dahulu.', 'warning');
+        return;
+      }
+      setButtonLoading(button, true, 'Memeriksa...');
+      output.classList.remove('hidden');
+      output.textContent = 'Memeriksa struktur HTML dan metadata asesmen...';
+      try {
+        const response = await ApiClient.inspectHtmlAssessment(html);
+        const result = response.inspection || {};
+        const config = result.config || {};
+        const questions = Array.isArray(config.questions) ? config.questions : [];
+        const stimuli = Array.isArray(config.stimuli) ? config.stimuli : [];
+        const count = (type) => questions.filter((q) => q.type === type).length;
+        const keyLines = questions.map((q, index) => {
+          const answer = Array.isArray(q.answer) ? q.answer.join(', ') : '';
+          const categories = Array.isArray(q.statements)
+            ? q.statements.map((s) => s.id + ' → ' + s.answer).join('; ')
+            : '';
+          return 'Soal ' + (index + 1) + ' (' + q.id + '): ' + (answer || categories || 'Kunci belum terbaca');
+        });
+        const lines = [
+          'STATUS: ' + String(result.status || 'unknown').toUpperCase(),
+          'Sumber format: ' + (result.source || 'unknown'),
+          'Judul: ' + (config.title || '-'),
+          'Jenis konten: ' + (config.content_type || '-'),
+          'Mata pelajaran: ' + (config.subject || '-'),
+          'Kelas: ' + (config.grade || '-'),
+          'Stimulus: ' + stimuli.length,
+          'Jumlah soal: ' + questions.length + ' (MCQ ' + count('MCQ') + ', MCMA ' + count('MCMA') + ', CATEGORY ' + count('CATEGORY') + ')',
+          'Soal GROUP: ' + questions.filter((q) => q.structure === 'GROUP').length,
+          '',
+          'KUNCI UNTUK PEMERIKSAAN GURU:',
+          ...(keyLines.length ? keyLines : ['Tidak ada kunci soal yang terbaca.']),
+          '',
+          'KESALAHAN:',
+          ...((result.errors || []).length ? result.errors : ['Tidak ada kesalahan struktur yang terdeteksi.']),
+          '',
+          'PERINGATAN:',
+          ...((result.warnings || []).length ? result.warnings : ['Tidak ada peringatan tambahan.']),
+          '',
+          'Catatan: pemeriksaan ini tidak menyimpan, menerbitkan, atau menjalankan file HTML.'
+        ];
+        output.textContent = lines.join('\\n');
+        if (result.status === 'valid') showToast('Struktur asesmen valid. Tetap periksa isi dan kunci sebelum digunakan.', 'success');
+        else showToast('Pemeriksaan selesai. Perhatikan status, kesalahan, dan peringatan.', 'warning');
+      } catch (err) {
+        output.textContent = 'Pemeriksaan gagal: ' + err.message;
+        showToast('Gagal memeriksa HTML: ' + err.message, 'error');
+      } finally {
+        setButtonLoading(button, false);
+      }
+    }
+
     function previewHtmlString(title, htmlContent) {
       $('modal-preview-title').textContent = title || 'Pratinjau Kuis HTML';
       const frame = $('preview-html-frame');
@@ -3413,6 +3474,7 @@
       $('quiz-filter-mode').addEventListener('change', renderQuizzes);
       $('quiz-filter-status').addEventListener('change', renderQuizzes);
       $('quiz-filter-search').addEventListener('input', renderQuizzes);
+      $('btn-inspect-html-assessment').addEventListener('click', inspectUploadedHtmlAssessment);
       $('btn-preview-html-inline').addEventListener('click', () => {
         previewHtmlString($('quiz-form-title').value || 'Pratinjau Kuis HTML', $('quiz-form-html').value);
       });
