@@ -68,3 +68,31 @@ Tahap 5 menyediakan API dan viewer fullframe untuk asesmen MINOVA kelas 6.
 - Self-check `test/responsive-ui.selfcheck.js` memeriksa keberadaan breakpoint, style portal, fokus keyboard, dan reduced motion.
 - Perubahan ini tidak mengubah API, aturan penilaian, timer, maupun pembatasan akses.
 - Validasi tampilan melalui browser pada perangkat fisik dan pengujian visual lintas browser tetap menjadi bagian uji akhir Tahap 10.
+
+
+## Tahap 10 — Validasi Alur End-to-End dan Kesiapan Rilis
+
+### Cakupan tes otomatis
+- Self-check API diperluas untuk memeriksa penolakan impor HTML yang belum dikonfirmasi.
+- Murid hanya melihat asesmen terbit pada kelasnya sendiri.
+- Memulai asesmen membuat tenggat di server; membuka ulang asesmen mempertahankan tenggat yang sama.
+- Proyeksi soal dan respons awal murid tidak memuat properti kunci jawaban.
+- Pengumpulan jawaban menghitung nilai di server, memperbarui status murid, dan menolak pengumpulan kedua.
+- Guru dapat melihat hasil hanya untuk pasangan kelas–mata pelajaran yang ditugaskan; admin dapat melihat hasil asesmen.
+- Pemeriksaan pembatasan login tetap dijalankan sebagai bagian dari suite.
+
+### Batas validasi
+- Suite API memakai penyimpanan memori terisolasi dan bukan pengujian Firebase/Firestore produksi.
+- Workflow CI menjalankan pemeriksaan sintaks dan seluruh self-check pada Node.js 22.
+- Belum ada browser automation lintas browser, pengujian perangkat fisik, pengujian beban, maupun uji pemulihan jaringan.
+- Sebelum rilis operasional, lakukan uji manual dengan akun uji admin, guru IND/MAT, serta murid dari dua kelas; verifikasi juga konfigurasi Firebase/Vercel dan aturan akses proyek.
+- Jangan gunakan data murid nyata untuk uji coba. Gunakan akun dan data simulasi.
+
+### Checklist rilis
+- [ ] CI pada commit rilis berstatus sukses.
+- [ ] Variabel lingkungan production sudah ditinjau tanpa membagikan nilainya.
+- [ ] Firestore production diuji dengan data simulasi dan kredensial terbatas.
+- [ ] Login, logout, isolasi kelas/mapel, impor, pemeriksaan, publikasi, pengerjaan, tenggat, nilai, dan hasil diuji melalui browser.
+- [ ] Tampilan diperiksa pada ponsel dan desktop.
+- [ ] Cadangan dan prosedur pemulihan data ditetapkan.
+- [ ] PR ditinjau sebelum status Draft diubah atau digabung.
