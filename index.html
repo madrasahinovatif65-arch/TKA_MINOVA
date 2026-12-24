@@ -955,6 +955,17 @@
               <span class="form-hint">Pemeriksaan hanya untuk admin; file tidak dijalankan atau disimpan oleh fitur ini.</span>
             </div>
             <pre id="html-assessment-inspection" class="hidden" style="white-space:pre-wrap; overflow-wrap:anywhere; max-height:340px; overflow:auto; padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-muted); font:12px/1.55 ui-monospace,monospace;"></pre>
+            <div class="form-group" style="margin-top:12px;">
+              <label style="display:flex; gap:8px; align-items:flex-start; font-weight:500;">
+                <input id="html-assessment-reviewed" type="checkbox" style="margin-top:3px;" />
+                <span>Saya sudah memeriksa isi soal, opsi, metadata, dan kunci jawaban. Impor sebagai Draft.</span>
+              </label>
+            </div>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:8px 0 12px;">
+              <button type="button" id="btn-import-html-assessment" class="btn btn-primary btn-sm">Impor Asesmen ke MINOVA</button>
+              <span class="form-hint">Hanya admin. Asesmen tetap Draft dan belum terlihat oleh murid.</span>
+            </div>
+            <pre id="html-assessment-import-result" class="hidden" style="white-space:pre-wrap; overflow-wrap:anywhere; max-height:240px; overflow:auto; padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-muted); font:12px/1.55 ui-monospace,monospace;"></pre>
             <div class="form-group">
               <label for="quiz-form-html">Kode HTML Kuis</label>
               <textarea id="quiz-form-html" class="form-control mono" rows="12" placeholder="<!DOCTYPE html>..."></textarea>
