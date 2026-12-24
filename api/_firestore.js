@@ -92,6 +92,26 @@ async function listAllJson(path) {
   return results;
 }
 
+
+async function createJson(path, value) {
+  const { url, token } = await endpoint(path);
+  const res = await fetch(url + '?currentDocument.exists=false', {
+    method: 'PATCH',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify(toDocument(value)),
+  });
+  if (res.status === 409 || res.status === 412) {
+    const error = Error('Document already exists');
+    error.status = res.status;
+    throw error;
+  }
+  if (!res.ok) {
+    const error = Error(`Firestore create failed (${res.status})`);
+    error.status = res.status;
+    throw error;
+  }
+}
+
 async function deleteJson(path) {
   const { url, token } = await endpoint(path);
   const res = await fetch(url, { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } });
@@ -117,4 +137,4 @@ async function listEntries(path) {
   return (body.documents || []).map((doc) => ({ id: doc.name.split('/').at(-1), value: fromDocument(doc) }));
 }
 
-module.exports = { getJson, setJson, listJson, listEntries, listAllJson, deleteJson };
+module.exports = { getJson, setJson, createJson, listJson, listEntries, listAllJson, deleteJson };
