@@ -164,10 +164,12 @@ function clientIp(req) {
   if (typeof forwarded === 'string' && forwarded.trim()) return forwarded.split(',')[0].trim();
   return req.socket?.remoteAddress || req.connection?.remoteAddress || 'unknown';
 }
-async function allowLoginAttempt(req, identifier) {
-  const ipAllowed = await loginRateLimit.consumeLoginAttempt(db, 'ip', clientIp(req), { windowMs: loginRateLimitOptions.windowMs, maxAttempts: loginRateLimitOptions.ipMaxAttempts });
-  if (!ipAllowed) return false;
-  return loginRateLimit.consumeLoginAttempt(db, 'account', String(identifier || '').trim().toLowerCase(), { windowMs: loginRateLimitOptions.windowMs, maxAttempts: loginRateLimitOptions.accountMaxAttempts });
+async function reserveLoginAttempt(req, identifier) {
+  const ip = await loginRateLimit.reserveLoginAttempt(db, 'ip', clientIp(req), { windowMs: loginRateLimitOptions.windowMs, maxAttempts: loginRateLimitOptions.ipMaxAttempts });
+  if (!ip) return null;
+  const account = await loginRateLimit.reserveLoginAttempt(db, 'account', String(identifier || '').trim().toLowerCase(), { windowMs: loginRateLimitOptions.windowMs, maxAttempts: loginRateLimitOptions.accountMaxAttempts });
+  if (!account) { await ip.release(); return null; }
+  return { release: async () => { await Promise.all([ip.release(), account.release()]); } };
 }
 
 
@@ -237,13 +239,15 @@ async function handleLogin(req, res) {
     return loginReply(res, 400, null, 'ID pengguna dan PIN/kata sandi wajib diisi.');
   }
 
-  if (!await allowLoginAttempt(req, identifier)) {
+  const reservation = await reserveLoginAttempt(req, identifier);
+  if (!reservation) {
     return loginReply(res, 429, null, 'Terlalu banyak percobaan login. Silakan coba lagi setelah 15 menit.', { 'Retry-After': '900' });
   }
 
   if (auth.equals(identifier.toLowerCase(), adminUsername().toLowerCase())) {
     const expected = adminPassword();
     if (auth.equals(credential, expected)) {
+      await reservation.release();
       return loginReply(res, 200, { role: 'admin', name: 'Admin' }, 'Login berhasil.',
         { 'Set-Cookie': setSession(auth.sign({ role: 'admin' }), auth.TTL) });
     }
@@ -258,6 +262,7 @@ async function handleLogin(req, res) {
   if (matches.length === 1) {
     const { klass, student } = matches[0];
     if (auth.equals(credential, String(student.pin ?? ''))) {
+      await reservation.release();
       const payload = { role: 'student', classId: klass.id, studentId: student.id, name: student.name, number: student.number };
       return loginReply(res, 200, {
         role: 'student', name: student.name, className: klass.name,
@@ -270,6 +275,7 @@ async function handleLogin(req, res) {
   if (/^[a-z0-9._-]{3,40}$/.test(teacherId)) {
     const teacher = await db.get(teacherPath(teacherId));
     if (teacher && teacher.active !== false && await teacherAuth.verifyPassword(credential, teacher.passwordHash)) {
+      await reservation.release();
       return loginReply(res, 200, { role: 'teacher', name: teacher.name, teacherId },
         'Login berhasil.', { 'Set-Cookie': setSession(auth.sign({ role: 'teacher', teacherId, name: teacher.name }), auth.TTL) });
     }
