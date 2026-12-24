@@ -377,7 +377,7 @@ async function handler(req, res) {
       if (serializedSize > 800 * 1024) return reply(res, 413, { error: 'Data hasil parsing terlalu besar untuk satu dokumen asesmen.' });
       const id = 'asm_' + crypto.randomUUID();
       const record = assessmentRecords.createRecord({
-        id, classId: klass.id, parsed, sourceHash: crypto.createHash('sha256').update(body.html).digest('hex'),
+        id, classId: klass.id, className: klass.name, parsed, sourceHash: crypto.createHash('sha256').update(body.html).digest('hex'),
         createdAt: Date.now(), createdBy: me.role,
       });
       await db.set(assessmentPath(id), record);
