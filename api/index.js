@@ -5,6 +5,7 @@ const auth = require('./_auth');
 const quizLib = require('./_quiz');
 const htmlAssessment = require('./_html-assessment');
 const assessmentRecords = require('./_assessment-record');
+const assessmentRuntime = require('./_assessment-runtime');
 const limit = 1024 * 1024;
 const STATE = 'app/state';
 const COOKIE = 'tka_session';
@@ -69,6 +70,7 @@ const quizAttemptPath = (classId, quizId, studentId) => `quizAttempts/${classId}
 const quizTokenPath = (digest) => `quizTokens/${digest}`;
 const quizHtmlPath = (quizId) => `quizHtml/${quizId}`;
 const assessmentPath = (assessmentId) => `assessments/${assessmentId}`;
+const assessmentAttemptPath = (assessmentId, studentId) => `assessmentAttempts/${assessmentId}/${studentId}`;
 const quizStartPath = (classId, quizId, studentId) => `quizStarts/${classId}/${quizId}/${studentId}`;
 const QUIZ_GRACE_MS = 30 * 1000;
 const hasHtml = (quiz) => Boolean(quiz && (quiz.html || quiz.hasHtml));
@@ -389,6 +391,79 @@ async function handler(req, res) {
       if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
       const items = await db.listAll('assessments');
       return reply(res, 200, { assessments: items.map((item) => assessmentRecords.adminSummary(item.value)).filter(Boolean) });
+    }
+
+    const assessmentPublish = pathname.match(/^\\/api\\/assessments\\/(asm_[A-Za-z0-9-]{1,80})\\/publish$/);
+    if (assessmentPublish) {
+      if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin yang boleh menerbitkan asesmen.' });
+      if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
+      const body = await readJson(req), record = await db.get(assessmentPath(assessmentPublish[1]));
+      if (!record) return reply(res, 404, { error: 'Asesmen tidak ditemukan.' });
+      if (body.published === false) {
+        record.status = 'draft';
+        record.updatedAt = Date.now();
+        await db.set(assessmentPath(record.id), record);
+        return reply(res, 200, { assessment: assessmentRecords.adminSummary(record) });
+      }
+      if (record.reviewStatus !== 'teacher_confirmed' || !record.config) return reply(res, 409, { error: 'Asesmen belum dikonfirmasi untuk diterbitkan.' });
+      const errors = htmlAssessment.validateConfig(record.config);
+      if (errors.length) return reply(res, 422, { error: 'Asesmen belum valid.', errors });
+      if (record.config.content_type === 'MATERIAL') return reply(res, 409, { error: 'Materi pembelajaran belum dapat diterbitkan sebagai asesmen.' });
+      record.status = 'published';
+      record.publishedAt = Date.now();
+      record.publishedBy = me.role;
+      record.updatedAt = Date.now();
+      await db.set(assessmentPath(record.id), record);
+      return reply(res, 200, { assessment: assessmentRecords.adminSummary(record) });
+    }
+
+    if (pathname === '/api/student/assessments') {
+      if (!me || me.role !== 'student') return reply(res, 403, { error: 'Hanya murid.' });
+      if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
+      const items = await db.listAll('assessments');
+      const visible = items.map((item) => item.value).filter((record) =>
+        record && record.status === 'published' && record.classId === me.classId &&
+        ['PRACTICE', 'EXAM'].includes(record.contentType)
+      );
+      const assessments = [];
+      for (const record of visible) {
+        const attempt = await db.get(assessmentAttemptPath(record.id, me.studentId));
+        assessments.push({
+          id: record.id, title: record.title, subject: record.subject, grade: record.grade,
+          contentType: record.contentType, questionCount: record.questionCount,
+          durationMinutes: record.config.duration_minutes, submitted: Boolean(attempt),
+          result: assessmentRuntime.studentAttempt(attempt),
+        });
+      }
+      return reply(res, 200, { assessments });
+    }
+
+    const studentAssessment = pathname.match(/^\\/api\\/student\\/assessment\\/(asm_[A-Za-z0-9-]{1,80})$/);
+    if (studentAssessment) {
+      if (!me || me.role !== 'student') return reply(res, 403, { error: 'Hanya murid.' });
+      const record = await db.get(assessmentPath(studentAssessment[1]));
+      if (!record || record.status !== 'published' || record.classId !== me.classId ||
+          !['PRACTICE', 'EXAM'].includes(record.contentType)) return reply(res, 404, { error: 'Asesmen tidak tersedia.' });
+      const attemptPath = assessmentAttemptPath(record.id, me.studentId);
+      const existing = await db.get(attemptPath);
+      if (req.method === 'GET') {
+        const projection = assessmentRecords.studentProjection(record);
+        return reply(res, 200, { assessment: projection.assessment, submitted: Boolean(existing), result: assessmentRuntime.studentAttempt(existing) });
+      }
+      if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
+      if (existing) return reply(res, 409, { error: 'Jawaban asesmen ini sudah dikirim.' });
+      const body = await readJson(req);
+      const responses = body?.responses;
+      if (!responses || typeof responses !== 'object' || Array.isArray(responses) ||
+          JSON.stringify(responses).length > 50000) return reply(res, 400, { error: 'Format jawaban tidak valid.' });
+      const graded = assessmentRuntime.gradeAssessment(record.config, responses);
+      const attempt = {
+        assessmentId: record.id, classId: me.classId, studentId: me.studentId,
+        studentName: me.name, responses: graded.results, earned: graded.earned,
+        maximum: graded.maximum, score: graded.score, submittedAt: Date.now(),
+      };
+      await db.set(attemptPath, attempt);
+      return reply(res, 201, { ok: true, result: assessmentRuntime.studentAttempt(attempt) });
     }
 
     const assessmentDetail = pathname.match(/^\/api\/assessments\/(asm_[A-Za-z0-9-]{1,80})$/);
