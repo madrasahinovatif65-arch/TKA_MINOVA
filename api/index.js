@@ -156,7 +156,7 @@ const adminPassword = () => {
 };
 
 const adminUsername = () => (process.env.ADMIN_USERNAME || '').trim() || 'admin';
-const loginRateLimitOptions = { windowMs: 15 * 60 * 1000, maxAttempts: 20 };
+const loginRateLimitOptions = { windowMs: 15 * 60 * 1000, accountMaxAttempts: 10, ipMaxAttempts: 300 };
 function clientIp(req) {
   const direct = req.headers?.['x-real-ip'];
   if (typeof direct === 'string' && direct.trim()) return direct.trim();
@@ -165,9 +165,9 @@ function clientIp(req) {
   return req.socket?.remoteAddress || req.connection?.remoteAddress || 'unknown';
 }
 async function allowLoginAttempt(req, identifier) {
-  const ipAllowed = await loginRateLimit.consumeLoginAttempt(db, 'ip', clientIp(req), loginRateLimitOptions);
+  const ipAllowed = await loginRateLimit.consumeLoginAttempt(db, 'ip', clientIp(req), { windowMs: loginRateLimitOptions.windowMs, maxAttempts: loginRateLimitOptions.ipMaxAttempts });
   if (!ipAllowed) return false;
-  return loginRateLimit.consumeLoginAttempt(db, 'account', String(identifier || '').trim().toLowerCase(), loginRateLimitOptions);
+  return loginRateLimit.consumeLoginAttempt(db, 'account', String(identifier || '').trim().toLowerCase(), { windowMs: loginRateLimitOptions.windowMs, maxAttempts: loginRateLimitOptions.accountMaxAttempts });
 }
 
 
