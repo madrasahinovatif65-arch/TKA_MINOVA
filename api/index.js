@@ -391,7 +391,7 @@ async function handler(req, res) {
       return reply(res, 200, { assessments: items.map((item) => assessmentRecords.adminSummary(item.value)).filter(Boolean) });
     }
 
-    const assessmentDetail = pathname.match(/^\\/api\\/assessments\\/(asm_[A-Za-z0-9-]{1,80})$/);
+    const assessmentDetail = pathname.match(/^\/api\/assessments\/(asm_[A-Za-z0-9-]{1,80})$/);
     if (assessmentDetail) {
       if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
       if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
