@@ -1,0 +1,281 @@
+'use strict';
+
+// Conservative parser for MINOVA assessment uploads.
+// It never executes uploaded HTML or JavaScript. Ordinary HTML is only parsed
+// when it uses the explicit data-minova-* contract documented in docs/.
+const ID = /^[A-Za-z0-9_-]{1,40}$/;
+const SUBJECTS = new Set(['IND', 'MAT']);
+const CONTENT_TYPES = new Set(['MATERIAL', 'PRACTICE', 'EXAM']);
+const QUESTION_TYPES = new Set(['MCQ', 'MCMA', 'CATEGORY']);
+const LEVELS = new Set(['KU', 'AP', 'R']);
+const STRUCTURES = new Set(['SINGLE', 'GROUP']);
+const SCORING = new Set(['EXACT']);
+const VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
+
+function attributes(raw) {
+  const out = {};
+  const re = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>\x60]+)))?/g;
+  let match;
+  while ((match = re.exec(raw))) {
+    const key = match[1].toLowerCase();
+    if (!(key in out)) out[key] = match[2] ?? match[3] ?? match[4] ?? '';
+  }
+  return out;
+}
+
+function decodeEntities(value) {
+  return String(value ?? '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'");
+}
+
+function textContent(html) {
+  return decodeEntities(String(html ?? '')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/(p|div|li|tr|h[1-6])\s*>/gi, ' ')
+    .replace(/<[^>]*>/g, ' '))
+    .replace(/\s+/g, ' ').trim();
+}
+
+// Extract explicitly marked container elements without evaluating markup.
+// This deliberately supports a documented, conservative subset of HTML.
+function markedElements(html, marker) {
+  const result = [];
+  const openRe = /<([a-z][\w:-]*)\b([^>]*)>/gi;
+  let match;
+  while ((match = openRe.exec(html))) {
+    const tag = match[1].toLowerCase();
+    const attrs = attributes(match[2]);
+    if (!(marker in attrs) || VOID_TAGS.has(tag) || /\/\s*>$/.test(match[0])) continue;
+    const tokenRe = new RegExp('<\\/?' + tag + '\\b[^>]*>', 'gi');
+    tokenRe.lastIndex = openRe.lastIndex;
+    let depth = 1, token, closeStart = -1, closeEnd = -1;
+    while ((token = tokenRe.exec(html))) {
+      if (/^<\//.test(token[0])) depth--;
+      else if (!/\/\s*>$/.test(token[0])) depth++;
+      if (depth === 0) { closeStart = token.index; closeEnd = tokenRe.lastIndex; break; }
+    }
+    if (closeStart < 0) continue;
+    result.push({ tag, attrs, inner: html.slice(openRe.lastIndex, closeStart), outerStart: match.index, outerEnd: closeEnd });
+  }
+  return result;
+}
+
+function validateConfig(config) {
+  const errors = [];
+  const fail = (message) => errors.push(message);
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return ['Konfigurasi harus berupa objek JSON.'];
+  if (config.schema_version !== '1.0') fail('schema_version harus 1.0.');
+  if (!CONTENT_TYPES.has(config.content_type)) fail('content_type harus MATERIAL, PRACTICE, atau EXAM.');
+  if (typeof config.title !== 'string' || !config.title.trim() || config.title.length > 160) fail('title wajib diisi (maksimal 160 karakter).');
+  if (!SUBJECTS.has(config.subject)) fail('subject harus IND atau MAT.');
+  if (config.grade !== 6) fail('grade harus 6.');
+  const isMaterial = config.content_type === 'MATERIAL';
+  if (!Array.isArray(config.stimuli)) fail('stimuli harus berupa array.');
+  const stimuli = Array.isArray(config.stimuli) ? config.stimuli : [];
+  const stimulusIds = new Set();
+  for (const stimulus of stimuli) {
+    if (!stimulus || typeof stimulus !== 'object' || !ID.test(String(stimulus.id || '')) || stimulusIds.has(stimulus.id)) {
+      fail('ID stimulus tidak valid atau duplikat.'); continue;
+    }
+    stimulusIds.add(stimulus.id);
+    if (!['text', 'html', 'image', 'table', 'chart'].includes(stimulus.type)) fail('Tipe stimulus tidak dikenal: ' + stimulus.id + '.');
+    if (typeof stimulus.content !== 'string' || !stimulus.content.trim() || stimulus.content.length > 100000) fail('Konten stimulus tidak valid: ' + stimulus.id + '.');
+  }
+  if (isMaterial) {
+    if (Array.isArray(config.questions) && config.questions.length) fail('MATERIAL tidak boleh berisi kunci/soal asesmen.');
+    return errors;
+  }
+  if (!Number.isInteger(config.duration_minutes) || config.duration_minutes < 1 || config.duration_minutes > 240) fail('duration_minutes harus bilangan bulat 1–240.');
+  if (!Array.isArray(config.questions) || !config.questions.length) return [...errors, 'Asesmen membutuhkan minimal satu soal.'];
+  if (config.questions.length > 100) fail('Maksimal 100 soal per asesmen.');
+  const questionIds = new Set();
+  for (const q of config.questions) {
+    if (!q || typeof q !== 'object' || !ID.test(String(q.id || '')) || questionIds.has(q.id)) {
+      fail('ID soal tidak valid atau duplikat.'); continue;
+    }
+    questionIds.add(q.id);
+    if (!QUESTION_TYPES.has(q.type)) fail('Tipe soal tidak dikenal: ' + q.id + '.');
+    if (!STRUCTURES.has(q.structure)) fail('structure harus SINGLE atau GROUP: ' + q.id + '.');
+    if (q.structure === 'SINGLE' && q.stimulus_id != null) fail('Soal SINGLE tidak boleh memiliki stimulus_id: ' + q.id + '.');
+    if (q.structure === 'GROUP' && (!ID.test(String(q.stimulus_id || '')) || !stimulusIds.has(q.stimulus_id))) fail('Soal GROUP harus merujuk stimulus yang tersedia: ' + q.id + '.');
+    if (typeof q.prompt !== 'string' || !q.prompt.trim() || q.prompt.length > 4000) fail('prompt wajib diisi (maksimal 4000 karakter): ' + q.id + '.');
+    if (typeof q.indicator !== 'string' || !q.indicator.trim() || q.indicator.length > 200) fail('indicator wajib diisi: ' + q.id + '.');
+    if (!LEVELS.has(q.cognitive_level)) fail('cognitive_level harus KU, AP, atau R: ' + q.id + '.');
+    if (!Number.isFinite(q.points) || q.points <= 0 || q.points > 100) fail('points harus lebih dari 0 dan maksimal 100: ' + q.id + '.');
+    if (!SCORING.has(q.scoring)) fail('scoring harus EXACT pada versi 1.0: ' + q.id + '.');
+
+    if (q.type === 'MCQ' || q.type === 'MCMA') {
+      if (!Array.isArray(q.options) || q.options.length < 2 || q.options.length > 8) {
+        fail('Soal ' + q.id + ' harus memiliki 2–8 opsi.');
+      } else {
+        const optionIds = new Set();
+        for (const option of q.options) {
+          if (!option || !ID.test(String(option.id || '')) || optionIds.has(option.id) || typeof option.text !== 'string' || !option.text.trim() || option.text.length > 1000) fail('Opsi tidak valid pada soal ' + q.id + '.');
+          else optionIds.add(option.id);
+        }
+        if (!Array.isArray(q.answer) || q.answer.some((id) => !optionIds.has(id)) || new Set(q.answer).size !== q.answer.length) fail('Kunci opsi tidak valid pada soal ' + q.id + '.');
+        else if (q.type === 'MCQ' && q.answer.length !== 1) fail('MCQ harus memiliki tepat satu kunci: ' + q.id + '.');
+        else if (q.type === 'MCMA' && q.answer.length < 2) fail('MCMA harus memiliki minimal dua kunci: ' + q.id + '.');
+      }
+    } else if (q.type === 'CATEGORY') {
+      if (!Array.isArray(q.categories) || q.categories.length < 2 || q.categories.length > 8) fail('CATEGORY harus memiliki 2–8 kategori: ' + q.id + '.');
+      const categoryIds = new Set();
+      for (const category of q.categories || []) {
+        if (!category || !ID.test(String(category.id || '')) || categoryIds.has(category.id) || typeof category.label !== 'string' || !category.label.trim()) fail('Kategori tidak valid pada soal ' + q.id + '.');
+        else categoryIds.add(category.id);
+      }
+      if (!Array.isArray(q.statements) || q.statements.length < 1 || q.statements.length > 30) fail('CATEGORY harus memiliki 1–30 pernyataan: ' + q.id + '.');
+      const statementIds = new Set();
+      for (const statement of q.statements || []) {
+        if (!statement || !ID.test(String(statement.id || '')) || statementIds.has(statement.id) || typeof statement.text !== 'string' || !statement.text.trim() || !categoryIds.has(statement.answer)) fail('Pernyataan/kunci kategori tidak valid pada soal ' + q.id + '.');
+        else statementIds.add(statement.id);
+      }
+    }
+  }
+  return errors;
+}
+
+function parseStandard(html) {
+  const scripts = [];
+  const re = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
+  let match;
+  while ((match = re.exec(html))) {
+    const attrs = attributes(match[1]);
+    if (attrs.id === 'minova-config' && String(attrs.type || '').toLowerCase() === 'application/json') scripts.push(match[2]);
+  }
+  if (scripts.length > 1) return { source: 'standard', status: 'invalid', config: null, errors: ['Ditemukan lebih dari satu blok minova-config.'], warnings: [] };
+  if (!scripts.length) return null;
+  let config;
+  try { config = JSON.parse(scripts[0]); }
+  catch { return { source: 'standard', status: 'invalid', config: null, errors: ['JSON minova-config tidak valid.'], warnings: [] }; }
+  const errors = validateConfig(config);
+  return { source: 'standard', status: errors.length ? 'invalid' : 'valid', config, errors, warnings: [] };
+}
+
+function parseSemantic(html) {
+  const rootTag = /<html\b([^>]*)>/i.exec(html);
+  const rootAttrs = attributes(rootTag ? rootTag[1] : '');
+  const contentType = String(rootAttrs['data-content-type'] || 'EXAM').toUpperCase();
+  const questionBlocks = markedElements(html, 'data-minova-question');
+  const materialBlocks = markedElements(html, 'data-minova-material');
+  if (!questionBlocks.length && !(contentType === 'MATERIAL' && materialBlocks.length)) return null;
+
+  const stimuli = markedElements(html, 'data-minova-stimulus').map((el) => ({
+    id: el.attrs['data-stimulus-id'] || '',
+    type: el.attrs['data-stimulus-type'] || 'html',
+    content: el.inner,
+  }));
+  if (contentType === 'MATERIAL') {
+    for (let i = 0; i < materialBlocks.length; i++) {
+      stimuli.push({
+        id: materialBlocks[i].attrs['data-material-id'] || 'MATERIAL-' + (i + 1),
+        type: 'html',
+        content: materialBlocks[i].inner,
+      });
+    }
+  }
+
+  const questions = questionBlocks.map((block) => {
+    const a = block.attrs;
+    const type = String(a['data-question-type'] || '').toUpperCase();
+    const promptBlock = markedElements(block.inner, 'data-minova-prompt')[0];
+    const base = {
+      id: a['data-question-id'] || '',
+      type,
+      structure: String(a['data-structure'] || 'SINGLE').toUpperCase(),
+      stimulus_id: a['data-stimulus-id'] || null,
+      prompt: promptBlock ? textContent(promptBlock.inner) : '',
+      indicator: a['data-indicator'] || '',
+      cognitive_level: String(a['data-cognitive-level'] || '').toUpperCase(),
+      points: a['data-points'] === undefined ? null : Number(a['data-points']),
+      scoring: String(a['data-scoring'] || 'EXACT').toUpperCase(),
+    };
+    if (type === 'MCQ' || type === 'MCMA') {
+      const options = markedElements(block.inner, 'data-option-id');
+      base.options = options.map((el) => ({ id: el.attrs['data-option-id'], text: textContent(el.inner) }));
+      base.answer = options.filter((el) => /^(true|1|yes)$/i.test(el.attrs['data-answer'] || ''))
+        .map((el) => el.attrs['data-option-id']);
+    } else if (type === 'CATEGORY') {
+      base.categories = markedElements(block.inner, 'data-minova-category').map((el) => ({
+        id: el.attrs['data-category-id'] || '',
+        label: textContent(el.inner),
+      }));
+      base.statements = markedElements(block.inner, 'data-minova-statement').map((el) => ({
+        id: el.attrs['data-statement-id'] || '',
+        text: textContent(el.inner),
+        answer: el.attrs['data-answer'] || '',
+      }));
+    }
+    return base;
+  });
+
+  const config = {
+    schema_version: '1.0',
+    content_type: contentType,
+    title: textContent((/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(html) || ['', ''])[1]) || 'Konten HTML tanpa judul',
+    subject: String(rootAttrs['data-subject'] || '').toUpperCase(),
+    grade: Number(rootAttrs['data-grade'] || 0),
+    duration_minutes: Number(rootAttrs['data-duration-minutes'] || 0),
+    stimuli,
+    questions,
+  };
+  const errors = validateConfig(config);
+  const warnings = ['HTML biasa selalu memerlukan pemeriksaan dan konfirmasi guru sebelum diterbitkan.'];
+  if (questions.some((q) => !q.indicator || !q.cognitive_level || !q.points)) warnings.push('Sebagian metadata indikator, level kognitif, atau bobot belum terbaca.');
+  if (questions.some((q) => !q.answer?.length && q.type !== 'CATEGORY') ||
+      questions.some((q) => q.type === 'CATEGORY' && q.statements.some((statement) => !statement.answer))) {
+    warnings.push('Kunci jawaban belum terbaca lengkap; jangan terbitkan sebelum dikonfirmasi.');
+  }
+  return { source: 'semantic', status: 'needs_review', config, errors, warnings };
+}
+
+function parseHtml(html) {
+  if (typeof html !== 'string' || !html.trim()) {
+    return { source: 'unknown', status: 'invalid', config: null, errors: ['File HTML kosong atau tidak berupa teks.'], warnings: [] };
+  }
+  if (html.length > 1024 * 1024) {
+    return { source: 'unknown', status: 'invalid', config: null, errors: ['Ukuran HTML melebihi batas 1 MiB.'], warnings: [] };
+  }
+  if (!/<html\b/i.test(html) || !/<\/html\s*>/i.test(html)) {
+    return { source: 'unknown', status: 'invalid', config: null, errors: ['Dokumen harus memiliki tag html pembuka dan penutup.'], warnings: [] };
+  }
+  return parseStandard(html) || parseSemantic(html) || {
+    source: 'unknown', status: 'needs_review', config: null, errors: [],
+    warnings: ['Format HTML belum dikenali. Gunakan metadata standar MINOVA atau atribut data-minova-* yang terdokumentasi.'],
+  };
+}
+
+// Student-safe data projection. The original upload must never be sent directly
+// to a student until a separate sanitizer/isolated viewer stage is implemented.
+function publicAssessment(config) {
+  if (!config || typeof config !== 'object') return null;
+  return {
+    schema_version: config.schema_version,
+    content_type: config.content_type,
+    title: textContent(config.title),
+    subject: config.subject,
+    grade: config.grade,
+    duration_minutes: config.duration_minutes,
+    stimuli: (config.stimuli || []).map((s) => ({ id: s.id, type: s.type, content: textContent(s.content) })),
+    questions: (config.questions || []).map((q) => {
+      const safe = {
+        id: q.id, type: q.type, structure: q.structure, stimulus_id: q.stimulus_id,
+        prompt: textContent(q.prompt), indicator: textContent(q.indicator), cognitive_level: q.cognitive_level,
+        points: q.points, scoring: q.scoring,
+      };
+      if (Array.isArray(q.options)) safe.options = q.options.map((o) => ({ id: o.id, text: textContent(o.text) }));
+      if (Array.isArray(q.categories)) safe.categories = q.categories.map((c) => ({ id: c.id, label: textContent(c.label) }));
+      if (Array.isArray(q.statements)) safe.statements = q.statements.map((s) => ({ id: s.id, text: textContent(s.text) }));
+      return safe;
+    }),
+  };
+}
+
+module.exports = { parseHtml, validateConfig, publicAssessment, textContent };

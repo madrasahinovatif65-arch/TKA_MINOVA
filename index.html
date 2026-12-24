@@ -29,8 +29,8 @@
         <form id="form-login">
           <div class="form-group">
             <label for="login-identifier">ID Pengguna</label>
-            <input id="login-identifier" type="text" class="form-control" autocomplete="username" placeholder="Username admin atau ID siswa" required />
-            <div class="form-hint">Siswa menggunakan ID login pada daftar siswa.</div>
+            <input id="login-identifier" type="text" class="form-control" autocomplete="username" placeholder="Username admin/guru atau ID siswa" required />
+            <div class="form-hint">Admin/guru menggunakan username dan kata sandi. Siswa menggunakan ID login dan PIN.</div>
           </div>
           <div class="form-group">
             <label for="login-credential">PIN / Kata Sandi</label>
@@ -93,6 +93,12 @@
         </button>
         <button class="nav-item" data-section="attempts">
           <span>Hasil &amp; Koreksi Esai</span>
+        </button>
+        <button class="nav-item" data-section="assessment-results">
+          <span>Analisis Asesmen MINOVA</span>
+        </button>
+        <button class="nav-item" data-section="teachers">
+          <span>Akun Guru Mapel</span>
         </button>
         <button class="nav-item" data-section="live">
           <span>Live Session (HTML)</span>
@@ -449,6 +455,64 @@
           </div>
         </div>
 
+
+        <!-- ================= SECTION: MINOVA ASSESSMENT RESULTS ================= -->
+        <div id="section-assessment-results" class="admin-section hidden">
+          <div class="card" style="margin-bottom:16px;">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Hasil &amp; Analisis Asesmen MINOVA</div>
+                <div class="card-subtitle">Rekap seluruh siswa dalam kelas, rincian jawaban, dan tingkat kesulitan butir soal</div>
+              </div>
+              <button id="btn-refresh-assessment-results" class="btn btn-outline btn-sm">Segarkan</button>
+            </div>
+            <div class="toolbar">
+              <select id="assessment-results-select" class="form-control" style="min-width:260px;">
+                <option value="">Memuat daftar asesmen...</option>
+              </select>
+            </div>
+            <p id="assessment-results-meta" class="form-hint" style="margin:0 0 12px;"></p>
+            <div id="assessment-results-summary" class="stats-grid" style="margin-bottom:16px;"></div>
+            <div id="assessment-results-empty" class="empty-state hidden">Pilih asesmen untuk melihat hasil.</div>
+            <h3 style="font-size:15px; margin:18px 0 10px;">Rekap Hasil Siswa</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Absen</th><th>Nama Siswa</th><th>Status</th><th>Nilai</th><th>Waktu Kumpul</th></tr></thead>
+                <tbody id="assessment-results-participants"></tbody>
+              </table>
+            </div>
+            <h3 style="font-size:15px; margin:22px 0 10px;">Analisis Butir Soal</h3>
+            <p class="form-hint" style="margin-bottom:10px;">Indeks kemudahan = persentase siswa yang menjawab benar. Kategori: ≥70% mudah, 40–69,9% sedang, dan &lt;40% sulit. Kategori ini bersifat deskriptif untuk membantu refleksi guru.</p>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>No.</th><th>Pertanyaan</th><th>Indikator</th><th>Level</th><th>Benar</th><th>Indeks</th><th>Kategori</th><th>Kunci</th></tr></thead>
+                <tbody id="assessment-results-items"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+
+        <div id="section-teachers" class="admin-section hidden">
+          <div class="two-col-grid">
+            <div class="card">
+              <div class="card-header"><div><div class="card-title">Buat Akun Guru Mapel</div><div class="card-subtitle">Akses guru dibatasi berdasarkan pasangan kelas dan mata pelajaran.</div></div></div>
+              <form id="form-create-teacher">
+                <div class="form-group"><label for="teacher-form-name">Nama Guru</label><input id="teacher-form-name" class="form-control" required maxlength="100"></div>
+                <div class="form-group"><label for="teacher-form-username">Username</label><input id="teacher-form-username" class="form-control" required minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]+" autocomplete="off"></div>
+                <div class="form-group"><label for="teacher-form-password">Kata Sandi Awal</label><input id="teacher-form-password" type="password" class="form-control" required minlength="8" autocomplete="new-password"><div class="form-hint">Minimal 8 karakter; disimpan sebagai hash scrypt.</div></div>
+                <div class="form-group"><label>Penugasan Kelas dan Mata Pelajaran</label><div id="teacher-assignment-options" class="teacher-assignment-options"></div></div>
+                <button id="btn-create-teacher" type="submit" class="btn btn-primary">Buat Akun Guru</button>
+              </form>
+            </div>
+            <div class="card">
+              <div class="card-header"><div><div class="card-title">Daftar Akun Guru</div><div class="card-subtitle">Nonaktifkan akun untuk mencabut aksesnya.</div></div></div>
+              <div class="table-wrap"><table><thead><tr><th>Nama</th><th>Username</th><th>Penugasan</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="teacher-accounts-body"></tbody></table></div>
+              <div id="teacher-accounts-empty" class="empty-state hidden">Belum ada akun guru.</div>
+            </div>
+          </div>
+        </div>
+
         <!-- ================= SECTION: LIVE SESSION (ADMIN) ================= -->
         <div id="section-live" class="admin-section hidden">
           <div class="two-col-grid">
@@ -537,6 +601,23 @@
     </div>
   </section>
 
+
+  <section id="teacher-home" class="hidden" style="min-height:100vh; display:flex; flex-direction:column;">
+    <header class="student-header">
+      <div><div style="font-weight:800; font-size:16px;">Portal Guru Mapel • TKA MINOVA</div><div id="teacher-portal-identity" style="font-size:12.5px; opacity:.9;">Guru Mapel</div></div>
+      <div style="display:flex; gap:8px;"><button id="btn-teacher-refresh" class="btn btn-outline btn-sm">Muat Ulang</button><button id="btn-teacher-logout" class="btn btn-danger btn-sm">Keluar</button></div>
+    </header>
+    <main class="content" style="flex:1;">
+      <div class="card" style="margin-bottom:16px;"><div class="card-title">Asesmen dalam Penugasan Anda</div><div class="card-subtitle">Hanya asesmen sesuai kelas dan mata pelajaran yang ditugaskan admin.</div></div>
+      <div id="teacher-assessments-grid" class="quiz-grid"></div>
+      <div id="teacher-assessments-empty" class="empty-state hidden">Belum ada asesmen untuk penugasan Anda.</div>
+      <section id="teacher-results-panel" class="card hidden" style="margin-top:20px;">
+        <div class="card-header"><div class="card-title">Hasil dan Analisis Asesmen</div><button id="btn-teacher-results-close" class="btn btn-outline btn-sm">Tutup</button></div>
+        <div id="teacher-results-content"></div>
+      </section>
+    </main>
+  </section>
+
   <!-- =========================================================
        VIEW 3: PORTAL KUIS SISWA (LOGIN SISWA)
        ========================================================= -->
@@ -580,6 +661,64 @@
         </div>
       </div>
 
+    </main>
+  </section>
+
+  <!-- =========================================================
+       VIEW 4: FULLFRAME TKA MINOVA ASSESSMENT VIEWER
+       ========================================================= -->
+  <section id="view-assessment-runner" class="hidden assessment-view">
+    <header class="student-header assessment-topbar">
+      <div>
+        <div id="assessment-runner-title" class="assessment-title">Asesmen MINOVA</div>
+        <div id="assessment-runner-meta" class="assessment-meta">Kelas 6</div>
+      </div>
+      <div class="assessment-top-actions">
+        <div id="assessment-runner-timer-pill" class="timer-pill">
+          <span>⏱</span><span id="assessment-runner-timer">--:--</span>
+        </div>
+        <button id="assessment-runner-exit" class="btn btn-outline btn-sm">Keluar</button>
+      </div>
+    </header>
+    <main class="assessment-main">
+      <div id="assessment-runner-time-alert" class="alert alert-danger hidden">
+        Waktu pengerjaan berakhir. Jawaban sedang dikirim ke server.
+      </div>
+      <div id="assessment-runner-content" class="assessment-layout">
+        <aside class="card assessment-sidebar">
+          <div class="card-title">Navigasi Soal</div>
+          <div id="assessment-runner-progress" class="card-subtitle">0 dari 0 soal terjawab</div>
+          <div class="progress-track"><div id="assessment-runner-progress-fill" class="progress-fill" style="width:0%;"></div></div>
+          <div id="assessment-runner-nav" class="q-nav-grid assessment-nav"></div>
+          <div class="form-hint" style="margin-top:12px;">Pilih nomor untuk berpindah soal.</div>
+        </aside>
+        <section class="card assessment-question-card">
+          <div class="assessment-question-head">
+            <span id="assessment-runner-number" class="badge badge-primary">Soal 1</span>
+            <span id="assessment-runner-points" class="badge badge-muted">1 poin</span>
+          </div>
+          <div id="assessment-runner-stimulus-wrap" class="assessment-stimulus hidden">
+            <div class="assessment-stimulus-label">Bacaan / Stimulus</div>
+            <div id="assessment-runner-stimulus" class="assessment-stimulus-content"></div>
+          </div>
+          <div id="assessment-runner-prompt" class="assessment-prompt"></div>
+          <div id="assessment-runner-answer" class="assessment-answer"></div>
+          <div class="assessment-footer">
+            <button id="assessment-runner-prev" class="btn btn-outline">← Sebelumnya</button>
+            <div class="assessment-footer-right">
+              <button id="assessment-runner-next" class="btn btn-primary">Berikutnya →</button>
+              <button id="assessment-runner-submit" class="btn btn-gold hidden">Kumpulkan Jawaban</button>
+            </div>
+          </div>
+        </section>
+      </div>
+      <section id="assessment-runner-result" class="card assessment-result hidden">
+        <div class="badge badge-success">Terkirim</div>
+        <h2>Asesmen berhasil dikumpulkan</h2>
+        <div class="assessment-result-score" id="assessment-result-score">—</div>
+        <p id="assessment-result-detail">Jawaban Anda sudah tersimpan.</p>
+        <button id="assessment-runner-back" class="btn btn-primary">Kembali ke Portal Siswa</button>
+      </section>
     </main>
   </section>
 
@@ -950,6 +1089,22 @@
               <input id="quiz-form-html-file" type="file" accept=".html,.htm,text/html" class="form-control" style="padding:7px 10px;" />
               <div class="form-hint">Opsional — file dimuat ke editor di bawah (maks 900 KB).</div>
             </div>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:10px 0;">
+              <button type="button" id="btn-inspect-html-assessment" class="btn btn-primary btn-sm">Periksa Struktur &amp; Kunci</button>
+              <span class="form-hint">Pemeriksaan hanya untuk admin; file tidak dijalankan atau disimpan oleh fitur ini.</span>
+            </div>
+            <pre id="html-assessment-inspection" class="hidden" style="white-space:pre-wrap; overflow-wrap:anywhere; max-height:340px; overflow:auto; padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-muted); font:12px/1.55 ui-monospace,monospace;"></pre>
+            <div class="form-group" style="margin-top:12px;">
+              <label style="display:flex; gap:8px; align-items:flex-start; font-weight:500;">
+                <input id="html-assessment-reviewed" type="checkbox" style="margin-top:3px;" />
+                <span>Saya sudah memeriksa isi soal, opsi, metadata, dan kunci jawaban. Impor sebagai Draft.</span>
+              </label>
+            </div>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:8px 0 12px;">
+              <button type="button" id="btn-import-html-assessment" class="btn btn-primary btn-sm">Impor Asesmen ke MINOVA</button>
+              <span class="form-hint">Hanya admin. Asesmen tetap Draft dan belum terlihat oleh murid.</span>
+            </div>
+            <pre id="html-assessment-import-result" class="hidden" style="white-space:pre-wrap; overflow-wrap:anywhere; max-height:240px; overflow:auto; padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-muted); font:12px/1.55 ui-monospace,monospace;"></pre>
             <div class="form-group">
               <label for="quiz-form-html">Kode HTML Kuis</label>
               <textarea id="quiz-form-html" class="form-control mono" rows="12" placeholder="<!DOCTYPE html>..."></textarea>

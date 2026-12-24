@@ -1,0 +1,156 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { parseHtml, validateConfig, publicAssessment } = require('../api/_html-assessment.js');
+const assessmentRecords = require('../api/_assessment-record.js');
+const assessmentRuntime = require('../api/_assessment-runtime.js');
+
+const config = {
+  schema_version: '1.0',
+  content_type: 'EXAM',
+  title: 'Contoh TKA',
+  subject: 'MAT',
+  grade: 6,
+  duration_minutes: 30,
+  stimuli: [{ id: 'ST-1', type: 'text', content: 'Bacalah stimulus.' }],
+  questions: [
+    {
+      id: 'Q-1', type: 'MCQ', structure: 'GROUP', stimulus_id: 'ST-1',
+      prompt: 'Pilih satu jawaban.', options: [{ id: 'A', text: 'Satu' }, { id: 'B', text: 'Dua' }],
+      answer: ['A'], indicator: 'Memahami informasi', cognitive_level: 'KU', points: 1, scoring: 'EXACT',
+    },
+    {
+      id: 'Q-2', type: 'MCMA', structure: 'GROUP', stimulus_id: 'ST-1',
+      prompt: 'Pilih semua jawaban.', options: [{ id: 'A', text: 'Satu' }, { id: 'B', text: 'Dua' }, { id: 'C', text: 'Tiga' }],
+      answer: ['A', 'C'], indicator: 'Menerapkan konsep', cognitive_level: 'AP', points: 2, scoring: 'EXACT',
+    },
+    {
+      id: 'Q-3', type: 'CATEGORY', structure: 'GROUP', stimulus_id: 'ST-1',
+      prompt: 'Kategorikan pernyataan.', categories: [{ id: 'TRUE', label: 'Benar' }, { id: 'FALSE', label: 'Salah' }],
+      statements: [{ id: 'S1', text: 'Pernyataan satu', answer: 'TRUE' }, { id: 'S2', text: 'Pernyataan dua', answer: 'FALSE' }],
+      indicator: 'Menalar informasi', cognitive_level: 'R', points: 2, scoring: 'EXACT',
+    },
+  ],
+};
+
+const standardHtml = '<!doctype html><html lang="id"><head><title>Contoh</title></head><body><script type="application/json" id="minova-config">' +
+  JSON.stringify(config) + '</script><h1>Soal</h1></body></html>';
+const standard = parseHtml(standardHtml);
+assert.equal(standard.source, 'standard');
+assert.equal(standard.status, 'valid');
+assert.deepEqual(standard.errors, []);
+assert.equal(standard.config.questions.length, 3);
+assert.equal(validateConfig(config).length, 0);
+
+const publicData = publicAssessment(config);
+assert.equal(publicData.questions[0].answer, undefined, 'MCQ key must not be projected');
+assert.equal(publicData.questions[1].answer, undefined, 'MCMA key must not be projected');
+assert.equal(publicData.questions[2].statements[0].answer, undefined, 'CATEGORY keys must not be projected');
+assert.equal(publicData.questions[1].options[0].text, 'Satu');
+assert.equal(publicData.stimuli[0].content, 'Bacalah stimulus.', 'student projection must expose text, not raw HTML');
+const record = assessmentRecords.createRecord({
+  id: 'asm_test-1', classId: 'class-6', parsed: standard, sourceHash: 'a'.repeat(64), createdAt: 123, createdBy: 'admin',
+});
+assert.equal(record.status, 'draft');
+assert.equal(record.config.questions[0].answer[0], 'A', 'private record retains answer key');
+assert.equal(assessmentRecords.adminSummary(record).questionCount, 3);
+assert.equal(assessmentRecords.studentProjection(record), null, 'draft assessments are never student-visible');
+const publishedProjection = assessmentRecords.studentProjection({ ...record, status: 'published' });
+assert.equal(publishedProjection.assessment.questions[0].answer, undefined, 'student projection strips MCQ key');
+assert.equal(publishedProjection.assessment.questions[2].statements[0].answer, undefined, 'student projection strips CATEGORY key');
+assert.equal(publishedProjection.assessment.stimuli[0].content, 'Bacalah stimulus.');
+
+
+const duplicate = structuredClone(config);
+duplicate.questions[1].answer = ['A', 'A'];
+assert.ok(validateConfig(duplicate).some((message) => message.includes('Kunci opsi tidak valid')));
+
+const broken = standardHtml.replace('"grade":6', '"grade":5');
+assert.equal(parseHtml(broken).status, 'invalid');
+
+const semanticHtml = `<!doctype html>
+<html lang="id" data-subject="MAT" data-grade="6" data-duration-minutes="20" data-content-type="EXAM">
+<head><title>HTML biasa</title></head><body>
+<section data-minova-stimulus data-stimulus-id="ST-1" data-stimulus-type="text">Bacaan contoh.</section>
+<section data-minova-question data-question-id="Q-1" data-question-type="MCQ" data-structure="GROUP" data-stimulus-id="ST-1" data-indicator="Membaca informasi" data-cognitive-level="KU" data-points="1">
+  <p data-minova-prompt>Pertanyaan?</p>
+  <label data-option-id="A" data-answer="true">Jawaban benar</label>
+  <label data-option-id="B">Jawaban lain</label>
+</section>
+</body></html>`;
+const semantic = parseHtml(semanticHtml);
+assert.equal(semantic.source, 'semantic');
+assert.equal(semantic.status, 'needs_review', 'ordinary HTML always requires teacher review');
+assert.equal(semantic.config.questions[0].answer[0], 'A');
+assert.equal(semantic.config.questions[0].prompt, 'Pertanyaan?');
+assert.ok(semantic.warnings.length);
+
+
+
+const semanticComplexHtml = `<!doctype html>
+<html lang="id" data-subject="IND" data-grade="6" data-duration-minutes="25" data-content-type="EXAM">
+<head><title>HTML biasa dengan tiga tipe</title></head><body>
+<div data-minova-stimulus data-stimulus-id="ST-READ" data-stimulus-type="text">Teks bacaan bersama.</div>
+<section data-minova-question data-question-id="Q-MCMA" data-question-type="MCMA" data-structure="GROUP" data-stimulus-id="ST-READ" data-indicator="Memahami bacaan" data-cognitive-level="AP" data-points="2">
+  <p data-minova-prompt>Pilih dua jawaban yang tepat.</p>
+  <label data-option-id="A" data-answer="true">Pilihan A</label>
+  <label data-option-id="B">Pilihan B</label>
+  <label data-option-id="C" data-answer="true">Pilihan C</label>
+</section>
+<section data-minova-question data-question-id="Q-CAT" data-question-type="CATEGORY" data-structure="GROUP" data-stimulus-id="ST-READ" data-indicator="Mengevaluasi informasi" data-cognitive-level="R" data-points="2">
+  <p data-minova-prompt>Tentukan kategori pernyataan.</p>
+  <span data-minova-category data-category-id="TRUE">Benar</span>
+  <span data-minova-category data-category-id="FALSE">Salah</span>
+  <p data-minova-statement data-statement-id="S1" data-answer="TRUE">Pernyataan benar.</p>
+  <p data-minova-statement data-statement-id="S2" data-answer="FALSE">Pernyataan salah.</p>
+</section>
+</body></html>`;
+const complex = parseHtml(semanticComplexHtml);
+assert.equal(complex.source, 'semantic');
+assert.equal(complex.status, 'needs_review');
+assert.deepEqual(complex.errors, []);
+assert.deepEqual(complex.config.questions[0].answer, ['A', 'C']);
+assert.equal(complex.config.questions[1].type, 'CATEGORY');
+assert.equal(complex.config.questions[1].statements[1].answer, 'FALSE');
+assert.equal(complex.config.questions[0].stimulus_id, complex.config.questions[1].stimulus_id);
+
+const materialHtml = `<!doctype html>
+<html lang="id" data-subject="IND" data-grade="6" data-content-type="MATERIAL">
+<head><title>Materi Membaca</title></head>
+<body><main data-minova-material data-material-id="MAT-READ-1"><h1>Ide Pokok</h1><p>Materi pembelajaran.</p></main></body>
+</html>`;
+const material = parseHtml(materialHtml);
+assert.equal(material.source, 'semantic');
+assert.equal(material.status, 'needs_review');
+assert.equal(material.config.content_type, 'MATERIAL');
+assert.equal(material.config.stimuli[0].id, 'MAT-READ-1');
+assert.equal(material.config.questions.length, 0);
+assert.deepEqual(material.errors, []);
+
+const unknown = parseHtml('<html><head><title>Tanpa metadata</title></head><body><p>Materi</p></body></html>');
+assert.equal(unknown.status, 'needs_review');
+assert.equal(unknown.config, null);
+assert.equal(parseHtml('').status, 'invalid');
+assert.equal(parseHtml('<html></html>' + 'x'.repeat(1024 * 1024)).status, 'invalid');
+
+
+const analysis = assessmentRuntime.analyzeAssessment(config, [
+  { studentId: 's1', name: 'Satu', number: 1, attempt: { score: 100, earned: 5, maximum: 5, submittedAt: 1000, responses: {
+    'Q-1': { response: 'A', correct: true, score: 1 }, 'Q-2': { response: ['A', 'C'], correct: true, score: 2 },
+    'Q-3': { response: { S1: 'TRUE', S2: 'FALSE' }, correct: true, score: 2 },
+  } } },
+  { studentId: 's2', name: 'Dua', number: 2, startedAt: 500 },
+  { studentId: 's3', name: 'Tiga', number: 3 },
+]);
+assert.equal(analysis.summary.total, 3);
+assert.equal(analysis.summary.submitted, 1);
+assert.equal(analysis.summary.notSubmitted, 2);
+assert.equal(analysis.summary.participationRate, 33.3);
+assert.equal(analysis.questions[0].facilityIndex, 100);
+assert.equal(analysis.participants[1].status, 'in_progress');
+assert.equal(analysis.participants[2].status, 'not_started');
+const emptyAnalysis = assessmentRuntime.analyzeAssessment(config, []);
+assert.equal(emptyAnalysis.summary.averageScore, null);
+assert.equal(emptyAnalysis.questions[0].facilityIndex, null);
+
+console.log('self-check passed: MINOVA parser, projection, scoring, and item analysis');
