@@ -3,6 +3,7 @@ const crypto = require('node:crypto');
 const store = require('./_firestore');
 const auth = require('./_auth');
 const quizLib = require('./_quiz');
+const htmlAssessment = require('./_html-assessment');
 const limit = 1024 * 1024;
 const STATE = 'app/state';
 const COOKIE = 'tka_session';
@@ -354,6 +355,16 @@ async function handler(req, res) {
     const me = session(req);
     if (pathname === '/api/me') {
       return me ? reply(res, 200, me) : reply(res, 401, { error: 'Belum masuk.' });
+    }
+
+    if (pathname === '/api/assessment/inspect') {
+      if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin yang boleh memeriksa file asesmen.' });
+      if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
+      const body = await readJson(req);
+      if (typeof body?.html !== 'string') return reply(res, 400, { error: 'Konten HTML wajib dikirim.' });
+      const result = htmlAssessment.parseHtml(body.html);
+      // This endpoint is admin-only and inspection-only. It does not save or publish uploads.
+      return reply(res, 200, { inspection: result });
     }
 
     if (pathname === '/api/data') {
