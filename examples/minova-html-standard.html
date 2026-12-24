@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contoh HTML Standar MINOVA</title>
+  <!--
+    CONTOH PENGEMBANGAN — bukan file produksi.
+    Kunci di minova-config hanya untuk proses unggah sisi guru.
+    Backend wajib memisahkan kunci sebelum menyajikan konten kepada murid.
+  -->
+  <script type="application/json" id="minova-config">
+  {
+    "schema_version": "1.0",
+    "content_type": "EXAM",
+    "title": "Contoh Simulasi TKA Bahasa Indonesia",
+    "subject": "IND",
+    "grade": 6,
+    "duration_minutes": 30,
+    "stimuli": [
+      {
+        "id": "ST-IND-001",
+        "type": "html",
+        "content": "<p>Perpustakaan sekolah mengadakan program membaca selama 15 menit setiap pagi.</p>"
+      }
+    ],
+    "questions": [
+      {
+        "id": "IND-001",
+        "type": "MCQ",
+        "structure": "GROUP",
+        "stimulus_id": "ST-IND-001",
+        "prompt": "Apa kegiatan yang dilakukan dalam program tersebut?",
+        "options": [
+          { "id": "A", "text": "Membaca selama 15 menit" },
+          { "id": "B", "text": "Menulis selama 30 menit" },
+          { "id": "C", "text": "Bermain di halaman" },
+          { "id": "D", "text": "Meminjam lima buku" }
+        ],
+        "answer": ["A"],
+        "indicator": "Menemukan informasi tersurat",
+        "cognitive_level": "KU",
+        "points": 1,
+        "scoring": "EXACT"
+      },
+      {
+        "id": "IND-002",
+        "type": "MCMA",
+        "structure": "GROUP",
+        "stimulus_id": "ST-IND-001",
+        "prompt": "Pilih semua pernyataan yang sesuai dengan stimulus.",
+        "options": [
+          { "id": "A", "text": "Program dilakukan setiap pagi" },
+          { "id": "B", "text": "Program berlangsung 15 menit" },
+          { "id": "C", "text": "Program hanya dilakukan hari Minggu" },
+          { "id": "D", "text": "Program berlangsung di pasar" }
+        ],
+        "answer": ["A", "B"],
+        "indicator": "Memahami informasi dalam teks",
+        "cognitive_level": "AP",
+        "points": 1,
+        "scoring": "EXACT"
+      },
+      {
+        "id": "IND-003",
+        "type": "CATEGORY",
+        "structure": "GROUP",
+        "stimulus_id": "ST-IND-001",
+        "prompt": "Tentukan apakah pernyataan berikut benar atau salah.",
+        "categories": [
+          { "id": "TRUE", "label": "Benar" },
+          { "id": "FALSE", "label": "Salah" }
+        ],
+        "statements": [
+          { "id": "S1", "text": "Program membaca dilakukan setiap pagi.", "answer": "TRUE" },
+          { "id": "S2", "text": "Waktu membaca yang disebutkan adalah 30 menit.", "answer": "FALSE" }
+        ],
+        "indicator": "Mengevaluasi informasi bacaan",
+        "cognitive_level": "R",
+        "points": 1,
+        "scoring": "EXACT"
+      }
+    ]
+  }
+  </script>
+  <style>
+    body { font: 16px/1.6 system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; color: #172033; }
+    .note { padding: 1rem; border: 1px solid #cbd5e1; border-radius: 12px; background: #f8fafc; }
+  </style>
+</head>
+<body>
+  <h1>Contoh HTML Standar MINOVA</h1>
+  <p>File ini memperlihatkan struktur metadata untuk tiga tipe soal dan stimulus bersama.</p>
+  <div class="note">
+    <strong>Catatan:</strong> Ini contoh fondasi format. Belum terhubung ke parser atau mesin ujian TKA MINOVA.
+    Metadata kunci jawaban tidak boleh dikirim utuh ke browser murid.
+  </div>
+</body>
+</html>
