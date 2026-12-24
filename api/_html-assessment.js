@@ -259,7 +259,7 @@ function publicAssessment(config) {
   return {
     schema_version: config.schema_version,
     content_type: config.content_type,
-    title: config.title,
+    title: textContent(config.title),
     subject: config.subject,
     grade: config.grade,
     duration_minutes: config.duration_minutes,
