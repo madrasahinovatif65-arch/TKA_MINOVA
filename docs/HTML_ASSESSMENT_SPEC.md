@@ -272,3 +272,17 @@ Batas dan keamanan:
 - Pemeriksaan tidak menyimpan, mengimpor, atau menerbitkan file.
 - File HTML biasa tetap berstatus `needs_review`; guru harus memeriksa kunci dan kelengkapan metadata.
 - Fitur ini belum mengubah format HTML asesmen menjadi kuis terstruktur yang dapat dinilai otomatis. Integrasi impor, penyimpanan terpisah untuk kunci, sanitasi HTML, dan viewer siswa terisolasi tetap menjadi tahap berikutnya.
+
+
+## Tahap 4 — impor dan pemisahan data
+
+Dashboard admin dapat mengimpor hasil parser ke koleksi terpisah `assessments/{id}` setelah guru mencentang konfirmasi pemeriksaan. Parser harus menghasilkan konfigurasi dan tidak boleh memiliki error; HTML biasa berstatus `needs_review` masih dapat diimpor setelah konfirmasi guru jika struktur/validasinya lengkap. Data disimpan sebagai `draft`, dengan kunci tetap berada di konfigurasi privat server.
+
+API admin:
+- `POST /api/assessments/import`: validasi, konfirmasi guru, kaitkan ke kelas, simpan draft, dan kembalikan ringkasan tanpa kunci.
+- `GET /api/assessments`: daftar ringkasan asesmen untuk admin.
+- `GET /api/assessments/{id}`: detail privat termasuk konfigurasi/kunci untuk admin.
+
+Proyeksi publik `publicAssessment` hanya mengeluarkan teks stimulus/prompt/opsi dan metadata tanpa kunci; markup stimulus diubah menjadi teks biasa. Helper `studentProjection` hanya menghasilkan data bila status record `published`. Belum ada endpoint publik atau penugasan murid pada tahap ini. HTML sumber tidak dijalankan atau disajikan kepada murid.
+
+Batas ukuran konfigurasi impor adalah 800 KiB agar dokumen asesmen tetap berada di bawah batas penyimpanan dokumen Firestore. Asesmen Draft belum dapat dikerjakan murid.
