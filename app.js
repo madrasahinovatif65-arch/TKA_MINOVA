@@ -20,6 +20,7 @@
       grades: 'Buku Nilai Siswa',
       quizzes: 'Manajemen Kuis & Token',
       attempts: 'Monitoring Hasil & Koreksi Esai',
+      teachers: 'Manajemen Akun Guru Mapel',
       'assessment-results': 'Hasil & Analisis Asesmen MINOVA',
       live: 'Manajemen Live Session (6 Digit)'
     };
@@ -35,7 +36,7 @@
        2. STATE GLOBAL (MURNI TANPA DATA DUMMY)
        ========================================================= */
     const APP = {
-      role: null,              // 'admin' | 'student' | 'public_token' | 'live_guest'
+      role: null,              // 'admin' | 'teacher' | 'student' | 'public_token' | 'live_guest'
       currentSection: 'overview',
       isDirty: false,
       lastSyncedAt: null,
@@ -67,6 +68,9 @@
       activeAttemptDetail: null,
       assessmentResultsList: [],
       assessmentResultsCurrent: null,
+      teachers: [],
+      teacherProfile: null,
+      teacherAssessments: [],
 
       // Admin Live Session state
       liveSessionsCache: [],
@@ -373,6 +377,10 @@
       importHtmlAssessment(html, classId, reviewed) { return this.request('/assessments/import', { method: 'POST', body: { html, classId, reviewed } }); },
       listHtmlAssessments() { return this.request('/assessments'); },
       getHtmlAssessmentResults(id) { return this.request(`/assessments/${encodeURIComponent(id)}/results`); },
+      listTeachers() { return this.request('/teachers'); },
+      createTeacher(payload) { return this.request('/teachers', { method: 'POST', body: payload }); },
+      updateTeacher(id, payload) { return this.request(`/teachers/${encodeURIComponent(id)}`, { method: 'PATCH', body: payload }); },
+      setAssessmentPublished(id, published) { return this.request(`/assessments/${encodeURIComponent(id)}/publish`, { method: 'POST', body: { published } }); },
 
       // --- Kuis HTML ---
       getQuizHtml(quizId) { return this.request(`/quiz/${encodeURIComponent(quizId)}/html`); },
@@ -430,6 +438,7 @@
     const VIEW_IDS = {
       auth: 'login-page',
       admin: 'admin-shell',
+      teacher: 'teacher-home',
       student: 'student-home',
       'quiz-runner': 'view-quiz-runner',
       'assessment-runner': 'view-assessment-runner',
@@ -473,6 +482,8 @@
         initAttemptsSection();
       } else if (sectionName === 'assessment-results' && typeof initAssessmentResultsSection === 'function') {
         initAssessmentResultsSection();
+      } else if (sectionName === 'teachers' && typeof initTeacherManagementSection === 'function') {
+        initTeacherManagementSection();
       } else if (sectionName === 'live' && typeof initLiveAdminSection === 'function') {
         initLiveAdminSection();
       }
@@ -791,6 +802,11 @@
           switchAdminSection('overview');
           await loadAdminState(true);
           showToast('Berhasil masuk sebagai Admin.', 'success');
+        } else if (user.role === 'teacher') {
+          APP.teacherProfile = { name: user.name || '', teacherId: user.teacherId };
+          switchView('teacher');
+          await loadTeacherPortal();
+          showToast('Berhasil masuk sebagai Guru Mapel.', 'success');
         } else if (user.role === 'student') {
           APP.studentProfile = {
             name: user.name || '',
@@ -821,6 +837,8 @@
         APP.role = null;
         APP.isDirty = false;
         APP.studentProfile = null;
+        APP.teacherProfile = null;
+        APP.teacherAssessments = [];
         APP.data = { classes: [], students: [], sessions: [], grades: [], quizzes: [] };
         APP.selectedClassId = null;
         APP.selectedSessionId = null;
@@ -881,6 +899,11 @@
           switchView('admin');
           switchAdminSection('overview');
           await loadAdminState(true);
+        } else if (role === 'teacher') {
+          APP.role = 'teacher';
+          APP.teacherProfile = me;
+          switchView('teacher');
+          await loadTeacherPortal();
         } else if (role === 'student') {
           APP.role = 'student';
           APP.studentProfile = me;
@@ -3659,6 +3682,76 @@
       $('assessment-results-empty').classList.toggle('hidden', analysis.participants.length > 0);
     }
 
+
+    async function initTeacherManagementSection() {
+      $('teacher-assignment-options').innerHTML = APP.data.classes.length ? APP.data.classes.map((klass) => `
+        <div class="teacher-assignment-class">
+          <strong>${esc(klass.name)}</strong>
+          <label><input type="checkbox" data-teacher-class="${esc(klass.id)}" data-teacher-subject="IND"> Bahasa Indonesia</label>
+          <label><input type="checkbox" data-teacher-class="${esc(klass.id)}" data-teacher-subject="MAT"> Matematika</label>
+        </div>`).join('') : '<p class="form-hint">Buat kelas terlebih dahulu sebelum menambahkan guru.</p>';
+      try { const response = await ApiClient.listTeachers(); APP.teachers = response.teachers || []; renderTeacherAccounts(); }
+      catch (err) { showToast(`Gagal memuat akun guru: ${err.message}`, 'error'); }
+    }
+    function renderTeacherAccounts() {
+      $('teacher-accounts-body').innerHTML = APP.teachers.map((teacher) => {
+        const assignments = (teacher.assignments || []).map((item) => {
+          const klass = APP.data.classes.find((c) => c.id === item.classId);
+          return `${klass?.name || item.classId} — ${item.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia'}`;
+        }).join('<br>');
+        return `<tr><td>${esc(teacher.name)}</td><td>${esc(teacher.username)}</td><td>${assignments}</td><td>${teacher.active ? '<span class="badge badge-success">Aktif</span>' : '<span class="badge badge-danger">Nonaktif</span>'}</td><td><button class="btn btn-outline btn-xs" data-teacher-toggle="${esc(teacher.id)}" data-active="${teacher.active ? 'true' : 'false'}">${teacher.active ? 'Nonaktifkan' : 'Aktifkan'}</button></td></tr>`;
+      }).join('');
+      $('teacher-accounts-empty').classList.toggle('hidden', APP.teachers.length > 0);
+    }
+    async function handleCreateTeacher(event) {
+      event.preventDefault();
+      const assignments = [...$('teacher-assignment-options').querySelectorAll('[data-teacher-class]:checked')]
+        .map((el) => ({ classId: el.dataset.teacherClass, subject: el.dataset.teacherSubject }));
+      const payload = { name: $('teacher-form-name').value.trim(), username: $('teacher-form-username').value.trim(), password: $('teacher-form-password').value, assignments };
+      const button = $('btn-create-teacher'); setButtonLoading(button, true, 'Menyimpan...');
+      try { await ApiClient.createTeacher(payload); $('form-create-teacher').reset(); await initTeacherManagementSection(); showToast('Akun guru berhasil dibuat.', 'success'); }
+      catch (err) { showToast(`Gagal membuat akun guru: ${err.message}`, 'error'); }
+      finally { setButtonLoading(button, false); }
+    }
+    async function loadTeacherPortal() {
+      $('teacher-portal-identity').textContent = APP.teacherProfile?.name || 'Guru Mapel';
+      $('teacher-assessments-grid').innerHTML = '<div class="alert alert-info">Memuat asesmen yang ditugaskan...</div>';
+      $('teacher-results-panel').classList.add('hidden');
+      try { const response = await ApiClient.listHtmlAssessments(); APP.teacherAssessments = response.assessments || []; renderTeacherAssessments(); }
+      catch (err) { $('teacher-assessments-grid').innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`; }
+    }
+    function renderTeacherAssessments() {
+      $('teacher-assessments-grid').innerHTML = APP.teacherAssessments.map((item) => `
+        <div class="card teacher-assessment-card">
+          <div class="card-title">${esc(item.title)}</div>
+          <div class="card-subtitle">${esc(item.className)} • ${item.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia'} • ${item.questionCount} soal</div>
+          <div><span class="badge ${item.status === 'published' ? 'badge-success' : 'badge-warning'}">${item.status === 'published' ? 'Terbit' : 'Draf'}</span></div>
+          <div class="teacher-assessment-actions">
+            <button class="btn btn-outline btn-sm" data-teacher-results="${esc(item.id)}">Lihat hasil</button>
+            <button class="btn btn-primary btn-sm" data-teacher-publish="${esc(item.id)}" data-published="${item.status === 'published' ? 'true' : 'false'}">${item.status === 'published' ? 'Tarik terbit' : 'Terbitkan'}</button>
+          </div>
+        </div>`).join('');
+      $('teacher-assessments-empty').classList.toggle('hidden', APP.teacherAssessments.length > 0);
+    }
+    async function loadTeacherResults(id) {
+      $('teacher-results-panel').classList.remove('hidden'); $('teacher-results-content').innerHTML = '<div class="alert alert-info">Memuat hasil asesmen...</div>';
+      try {
+        const result = await ApiClient.getHtmlAssessmentResults(id), a = result.analysis, s = a.summary;
+        const stats = [['Peserta', s.total], ['Mengumpulkan', s.submitted], ['Belum mengumpulkan', s.notSubmitted], ['Partisipasi', s.participationRate + '%'], ['Rata-rata', s.averageScore ?? '—']];
+        const statHtml = stats.map(([label, value]) => `<div class="card stat-card"><div class="stat-label">${esc(label)}</div><div class="stat-value">${esc(value)}</div></div>`).join('');
+        const studentRows = a.participants.map((p) => `<tr><td>${esc(p.number ?? '—')}</td><td>${esc(p.name)}</td><td>${p.status === 'submitted' ? 'Mengumpulkan' : p.status === 'in_progress' ? 'Mengerjakan' : 'Belum mulai'}</td><td>${p.score === null ? '—' : esc(p.score)}</td></tr>`).join('');
+        const questionRows = a.questions.map((q, i) => {
+          const rate = q.facilityIndex === null ? '—' : q.facilityIndex + '%';
+          const level = q.facilityIndex === null ? 'Belum dianalisis' : q.facilityIndex >= 70 ? 'Mudah' : q.facilityIndex >= 40 ? 'Sedang' : 'Sulit';
+          return `<tr><td>${i + 1}</td><td>${esc(q.prompt)}</td><td>${q.correctCount}/${s.submitted}</td><td>${esc(rate)}</td><td>${esc(level)}</td></tr>`;
+        }).join('');
+        $('teacher-results-content').innerHTML = `<h3>${esc(result.assessment.title)}</h3><div class="stats-grid">${statHtml}</div>
+          <h4>Rekap Siswa</h4><div class="table-wrap"><table><thead><tr><th>Absen</th><th>Nama</th><th>Status</th><th>Nilai</th></tr></thead><tbody>${studentRows}</tbody></table></div>
+          <h4>Analisis Butir Soal</h4><div class="table-wrap"><table><thead><tr><th>No.</th><th>Soal</th><th>Benar</th><th>Indeks</th><th>Kategori</th></tr></thead><tbody>${questionRows}</tbody></table></div>`;
+        $('teacher-results-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } catch (err) { $('teacher-results-content').innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`; }
+    }
+
     /* =========================================================
        19. PENGIKATAN SELURUH EVENT LISTENER & BOOTSTRAP
        ========================================================= */
@@ -3990,6 +4083,27 @@
         const regenBtn = e.target.closest('[data-regen-token]');
         if (regenBtn) generateSelectedTokens([regenBtn.dataset.regenToken]);
       });
+
+      $('form-create-teacher').addEventListener('submit', handleCreateTeacher);
+      $('teacher-accounts-body').addEventListener('click', async (e) => {
+        const button = e.target.closest('[data-teacher-toggle]'); if (!button) return;
+        const active = button.dataset.active !== 'true';
+        try { await ApiClient.updateTeacher(button.dataset.teacherToggle, { active }); await initTeacherManagementSection(); showToast(active ? 'Akun guru diaktifkan.' : 'Akun guru dinonaktifkan.', 'success'); }
+        catch (err) { showToast(err.message, 'error'); }
+      });
+      $('btn-teacher-refresh').addEventListener('click', loadTeacherPortal);
+      $('btn-teacher-logout').addEventListener('click', handleLogout);
+      $('teacher-assessments-grid').addEventListener('click', async (e) => {
+        const results = e.target.closest('[data-teacher-results]');
+        if (results) { await loadTeacherResults(results.dataset.teacherResults); return; }
+        const publish = e.target.closest('[data-teacher-publish]');
+        if (publish) {
+          const next = publish.dataset.published !== 'true';
+          try { await ApiClient.setAssessmentPublished(publish.dataset.teacherPublish, next); await loadTeacherPortal(); showToast(next ? 'Asesmen diterbitkan.' : 'Asesmen ditarik dari portal siswa.', 'success'); }
+          catch (err) { showToast(err.message, 'error'); }
+        }
+      });
+      $('btn-teacher-results-close').addEventListener('click', () => $('teacher-results-panel').classList.add('hidden'));
 
       // Hasil dan analisis asesmen MINOVA
       $('assessment-results-select').addEventListener('change', (e) => loadAssessmentResults(e.target.value));

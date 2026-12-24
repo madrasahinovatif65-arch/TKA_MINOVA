@@ -38,3 +38,13 @@ Tahap 5 menyediakan API dan viewer fullframe untuk asesmen MINOVA kelas 6.
 - Analisis butir menghitung jumlah benar dan indeks kemudahan dari peserta yang telah mengumpulkan. Kategori deskriptif: ≥70% mudah, 40–69,9% sedang, dan <40% sulit.
 - Rincian jawaban dan kunci hanya dikirim melalui endpoint admin untuk membantu koreksi dan refleksi.
 - Akses guru mapel belum diaktifkan karena sistem autentikasi saat ini baru memiliki role admin dan student.
+
+
+## Tahap 7 — Akun Guru Mapel dan Batas Akses
+- Admin membuat akun guru melalui panel **Akun Guru Mapel** dan menetapkan pasangan kelas–mata pelajaran (IND/MAT).
+- Username guru unik; kata sandi minimal 8 karakter disimpan sebagai hash scrypt dengan salt acak.
+- Admin dapat menonaktifkan akun untuk mencabut akses. Status dan penugasan diperiksa ulang di server.
+- Guru hanya melihat asesmen, menerbitkan/menarik publikasi, dan melihat hasil untuk pasangan kelas–mata pelajaran yang ditugaskan.
+- Guru tidak memiliki akses ke `GET/PUT /api/data`, PIN siswa, sesi live, manajemen kelas, atau akun guru lain.
+- Murid tetap hanya mengakses asesmen published milik kelasnya; proyeksi murid tidak menyertakan kunci.
+- Impor file HTML melalui antarmuka masih dikelola admin; endpoint impor juga memeriksa penugasan jika sesi guru menggunakannya.
