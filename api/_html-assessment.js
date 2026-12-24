@@ -160,13 +160,19 @@ function parseStandard(html) {
 }
 
 function parseSemantic(html) {
+  const rootAttrs = attributes((/<html\\b([^>]*)>/i.exec(html) || ['', ''])[1] || '');
+  const contentType = String(rootAttrs['data-content-type'] || 'EXAM').toUpperCase();
   const questionBlocks = markedElements(html, 'data-minova-question');
-  if (!questionBlocks.length) return null;
+  const materialBlocks = markedElements(html, 'data-minova-material');
+  if (!questionBlocks.length && !(contentType === 'MATERIAL' && materialBlocks.length)) return null;
   const stimuli = markedElements(html, 'data-minova-stimulus').map((el) => ({
     id: el.attrs['data-stimulus-id'] || '',
     type: el.attrs['data-stimulus-type'] || 'html',
     content: el.inner,
   }));
+  for (let i = 0; i < materialBlocks.length; i++) {
+    stimuli.push({ id: materialBlocks[i].attrs['data-material-id'] || 'MATERIAL-' + (i + 1), type: 'html', content: materialBlocks[i].inner });
+  }
   const questions = questionBlocks.map((block) => {
     const a = block.attrs;
     const type = String(a['data-question-type'] || '').toUpperCase();
