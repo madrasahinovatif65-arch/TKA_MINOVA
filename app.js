@@ -3053,8 +3053,9 @@
         if (remaining <= 0 && !state.submitting) {
           $('assessment-runner-time-alert').classList.remove('hidden');
           $('assessment-runner-answer').querySelectorAll('input,select,textarea').forEach((el) => { el.disabled = true; });
+          const timerId = state.timer;
           state.timer = null;
-          clearInterval(state.timer);
+          if (timerId) clearInterval(timerId);
           setTimeout(() => submitStudentAssessment(true), 1200);
         }
       };
