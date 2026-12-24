@@ -256,3 +256,5 @@ Contoh ringkas:
 ```
 
 Atribut kunci (`data-answer`) adalah metadata privat saat proses unggah. Jangan menampilkan file sumber apa adanya kepada murid. Hasil deteksi HTML biasa selalu berstatus `needs_review`, sekalipun seluruh field terbaca, karena guru harus mengonfirmasi hasil parsing. Jika pola HTML tidak memakai penanda semantik ini, parser mengembalikan status belum dikenali dan tidak membuat tebakan kunci.
+
+Materi HTML biasa dapat ditandai dengan `<main data-minova-material data-material-id="MATERI-1">...</main>` pada dokumen root yang memiliki `data-content-type="MATERIAL"`. Parser mengekstrak konten elemen tersebut sebagai materi kandidat; guru tetap harus memeriksanya.
