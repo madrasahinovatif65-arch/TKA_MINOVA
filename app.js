@@ -365,6 +365,7 @@
 
       // --- Pemeriksaan Asesmen HTML (khusus admin) ---
       inspectHtmlAssessment(html) { return this.request('/assessment/inspect', { method: 'POST', body: { html } }); },
+      importHtmlAssessment(html, classId, reviewed) { return this.request('/assessments/import', { method: 'POST', body: { html, classId, reviewed } }); },
 
       // --- Kuis HTML ---
       getQuizHtml(quizId) { return this.request(`/quiz/${encodeURIComponent(quizId)}/html`); },
@@ -2225,6 +2226,44 @@
       }
     }
 
+    async function importUploadedHtmlAssessment() {
+      const html = $('quiz-form-html').value || '';
+      const classId = $('quiz-form-class').value;
+      const reviewed = $('html-assessment-reviewed').checked;
+      const button = $('btn-import-html-assessment');
+      const output = $('html-assessment-import-result');
+      if (!html.trim()) { showToast('Muat file HTML terlebih dahulu.', 'warning'); return; }
+      if (!classId) { showToast('Pilih kelas tujuan terlebih dahulu.', 'warning'); return; }
+      if (!reviewed) { showToast('Centang konfirmasi bahwa isi dan kunci sudah diperiksa.', 'warning'); return; }
+      setButtonLoading(button, true, 'Mengimpor...');
+      output.classList.remove('hidden');
+      output.textContent = 'Menyimpan asesmen sebagai Draft...';
+      try {
+        const response = await ApiClient.importHtmlAssessment(html, classId, true);
+        const item = response.assessment || {};
+        output.textContent = [
+          'IMPOR BERHASIL — STATUS DRAFT',
+          'Judul: ' + (item.title || '-'),
+          'ID: ' + (item.id || '-'),
+          'Mata pelajaran: ' + (item.subject || '-'),
+          'Kelas: ' + (item.grade || '-'),
+          'Jumlah soal: ' + (item.questionCount ?? 0),
+          'Jumlah stimulus: ' + (item.stimulusCount ?? 0),
+          'Sumber: ' + (item.source || '-'),
+          'Kunci jawaban tersimpan di server dan tidak dikirim ke murid.',
+          'Asesmen belum dipublikasikan dan belum dapat dikerjakan murid.'
+        ].join('\\n');
+        showToast('Asesmen berhasil diimpor sebagai Draft.', 'success');
+      } catch (err) {
+        const inspection = err.payload?.inspection;
+        output.textContent = 'Impor gagal: ' + err.message +
+          (inspection?.errors?.length ? '\\n\\nKesalahan:\\n' + inspection.errors.join('\\n') : '');
+        showToast('Impor asesmen gagal: ' + err.message, 'error');
+      } finally {
+        setButtonLoading(button, false);
+      }
+    }
+
     async function inspectUploadedHtmlAssessment() {
       const html = $('quiz-form-html').value || '';
       const output = $('html-assessment-inspection');
@@ -3475,6 +3514,7 @@
       $('quiz-filter-status').addEventListener('change', renderQuizzes);
       $('quiz-filter-search').addEventListener('input', renderQuizzes);
       $('btn-inspect-html-assessment').addEventListener('click', inspectUploadedHtmlAssessment);
+      $('btn-import-html-assessment').addEventListener('click', importUploadedHtmlAssessment);
       $('btn-preview-html-inline').addEventListener('click', () => {
         previewHtmlString($('quiz-form-title').value || 'Pratinjau Kuis HTML', $('quiz-form-html').value);
       });
