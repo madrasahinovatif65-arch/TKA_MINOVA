@@ -2252,12 +2252,12 @@
           'Sumber: ' + (item.source || '-'),
           'Kunci jawaban tersimpan di server dan tidak dikirim ke murid.',
           'Asesmen belum dipublikasikan dan belum dapat dikerjakan murid.'
-        ].join('\\n');
+        ].join('\n');
         showToast('Asesmen berhasil diimpor sebagai Draft.', 'success');
       } catch (err) {
         const inspection = err.payload?.inspection;
         output.textContent = 'Impor gagal: ' + err.message +
-          (inspection?.errors?.length ? '\\n\\nKesalahan:\\n' + inspection.errors.join('\\n') : '');
+          (inspection?.errors?.length ? '\n\nKesalahan:\n' + inspection.errors.join('\n') : '');
         showToast('Impor asesmen gagal: ' + err.message, 'error');
       } finally {
         setButtonLoading(button, false);
