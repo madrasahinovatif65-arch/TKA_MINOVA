@@ -71,6 +71,34 @@ assert.equal(semantic.config.questions[0].prompt, 'Pertanyaan?');
 assert.ok(semantic.warnings.length);
 
 
+
+const semanticComplexHtml = \`<!doctype html>
+<html lang="id" data-subject="IND" data-grade="6" data-duration-minutes="25" data-content-type="EXAM">
+<head><title>HTML biasa dengan tiga tipe</title></head><body>
+<div data-minova-stimulus data-stimulus-id="ST-READ" data-stimulus-type="text">Teks bacaan bersama.</div>
+<section data-minova-question data-question-id="Q-MCMA" data-question-type="MCMA" data-structure="GROUP" data-stimulus-id="ST-READ" data-indicator="Memahami bacaan" data-cognitive-level="AP" data-points="2">
+  <p data-minova-prompt>Pilih dua jawaban yang tepat.</p>
+  <label data-option-id="A" data-answer="true">Pilihan A</label>
+  <label data-option-id="B">Pilihan B</label>
+  <label data-option-id="C" data-answer="true">Pilihan C</label>
+</section>
+<section data-minova-question data-question-id="Q-CAT" data-question-type="CATEGORY" data-structure="GROUP" data-stimulus-id="ST-READ" data-indicator="Mengevaluasi informasi" data-cognitive-level="R" data-points="2">
+  <p data-minova-prompt>Tentukan kategori pernyataan.</p>
+  <span data-minova-category data-category-id="TRUE">Benar</span>
+  <span data-minova-category data-category-id="FALSE">Salah</span>
+  <p data-minova-statement data-statement-id="S1" data-answer="TRUE">Pernyataan benar.</p>
+  <p data-minova-statement data-statement-id="S2" data-answer="FALSE">Pernyataan salah.</p>
+</section>
+</body></html>\`;
+const complex = parseHtml(semanticComplexHtml);
+assert.equal(complex.source, 'semantic');
+assert.equal(complex.status, 'needs_review');
+assert.deepEqual(complex.errors, []);
+assert.deepEqual(complex.config.questions[0].answer, ['A', 'C']);
+assert.equal(complex.config.questions[1].type, 'CATEGORY');
+assert.equal(complex.config.questions[1].statements[1].answer, 'FALSE');
+assert.equal(complex.config.questions[0].stimulus_id, complex.config.questions[1].stimulus_id);
+
 const materialHtml = \`<!doctype html>
 <html lang="id" data-subject="IND" data-grade="6" data-content-type="MATERIAL">
 <head><title>Materi Membaca</title></head>
