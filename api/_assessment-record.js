@@ -2,11 +2,12 @@
 
 const { publicAssessment } = require('./_html-assessment');
 
-function createRecord({ id, classId, parsed, sourceHash, createdAt, createdBy }) {
+function createRecord({ id, classId, className, parsed, sourceHash, createdAt, createdBy }) {
   if (!id || !classId || !parsed?.config || !sourceHash) throw new Error('Data asesmen tidak lengkap.');
   return {
     id,
     classId,
+    className: className || '',
     status: 'draft',
     source: parsed.source,
     sourceHash,
@@ -29,6 +30,7 @@ function adminSummary(record) {
   return {
     id: record.id,
     classId: record.classId,
+    className: record.className || '',
     status: record.status,
     source: record.source,
     reviewStatus: record.reviewStatus,
