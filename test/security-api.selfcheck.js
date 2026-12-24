@@ -85,6 +85,46 @@ function assessmentHtml(subject, key) {
   assert.equal(studentQuestion.answer, undefined, 'student assessment payload excludes answer keys');
   assert.equal(JSON.stringify(studentAssessment.data).includes('"answer"'), false,
     'student payload contains no answer-key property');
+  assert.equal(studentAssessment.data.assessment.questions[0].options[1].text, 'Pilihan B');
+
+  const unreviewed = await call('POST', '/api/assessments/import', {
+    classId: 'kelas-6a', reviewed: false, html: assessmentHtml('MAT', 'B'),
+  }, adminCookie);
+  assert.equal(unreviewed.status, 400, 'unreviewed HTML cannot be imported');
+
+  const studentList = await call('GET', '/api/student/assessments', null, studentCookie);
+  assert.equal(studentList.status, 200);
+  assert.deepEqual(studentList.data.assessments.map((item) => item.id), [matId],
+    'student sees only published assessments for own class');
+  const studentStart = await call('GET', '/api/student/assessment/' + matId, null, studentCookie);
+  assert.equal(studentStart.status, 200);
+  assert.equal(studentStart.data.assessment.questions[0].answer, undefined,
+    'answer key is excluded from student question projection');
+  assert.equal(JSON.stringify(studentStart.data).includes('"answer"'), false,
+    'answer key and scoring metadata are not exposed in student start response');
+  const repeatedStart = await call('GET', '/api/student/assessment/' + matId, null, studentCookie);
+  assert.equal(repeatedStart.data.deadline, studentStart.data.deadline,
+    'reopening assessment does not reset server deadline');
+
+  const submission = await call('POST', '/api/student/assessment/' + matId, {
+    responses: { 'Q-1': 'B' },
+  }, studentCookie);
+  assert.equal(submission.status, 201);
+  assert.equal(submission.data.result.score, 100, 'server calculates the score from stored answer key');
+  assert.equal((await call('POST', '/api/student/assessment/' + matId, {
+    responses: { 'Q-1': 'A' },
+  }, studentCookie)).status, 409, 'duplicate assessment submission is rejected');
+  const studentAfterSubmit = await call('GET', '/api/student/assessments', null, studentCookie);
+  assert.equal(studentAfterSubmit.data.assessments[0].submitted, true);
+  assert.equal(studentAfterSubmit.data.assessments[0].result.score, 100);
+
+  const teacherResults = await call('GET', '/api/assessments/' + matId + '/results', null, teacherCookie);
+  assert.equal(teacherResults.status, 200, 'assigned teacher can view assessment results');
+  assert.equal(teacherResults.data.analysis.participants[0].attempt.score, 100);
+  assert.equal((await call('GET', '/api/assessments/' + indId + '/results', null, teacherCookie)).status, 403,
+    'teacher cannot view results for an unassigned subject');
+  const adminResults = await call('GET', '/api/assessments/' + matId + '/results', null, adminCookie);
+  assert.equal(adminResults.status, 200, 'admin can view assessment results');
 
   const limitedIp = '192.0.2.99';
   let last;
