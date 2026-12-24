@@ -3059,8 +3059,8 @@
           setTimeout(() => submitStudentAssessment(true), 1200);
         }
       };
-      tick();
       APP.assessmentRunner.timer = setInterval(tick, 1000);
+      tick();
     }
 
     async function submitStudentAssessment(auto = false) {
