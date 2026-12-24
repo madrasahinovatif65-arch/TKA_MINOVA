@@ -86,7 +86,7 @@ assert.ok(semantic.warnings.length);
 
 
 
-const semanticComplexHtml = \`<!doctype html>
+const semanticComplexHtml = `<!doctype html>
 <html lang="id" data-subject="IND" data-grade="6" data-duration-minutes="25" data-content-type="EXAM">
 <head><title>HTML biasa dengan tiga tipe</title></head><body>
 <div data-minova-stimulus data-stimulus-id="ST-READ" data-stimulus-type="text">Teks bacaan bersama.</div>
@@ -103,7 +103,7 @@ const semanticComplexHtml = \`<!doctype html>
   <p data-minova-statement data-statement-id="S1" data-answer="TRUE">Pernyataan benar.</p>
   <p data-minova-statement data-statement-id="S2" data-answer="FALSE">Pernyataan salah.</p>
 </section>
-</body></html>\`;
+</body></html>`;
 const complex = parseHtml(semanticComplexHtml);
 assert.equal(complex.source, 'semantic');
 assert.equal(complex.status, 'needs_review');
@@ -113,11 +113,11 @@ assert.equal(complex.config.questions[1].type, 'CATEGORY');
 assert.equal(complex.config.questions[1].statements[1].answer, 'FALSE');
 assert.equal(complex.config.questions[0].stimulus_id, complex.config.questions[1].stimulus_id);
 
-const materialHtml = \`<!doctype html>
+const materialHtml = `<!doctype html>
 <html lang="id" data-subject="IND" data-grade="6" data-content-type="MATERIAL">
 <head><title>Materi Membaca</title></head>
 <body><main data-minova-material data-material-id="MAT-READ-1"><h1>Ide Pokok</h1><p>Materi pembelajaran.</p></main></body>
-</html>\`;
+</html>`;
 const material = parseHtml(materialHtml);
 assert.equal(material.source, 'semantic');
 assert.equal(material.status, 'needs_review');
