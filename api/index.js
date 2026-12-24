@@ -393,7 +393,7 @@ async function handler(req, res) {
       return reply(res, 200, { assessments: items.map((item) => assessmentRecords.adminSummary(item.value)).filter(Boolean) });
     }
 
-    const assessmentPublish = pathname.match(/^\\/api\\/assessments\\/(asm_[A-Za-z0-9-]{1,80})\\/publish$/);
+    const assessmentPublish = pathname.match(/^\/api\/assessments\/(asm_[A-Za-z0-9-]{1,80})\/publish$/);
     if (assessmentPublish) {
       if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin yang boleh menerbitkan asesmen.' });
       if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
@@ -438,7 +438,7 @@ async function handler(req, res) {
       return reply(res, 200, { assessments });
     }
 
-    const studentAssessment = pathname.match(/^\\/api\\/student\\/assessment\\/(asm_[A-Za-z0-9-]{1,80})$/);
+    const studentAssessment = pathname.match(/^\/api\/student\/assessment\/(asm_[A-Za-z0-9-]{1,80})$/);
     if (studentAssessment) {
       if (!me || me.role !== 'student') return reply(res, 403, { error: 'Hanya murid.' });
       const record = await db.get(assessmentPath(studentAssessment[1]));
