@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { parseHtml, validateConfig, publicAssessment } = require('../api/_html-assessment.js');
+const assessmentRecords = require('../api/_assessment-record.js');
 
 const config = {
   schema_version: '1.0',
@@ -45,6 +46,19 @@ assert.equal(publicData.questions[0].answer, undefined, 'MCQ key must not be pro
 assert.equal(publicData.questions[1].answer, undefined, 'MCMA key must not be projected');
 assert.equal(publicData.questions[2].statements[0].answer, undefined, 'CATEGORY keys must not be projected');
 assert.equal(publicData.questions[1].options[0].text, 'Satu');
+assert.equal(publicData.stimuli[0].content, 'Bacalah stimulus.', 'student projection must expose text, not raw HTML');
+const record = assessmentRecords.createRecord({
+  id: 'asm_test-1', classId: 'class-6', parsed: standard, sourceHash: 'a'.repeat(64), createdAt: 123, createdBy: 'admin',
+});
+assert.equal(record.status, 'draft');
+assert.equal(record.config.questions[0].answer[0], 'A', 'private record retains answer key');
+assert.equal(assessmentRecords.adminSummary(record).questionCount, 3);
+assert.equal(assessmentRecords.studentProjection(record), null, 'draft assessments are never student-visible');
+const publishedProjection = assessmentRecords.studentProjection({ ...record, status: 'published' });
+assert.equal(publishedProjection.assessment.questions[0].answer, undefined, 'student projection strips MCQ key');
+assert.equal(publishedProjection.assessment.questions[2].statements[0].answer, undefined, 'student projection strips CATEGORY key');
+assert.equal(publishedProjection.assessment.stimuli[0].content, 'Bacalah stimulus.');
+
 
 const duplicate = structuredClone(config);
 duplicate.questions[1].answer = ['A', 'A'];
