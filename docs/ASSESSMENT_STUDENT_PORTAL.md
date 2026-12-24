@@ -48,3 +48,13 @@ Tahap 5 menyediakan API dan viewer fullframe untuk asesmen MINOVA kelas 6.
 - Guru tidak memiliki akses ke `GET/PUT /api/data`, PIN siswa, sesi live, manajemen kelas, atau akun guru lain.
 - Murid tetap hanya mengakses asesmen published milik kelasnya; proyeksi murid tidak menyertakan kunci.
 - Impor file HTML melalui antarmuka masih dikelola admin; endpoint impor juga memeriksa penugasan jika sesi guru menggunakannya.
+
+
+## Tahap 8 — Penguatan Keamanan dan Pengujian
+- Endpoint login membatasi percobaan berdasarkan identitas akun dan alamat IP dalam jendela tetap 15 menit.
+- Batas akun: 10 percobaan per 15 menit. Batas IP: 300 percobaan per 15 menit agar satu jaringan sekolah tidak mudah memblokir seluruh murid yang berbagi koneksi.
+- Slot percobaan disimpan dengan operasi create-only (precondition exists=false) pada Firestore, bukan penghitung memori per-instance. Identitas pembatas disimpan sebagai digest, bukan teks mentah.
+- Respons saat batas tercapai menggunakan HTTP 429 dan header Retry-After: 900.
+- Self-check baru menguji reservasi slot serentak, kedaluwarsa jendela, batas akses lintas role, penyaringan asesmen sesuai penugasan guru, dan proyeksi asesmen murid tanpa properti kunci jawaban.
+- Jalankan seluruh pemeriksaan dengan npm test; workflow GitHub Actions juga memeriksa sintaks modul pembatas login.
+- Catatan: pembatas menggunakan fixed window 15 menit; ini bukan sistem deteksi bot adaptif atau CAPTCHA. Pengujian integrasi berjalan pada penyimpanan memori lokal; pengujian Firestore produksi dan browser end-to-end tetap perlu dilakukan sebelum rilis.
