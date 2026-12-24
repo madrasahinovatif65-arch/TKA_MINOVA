@@ -584,6 +584,64 @@
   </section>
 
   <!-- =========================================================
+       VIEW 4: FULLFRAME TKA MINOVA ASSESSMENT VIEWER
+       ========================================================= -->
+  <section id="view-assessment-runner" class="hidden assessment-view">
+    <header class="student-header assessment-topbar">
+      <div>
+        <div id="assessment-runner-title" class="assessment-title">Asesmen MINOVA</div>
+        <div id="assessment-runner-meta" class="assessment-meta">Kelas 6</div>
+      </div>
+      <div class="assessment-top-actions">
+        <div id="assessment-runner-timer-pill" class="timer-pill">
+          <span>⏱</span><span id="assessment-runner-timer">--:--</span>
+        </div>
+        <button id="assessment-runner-exit" class="btn btn-outline btn-sm">Keluar</button>
+      </div>
+    </header>
+    <main class="assessment-main">
+      <div id="assessment-runner-time-alert" class="alert alert-danger hidden">
+        Waktu pengerjaan berakhir. Jawaban sedang dikirim ke server.
+      </div>
+      <div id="assessment-runner-content" class="assessment-layout">
+        <aside class="card assessment-sidebar">
+          <div class="card-title">Navigasi Soal</div>
+          <div id="assessment-runner-progress" class="card-subtitle">0 dari 0 soal terjawab</div>
+          <div class="progress-track"><div id="assessment-runner-progress-fill" class="progress-fill" style="width:0%;"></div></div>
+          <div id="assessment-runner-nav" class="q-nav-grid assessment-nav"></div>
+          <div class="form-hint" style="margin-top:12px;">Pilih nomor untuk berpindah soal.</div>
+        </aside>
+        <section class="card assessment-question-card">
+          <div class="assessment-question-head">
+            <span id="assessment-runner-number" class="badge badge-primary">Soal 1</span>
+            <span id="assessment-runner-points" class="badge badge-muted">1 poin</span>
+          </div>
+          <div id="assessment-runner-stimulus-wrap" class="assessment-stimulus hidden">
+            <div class="assessment-stimulus-label">Bacaan / Stimulus</div>
+            <div id="assessment-runner-stimulus" class="assessment-stimulus-content"></div>
+          </div>
+          <div id="assessment-runner-prompt" class="assessment-prompt"></div>
+          <div id="assessment-runner-answer" class="assessment-answer"></div>
+          <div class="assessment-footer">
+            <button id="assessment-runner-prev" class="btn btn-outline">← Sebelumnya</button>
+            <div class="assessment-footer-right">
+              <button id="assessment-runner-next" class="btn btn-primary">Berikutnya →</button>
+              <button id="assessment-runner-submit" class="btn btn-gold hidden">Kumpulkan Jawaban</button>
+            </div>
+          </div>
+        </section>
+      </div>
+      <section id="assessment-runner-result" class="card assessment-result hidden">
+        <div class="badge badge-success">Terkirim</div>
+        <h2>Asesmen berhasil dikumpulkan</h2>
+        <div class="assessment-result-score" id="assessment-result-score">—</div>
+        <p id="assessment-result-detail">Jawaban Anda sudah tersimpan.</p>
+        <button id="assessment-runner-back" class="btn btn-primary">Kembali ke Portal Siswa</button>
+      </section>
+    </main>
+  </section>
+
+  <!-- =========================================================
        VIEW 4: QUIZ RUNNER (STRUCTURED & HTML + COUNTDOWN TIMER)
        ========================================================= -->
   <section id="view-quiz-runner" class="hidden" style="min-height:100vh; display:flex; flex-direction:column;">
