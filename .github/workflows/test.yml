@@ -25,5 +25,6 @@ jobs:
           node --check api/index.js
           node --check api/_firestore.js
           node --check api/_assessment-runtime.js
+          node --check api/_teacher-auth.js
       - name: Run self-checks
         run: npm test
