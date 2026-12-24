@@ -22,6 +22,21 @@ const db = {
     memory.set(key, value);
     if (hasDb()) await store.setJson(key, value);
   },
+  async create(key, value) {
+    if (!hasDb()) {
+      if (memory.has(key)) return false;
+      memory.set(key, value);
+      return true;
+    }
+    try {
+      await store.createJson(key, value);
+      memory.set(key, value);
+      return true;
+    } catch (error) {
+      if (error.status === 409 || error.status === 412) return false;
+      throw error;
+    }
+  },
   async list(key) {
     return hasDb() ? store.listJson(key) : [];
   },
@@ -70,8 +85,9 @@ const quizAttemptPath = (classId, quizId, studentId) => `quizAttempts/${classId}
 const quizTokenPath = (digest) => `quizTokens/${digest}`;
 const quizHtmlPath = (quizId) => `quizHtml/${quizId}`;
 const assessmentPath = (assessmentId) => `assessments/${assessmentId}`;
-const assessmentAttemptPath = (assessmentId, studentId) => `assessmentAttempts/${assessmentId}/${studentId}`;
-const assessmentStartPath = (assessmentId, studentId) => `assessmentStarts/${assessmentId}/${studentId}`;
+const assessmentStudentKey = (assessmentId, studentId) => crypto.createHash('sha256').update(`${assessmentId}:${studentId}`).digest('hex');
+const assessmentAttemptPath = (assessmentId, studentId) => `assessmentAttempts/${assessmentStudentKey(assessmentId, studentId)}`;
+const assessmentStartPath = (assessmentId, studentId) => `assessmentStarts/${assessmentStudentKey(assessmentId, studentId)}`;
 const quizStartPath = (classId, quizId, studentId) => `quizStarts/${classId}/${quizId}/${studentId}`;
 const QUIZ_GRACE_MS = 30 * 1000;
 const hasHtml = (quiz) => Boolean(quiz && (quiz.html || quiz.hasHtml));
@@ -451,8 +467,9 @@ async function handler(req, res) {
         let start = await db.get(assessmentStartPath(record.id, me.studentId));
         if (!start?.deadline) {
           const now = Date.now();
-          start = { startedAt: now, deadline: now + Math.max(1, Number(record.config.duration_minutes) || 30) * 60000 };
-          await db.set(assessmentStartPath(record.id, me.studentId), start);
+          const proposed = { startedAt: now, deadline: now + Math.max(1, Number(record.config.duration_minutes) || 30) * 60000 };
+          await db.create(assessmentStartPath(record.id, me.studentId), proposed);
+          start = await db.get(assessmentStartPath(record.id, me.studentId));
         }
         const projection = assessmentRecords.studentProjection(record);
         return reply(res, 200, { assessment: projection.assessment, submitted: Boolean(existing), result: assessmentRuntime.studentAttempt(existing), deadline: start.deadline });
@@ -472,7 +489,8 @@ async function handler(req, res) {
         studentName: me.name, responses: graded.results, earned: graded.earned,
         maximum: graded.maximum, score: graded.score, submittedAt: Date.now(),
       };
-      await db.set(attemptPath, attempt);
+      const created = await db.create(attemptPath, attempt);
+      if (!created) return reply(res, 409, { error: 'Jawaban asesmen ini sudah dikirim.' });
       return reply(res, 201, { ok: true, result: assessmentRuntime.studentAttempt(attempt) });
     }
 
