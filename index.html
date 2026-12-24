@@ -950,6 +950,11 @@
               <input id="quiz-form-html-file" type="file" accept=".html,.htm,text/html" class="form-control" style="padding:7px 10px;" />
               <div class="form-hint">Opsional — file dimuat ke editor di bawah (maks 900 KB).</div>
             </div>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:10px 0;">
+              <button type="button" id="btn-inspect-html-assessment" class="btn btn-primary btn-sm">Periksa Struktur &amp; Kunci</button>
+              <span class="form-hint">Pemeriksaan hanya untuk admin; file tidak dijalankan atau disimpan oleh fitur ini.</span>
+            </div>
+            <pre id="html-assessment-inspection" class="hidden" style="white-space:pre-wrap; overflow-wrap:anywhere; max-height:340px; overflow:auto; padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-muted); font:12px/1.55 ui-monospace,monospace;"></pre>
             <div class="form-group">
               <label for="quiz-form-html">Kode HTML Kuis</label>
               <textarea id="quiz-form-html" class="form-control mono" rows="12" placeholder="<!DOCTYPE html>..."></textarea>
