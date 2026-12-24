@@ -1,0 +1,97 @@
+'use strict';
+const assert = require('node:assert/strict');
+process.env.SESSION_SECRET = 'security-api-test-session-secret';
+process.env.ADMIN_PASSWORD = 'admin-test-password';
+process.env.ADMIN_USERNAME = 'admin';
+const handler = require('../api/index');
+
+async function call(method, url, body, cookie, ip = '192.0.2.20') {
+  const req = { method, url, body, headers: { 'x-real-ip': ip, ...(cookie ? { cookie } : {}) } };
+  const res = {
+    headers: {}, statusCode: 0, headersSent: false, body: '',
+    writeHead(status, headers) { this.statusCode = status; this.headers = headers; this.headersSent = true; },
+    end(value) { this.body = value || ''; },
+  };
+  await handler(req, res);
+  return { status: res.statusCode, headers: res.headers, data: res.body ? JSON.parse(res.body) : null };
+}
+const cookieOf = (response) => String(response.headers['Set-Cookie'] || '').split(';')[0];
+
+function assessmentHtml(subject, key) {
+  const config = {
+    schema_version: '1.0', content_type: 'EXAM', title: 'Uji Keamanan ' + subject,
+    subject, grade: 6, duration_minutes: 20, stimuli: [],
+    questions: [{
+      id: 'Q-1', type: 'MCQ', structure: 'SINGLE', prompt: 'Berapakah hasil uji?',
+      options: [{ id: 'A', text: 'Pilihan A' }, { id: 'B', text: 'Pilihan B' }],
+      answer: [key], indicator: 'Memahami informasi', cognitive_level: 'KU', points: 1, scoring: 'EXACT',
+    }],
+  };
+  return '<!doctype html><html lang="id"><head><title>Uji</title></head><body><script type="application/json" id="minova-config">' +
+    JSON.stringify(config) + '</script></body></html>';
+}
+
+(async () => {
+  const adminLogin = await call('POST', '/api/login', { identifier: 'admin', credential: 'admin-test-password' }, null, '192.0.2.1');
+  assert.equal(adminLogin.status, 200);
+  const adminCookie = cookieOf(adminLogin);
+
+  const state = await call('PUT', '/api/data', {
+    classes: [{ id: 'kelas-6a', name: 'Kelas 6A', students: [{ id: 'murid01', name: 'Murid Satu', number: 1, pin: '1234' }] }],
+    quizzes: [], grades: [],
+  }, adminCookie);
+  assert.equal(state.status, 200);
+
+  const teacherCreate = await call('POST', '/api/teachers', {
+    username: 'guru.mat', name: 'Guru Matematika', password: 'password-guru-2026',
+    assignments: [{ classId: 'kelas-6a', subject: 'MAT' }],
+  }, adminCookie);
+  assert.equal(teacherCreate.status, 201);
+  assert.equal(teacherCreate.data.teacher.passwordHash, undefined, 'teacher password hash is never returned');
+
+  const matImport = await call('POST', '/api/assessments/import', {
+    classId: 'kelas-6a', reviewed: true, html: assessmentHtml('MAT', 'B'),
+  }, adminCookie);
+  const indImport = await call('POST', '/api/assessments/import', {
+    classId: 'kelas-6a', reviewed: true, html: assessmentHtml('IND', 'A'),
+  }, adminCookie);
+  assert.equal(matImport.status, 201);
+  assert.equal(indImport.status, 201);
+  const matId = matImport.data.assessment.id, indId = indImport.data.assessment.id;
+
+  const teacherLogin = await call('POST', '/api/login', { identifier: 'guru.mat', credential: 'password-guru-2026' }, null, '192.0.2.2');
+  assert.equal(teacherLogin.status, 200);
+  const teacherCookie = cookieOf(teacherLogin);
+  assert.equal((await call('GET', '/api/data', null, teacherCookie)).status, 403);
+  assert.equal((await call('GET', '/api/teachers', null, teacherCookie)).status, 403);
+  const teacherList = await call('GET', '/api/assessments', null, teacherCookie);
+  assert.equal(teacherList.status, 200);
+  assert.deepEqual(teacherList.data.assessments.map((item) => item.id), [matId],
+    'teacher sees only assessments in assigned class and subject');
+  assert.equal((await call('POST', '/api/assessments/' + indId + '/publish', { published: true }, teacherCookie)).status, 403,
+    'teacher cannot publish an unassigned subject assessment');
+  assert.equal((await call('POST', '/api/assessments/' + matId + '/publish', { published: true }, teacherCookie)).status, 200,
+    'teacher may publish an assigned assessment');
+
+  const studentLogin = await call('POST', '/api/login', { identifier: 'murid01', credential: '1234' }, null, '192.0.2.3');
+  assert.equal(studentLogin.status, 200);
+  const studentCookie = cookieOf(studentLogin);
+  assert.equal((await call('GET', '/api/data', null, studentCookie)).status, 403);
+  assert.equal((await call('GET', '/api/teachers', null, studentCookie)).status, 403);
+  assert.equal((await call('GET', '/api/assessments', null, studentCookie)).status, 403);
+  const studentAssessment = await call('GET', '/api/student/assessment/' + matId, null, studentCookie);
+  assert.equal(studentAssessment.status, 200);
+  const studentQuestion = studentAssessment.data.assessment.questions[0];
+  assert.equal(studentQuestion.answer, undefined, 'student assessment payload excludes answer keys');
+  assert.equal(JSON.stringify(studentAssessment.data).includes('"answer"'), false,
+    'student payload contains no answer-key property');
+
+  const limitedIp = '192.0.2.99';
+  let last;
+  for (let i = 0; i < 21; i += 1) {
+    last = await call('POST', '/api/login', { identifier: 'unknown.user', credential: 'wrong' }, null, limitedIp);
+  }
+  assert.equal(last.status, 429, 'login requests are throttled after the configured attempt limit');
+  assert.equal(last.headers['Retry-After'], '900');
+  console.log('self-check passed: admin/teacher/student API boundaries and student answer-key projection');
+})().catch((error) => { console.error(error); process.exitCode = 1; });
