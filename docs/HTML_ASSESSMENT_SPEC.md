@@ -220,3 +220,39 @@ Karena itu, implementasi harus memperluas model secara kompatibel dan menambahka
 - Parser tidak menebak data yang tidak tersedia.
 - HTML biasa dengan metadata tidak lengkap masuk status pemeriksaan, bukan otomatis diterbitkan.
 - Konten lama tetap dapat dibaca selama proses transisi.
+
+
+## 12. Kontrak atribut semantik untuk HTML biasa
+
+Parser v1 tidak mencoba menebak struktur dari tampilan visual atau menjalankan JavaScript. HTML biasa dapat menyediakan penanda berikut agar MINOVA dapat membuat kandidat data:
+
+- Elemen root `<html>`: `data-subject="IND|MAT"`, `data-grade="6"`, `data-duration-minutes="30"`, `data-content-type="EXAM|PRACTICE|MATERIAL"`.
+- Stimulus: elemen kontainer dengan `data-minova-stimulus`, `data-stimulus-id`, dan opsional `data-stimulus-type`.
+- Butir: elemen kontainer dengan `data-minova-question`, `data-question-id`, `data-question-type`, `data-structure`, `data-stimulus-id`, `data-indicator`, `data-cognitive-level`, dan `data-points`.
+- Prompt: elemen di dalam butir dengan `data-minova-prompt`.
+- Opsi MCQ/MCMA: elemen di dalam butir dengan `data-option-id`; opsi benar diberi `data-answer="true"`.
+- Kategori: elemen di dalam butir dengan `data-minova-category` dan `data-category-id`.
+- Pernyataan CATEGORY: elemen dengan `data-minova-statement`, `data-statement-id`, dan `data-answer="<category-id>"`.
+
+Contoh ringkas:
+
+```html
+<html lang="id" data-subject="MAT" data-grade="6"
+      data-duration-minutes="30" data-content-type="EXAM">
+  <body>
+    <section data-minova-stimulus data-stimulus-id="ST-1">
+      Stimulus bersama untuk beberapa soal.
+    </section>
+    <section data-minova-question data-question-id="MAT-1"
+             data-question-type="MCQ" data-structure="GROUP"
+             data-stimulus-id="ST-1" data-indicator="Operasi hitung"
+             data-cognitive-level="AP" data-points="1">
+      <p data-minova-prompt>Berapakah 6 x 7?</p>
+      <label data-option-id="A">36</label>
+      <label data-option-id="B" data-answer="true">42</label>
+    </section>
+  </body>
+</html>
+```
+
+Atribut kunci (`data-answer`) adalah metadata privat saat proses unggah. Jangan menampilkan file sumber apa adanya kepada murid. Hasil deteksi HTML biasa selalu berstatus `needs_review`, sekalipun seluruh field terbaca, karena guru harus mengonfirmasi hasil parsing. Jika pola HTML tidak memakai penanda semantik ini, parser mengembalikan status belum dikenali dan tidak membuat tebakan kunci.
