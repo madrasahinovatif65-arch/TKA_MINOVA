@@ -70,6 +70,20 @@ assert.equal(semantic.config.questions[0].answer[0], 'A');
 assert.equal(semantic.config.questions[0].prompt, 'Pertanyaan?');
 assert.ok(semantic.warnings.length);
 
+
+const materialHtml = \`<!doctype html>
+<html lang="id" data-subject="IND" data-grade="6" data-content-type="MATERIAL">
+<head><title>Materi Membaca</title></head>
+<body><main data-minova-material data-material-id="MAT-READ-1"><h1>Ide Pokok</h1><p>Materi pembelajaran.</p></main></body>
+</html>\`;
+const material = parseHtml(materialHtml);
+assert.equal(material.source, 'semantic');
+assert.equal(material.status, 'needs_review');
+assert.equal(material.config.content_type, 'MATERIAL');
+assert.equal(material.config.stimuli[0].id, 'MAT-READ-1');
+assert.equal(material.config.questions.length, 0);
+assert.deepEqual(material.errors, []);
+
 const unknown = parseHtml('<html><head><title>Tanpa metadata</title></head><body><p>Materi</p></body></html>');
 assert.equal(unknown.status, 'needs_review');
 assert.equal(unknown.config, null);
