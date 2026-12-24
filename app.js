@@ -73,6 +73,8 @@
       // Student Portal state
       studentProfile: null,
       studentQuizzes: [],
+      studentAssessments: [],
+      assessmentRunner: { active: false, assessment: null, answers: {}, currentIndex: 0, deadline: null, timer: null, submitting: false, submitted: false },
       studentHistory: [],
 
       // Quiz Runner state (Structured & HTML)
@@ -402,6 +404,12 @@
         return this.request(`/student/quiz/${encodeURIComponent(quizId)}`, { method: 'POST', body: payload });
       },
 
+      getStudentAssessments() { return this.request('/student/assessments'); },
+      getStudentAssessment(id) { return this.request(`/student/assessment/${encodeURIComponent(id)}`); },
+      submitStudentAssessment(id, responses) {
+        return this.request(`/student/assessment/${encodeURIComponent(id)}`, { method: 'POST', body: { responses } });
+      },
+
       // --- Live Session HTML (kode 6 digit) ---
       createLiveSession(payload) { return this.request('/sessions', { method: 'POST', body: payload }); },
       getLiveSession(code) { return this.request(`/join/${encodeURIComponent(code)}`); },
@@ -419,6 +427,7 @@
       admin: 'admin-shell',
       student: 'student-home',
       'quiz-runner': 'view-quiz-runner',
+      'assessment-runner': 'view-assessment-runner',
       'live-runner': 'view-live-runner'
     };
 
@@ -2812,11 +2821,21 @@
       const btn = $('btn-student-refresh');
       setButtonLoading(btn, true, 'Memuat...');
       try {
-        const res = await ApiClient.getStudentQuizzes();
+        const [quizResult, assessmentResult] = await Promise.allSettled([
+          ApiClient.getStudentQuizzes(),
+          ApiClient.getStudentAssessments()
+        ]);
+        const res = quizResult.status === 'fulfilled' ? quizResult.value : { quizzes: [] };
         APP.studentQuizzes = Array.isArray(res) ? res : (res?.quizzes || []);
+        APP.studentAssessments = assessmentResult.status === 'fulfilled'
+          ? (assessmentResult.value?.assessments || []) : [];
+        if (quizResult.status === 'rejected' && assessmentResult.status === 'rejected') throw quizResult.reason;
         const stu = res?.student || {};
         const p = APP.studentProfile || {};
         APP.studentProfile = { ...p, ...stu };
+        if (assessmentResult.status === 'rejected' && assessmentResult.reason?.status !== 404) {
+          console.warn('Daftar asesmen MINOVA belum dapat dimuat:', assessmentResult.reason);
+        }
         const nameLabel = `${APP.studentProfile.name || p.name || 'Siswa'} (Absen ${APP.studentProfile.number ?? p.number ?? '-'})`;
         const clsLabel = APP.studentProfile.className || APP.studentProfile.class_name || '';
         $('student-portal-identity').textContent = `${nameLabel}${clsLabel ? ` • ${clsLabel}` : ''}`;
@@ -2838,17 +2857,19 @@
       const grid = $('student-quizzes-grid');
       const qEmpty = $('student-quizzes-empty');
       const list = APP.studentQuizzes || [];
-      const doneCount = list.filter((q) => q.submitted).length;
-      $('student-stat-available').textContent = list.length;
+      const assessments = APP.studentAssessments || [];
+      const doneCount = list.filter((q) => q.submitted).length + assessments.filter((q) => q.submitted).length;
+      const totalCount = list.length + assessments.length;
+      $('student-stat-available').textContent = totalCount;
       $('student-stat-done').textContent = doneCount;
 
-      if (list.length === 0) {
+      if (totalCount === 0) {
         grid.innerHTML = '';
         qEmpty.classList.remove('hidden');
         return;
       }
       qEmpty.classList.add('hidden');
-      grid.innerHTML = list.map((q) => {
+      const legacyCards = list.map((q) => {
         const id = q.id || q.quizId || q.quiz_id;
         const submitted = Boolean(q.submitted);
         const dur = q.duration ?? q.durationMinutes ?? 30;
@@ -2875,6 +2896,34 @@
           </article>
         `;
       }).join('');
+      const assessmentCards = assessments.map((item) => {
+        const done = Boolean(item.submitted);
+        const subject = item.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia';
+        const typeLabel = item.contentType === 'EXAM' ? 'Ujian' : 'Latihan';
+        return `
+          <article class="quiz-card assessment-card">
+            <div style="display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap;">
+              <span class="badge badge-primary">Asesmen MINOVA</span>
+              <span class="badge ${done ? 'badge-success' : 'badge-gold'}">${done ? 'Selesai' : typeLabel}</span>
+            </div>
+            <div>
+              <div class="quiz-card-title">${esc(item.title || 'Asesmen')}</div>
+              <div class="quiz-card-meta" style="margin-top:5px;">
+                <span>${esc(subject)}</span><span>${esc(item.questionCount)} soal</span>
+                <span>${esc(item.durationMinutes || 30)} menit</span>
+              </div>
+            </div>
+            ${done && item.result ? `<div class="alert alert-success" style="margin:0;">Nilai: <strong>${esc(item.result.score ?? '—')}</strong></div>` : ''}
+            <div class="quiz-card-actions">
+              <button class="btn ${done ? 'btn-outline' : 'btn-primary'} btn-sm btn-full"
+                data-start-student-assessment="${esc(item.id)}" ${done ? 'disabled' : ''}>
+                ${done ? 'Sudah Dikumpulkan' : 'Mulai Asesmen'}
+              </button>
+            </div>
+          </article>
+        `;
+      }).join('');
+      grid.innerHTML = legacyCards + assessmentCards;
     }
 
     async function handleStartStudentQuiz(quizId) {
@@ -2899,6 +2948,149 @@
       } catch (err) {
         showToast(`Tidak dapat memulai kuis: ${err.message}`, 'error');
       }
+    }
+
+    async function handleStartStudentAssessment(id) {
+      try {
+        const res = await ApiClient.getStudentAssessment(id);
+        if (res.submitted) {
+          showToast('Asesmen ini sudah kamu kumpulkan.', 'info');
+          await loadStudentPortal();
+          return;
+        }
+        const assessment = res.assessment;
+        if (!assessment || !Array.isArray(assessment.questions) || !assessment.questions.length) {
+          throw new Error('Konten asesmen belum lengkap.');
+        }
+        if (APP.assessmentRunner.timer) clearInterval(APP.assessmentRunner.timer);
+        APP.assessmentRunner = {
+          active: true, assessment, answers: {}, currentIndex: 0,
+          deadline: Number(res.deadline), timer: null, submitting: false, submitted: false
+        };
+        $('assessment-runner-title').textContent = assessment.title || 'Asesmen MINOVA';
+        $('assessment-runner-meta').textContent = `${assessment.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia'} • Kelas 6 • ${assessment.questions.length} soal`;
+        $('assessment-runner-result').classList.add('hidden');
+        $('assessment-runner-content').classList.remove('hidden');
+        switchView('assessment-runner');
+        renderAssessmentQuestion();
+        startAssessmentCountdown();
+      } catch (err) {
+        showToast(`Tidak dapat membuka asesmen: ${err.message}`, 'error');
+      }
+    }
+
+    function assessmentAnswered(question) {
+      const value = APP.assessmentRunner.answers[question.id];
+      if (question.type === 'MCMA') return Array.isArray(value) && value.length > 0;
+      if (question.type === 'CATEGORY') return value && Object.keys(value).length > 0;
+      return typeof value === 'string' && value.length > 0;
+    }
+
+    function renderAssessmentQuestion() {
+      const state = APP.assessmentRunner, assessment = state.assessment;
+      if (!assessment || !assessment.questions.length) return;
+      const idx = Math.max(0, Math.min(assessment.questions.length - 1, state.currentIndex));
+      state.currentIndex = idx;
+      const q = assessment.questions[idx], value = state.answers[q.id];
+      const nav = assessment.questions.map((item, i) => `
+        <button type="button" class="q-nav-pill ${assessmentAnswered(item) ? 'answered' : ''} ${i === idx ? 'current' : ''}"
+          data-assessment-goto="${i}" aria-label="Buka soal ${i + 1}">${i + 1}</button>`).join('');
+      $('assessment-runner-nav').innerHTML = nav;
+      const answered = assessment.questions.filter(assessmentAnswered).length;
+      $('assessment-runner-progress').textContent = `${answered} dari ${assessment.questions.length} soal terjawab`;
+      $('assessment-runner-progress-fill').style.width = `${Math.round(answered / assessment.questions.length * 100)}%`;
+      $('assessment-runner-number').textContent = `Soal ${idx + 1} / ${assessment.questions.length}`;
+      $('assessment-runner-points').textContent = `${q.points} poin`;
+      $('assessment-runner-prompt').textContent = q.prompt || '';
+
+      const stimulus = q.structure === 'GROUP'
+        ? assessment.stimuli.find((item) => item.id === q.stimulus_id) : null;
+      const stimulusWrap = $('assessment-runner-stimulus-wrap');
+      stimulusWrap.classList.toggle('hidden', !stimulus);
+      $('assessment-runner-stimulus').textContent = stimulus ? stimulus.content : '';
+
+      const disabled = state.submitting || state.submitted;
+      const area = $('assessment-runner-answer');
+      if (q.type === 'MCQ' || q.type === 'MCMA') {
+        const multiple = q.type === 'MCMA';
+        area.innerHTML = `
+          ${multiple ? '<p class="form-hint">Pilih semua jawaban yang benar.</p>' : ''}
+          ${(q.options || []).map((option, optionIndex) => {
+            const checked = multiple ? (Array.isArray(value) && value.includes(option.id)) : value === option.id;
+            return `
+              <label class="runner-option ${checked ? 'selected' : ''}">
+                <input type="${multiple ? 'checkbox' : 'radio'}" name="assessment-${esc(q.id)}"
+                  value="${esc(option.id)}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}
+                  data-assessment-choice="1" />
+                <span><strong>${String.fromCharCode(65 + optionIndex)}.</strong> ${esc(option.text)}</span>
+              </label>`;
+          }).join('')}`;
+      } else if (q.type === 'CATEGORY') {
+        const categories = q.categories || [];
+        area.innerHTML = (q.statements || []).map((statement, statementIndex) => `
+          <div class="assessment-category-row">
+            <div><strong>${statementIndex + 1}.</strong> ${esc(statement.text)}</div>
+            <select class="form-control" data-assessment-category="${esc(statement.id)}" ${disabled ? 'disabled' : ''}>
+              <option value="">Pilih kategori</option>
+              ${categories.map((category) => `<option value="${esc(category.id)}" ${value?.[statement.id] === category.id ? 'selected' : ''}>${esc(category.label)}</option>`).join('')}
+            </select>
+          </div>`).join('');
+      } else {
+        area.textContent = 'Jenis soal belum didukung pada viewer ini.';
+      }
+      $('assessment-runner-prev').disabled = idx === 0;
+      $('assessment-runner-next').classList.toggle('hidden', idx === assessment.questions.length - 1);
+      $('assessment-runner-submit').classList.toggle('hidden', idx !== assessment.questions.length - 1);
+    }
+
+    function startAssessmentCountdown() {
+      const tick = () => {
+        const state = APP.assessmentRunner;
+        if (!state.active || state.submitted) return;
+        const remaining = state.deadline - Date.now();
+        $('assessment-runner-timer').textContent = remaining > 0 ? formatTimer(remaining) : '00:00';
+        $('assessment-runner-timer-pill').classList.toggle('danger', remaining <= 60000);
+        if (remaining <= 0 && !state.submitting) {
+          $('assessment-runner-time-alert').classList.remove('hidden');
+          $('assessment-runner-answer').querySelectorAll('input,select,textarea').forEach((el) => { el.disabled = true; });
+          state.timer = null;
+          clearInterval(state.timer);
+          setTimeout(() => submitStudentAssessment(true), 1200);
+        }
+      };
+      tick();
+      APP.assessmentRunner.timer = setInterval(tick, 1000);
+    }
+
+    async function submitStudentAssessment(auto = false) {
+      const state = APP.assessmentRunner;
+      if (!state.active || state.submitting || state.submitted) return;
+      if (!auto && !window.confirm('Kumpulkan jawaban asesmen sekarang? Jawaban tidak dapat diubah setelah dikirim.')) return;
+      state.submitting = true;
+      if (state.timer) clearInterval(state.timer);
+      try {
+        const result = await ApiClient.submitStudentAssessment(state.assessment.id, state.answers);
+        state.submitted = true;
+        state.active = false;
+        $('assessment-runner-content').classList.add('hidden');
+        $('assessment-runner-result').classList.remove('hidden');
+        $('assessment-result-score').textContent = result.result?.score ?? '—';
+        $('assessment-result-detail').textContent = `Jawaban tersimpan. Skor ${result.result?.earned ?? 0} dari ${result.result?.maximum ?? 0} poin.`;
+        $('assessment-runner-time-alert').classList.add('hidden');
+        showToast(auto ? 'Waktu habis. Jawaban berhasil dikumpulkan.' : 'Asesmen berhasil dikumpulkan.', 'success');
+      } catch (err) {
+        state.submitting = false;
+        showToast(`Gagal mengumpulkan jawaban: ${err.message}`, 'error', 5000);
+      }
+    }
+
+    function exitAssessmentRunner() {
+      const state = APP.assessmentRunner;
+      if (state.active && !state.submitted && !window.confirm('Keluar dari asesmen? Jawaban yang belum dikumpulkan tidak akan tersimpan.')) return;
+      if (state.timer) clearInterval(state.timer);
+      state.active = false;
+      switchView('student');
+      loadStudentPortal();
     }
 
     /* =========================================================
@@ -3715,6 +3907,43 @@
         const btn = e.target.closest('[data-start-student-quiz]');
         if (btn && !btn.disabled) handleStartStudentQuiz(btn.dataset.startStudentQuiz);
       });
+
+      $('student-quizzes-grid').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-start-student-assessment]');
+        if (btn && !btn.disabled) handleStartStudentAssessment(btn.dataset.startStudentAssessment);
+      });
+
+      // Fullframe HTML assessment viewer (rendered from safe text projection)
+      $('assessment-runner-nav').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-assessment-goto]');
+        if (!btn) return;
+        APP.assessmentRunner.currentIndex = Number(btn.dataset.assessmentGoto);
+        renderAssessmentQuestion();
+      });
+      $('assessment-runner-answer').addEventListener('change', (e) => {
+        const state = APP.assessmentRunner;
+        const q = state.assessment?.questions?.[state.currentIndex];
+        if (!q || state.submitting || state.submitted) return;
+        if (e.target.matches('[data-assessment-choice]')) {
+          if (q.type === 'MCMA') {
+            const picked = [...$('assessment-runner-answer').querySelectorAll('[data-assessment-choice]:checked')].map((el) => el.value);
+            state.answers[q.id] = picked;
+          } else state.answers[q.id] = e.target.value;
+          renderAssessmentQuestion();
+        } else if (e.target.matches('[data-assessment-category]')) {
+          state.answers[q.id] = { ...(state.answers[q.id] || {}), [e.target.dataset.assessmentCategory]: e.target.value };
+          renderAssessmentQuestion();
+        }
+      });
+      $('assessment-runner-prev').addEventListener('click', () => {
+        if (APP.assessmentRunner.currentIndex > 0) { APP.assessmentRunner.currentIndex--; renderAssessmentQuestion(); }
+      });
+      $('assessment-runner-next').addEventListener('click', () => {
+        if (APP.assessmentRunner.currentIndex < APP.assessmentRunner.assessment.questions.length - 1) { APP.assessmentRunner.currentIndex++; renderAssessmentQuestion(); }
+      });
+      $('assessment-runner-submit').addEventListener('click', () => submitStudentAssessment(false));
+      $('assessment-runner-exit').addEventListener('click', exitAssessmentRunner);
+      $('assessment-runner-back').addEventListener('click', () => { switchView('student'); loadStudentPortal(); });
 
       // Quiz Runner
       $('btn-runner-exit').addEventListener('click', exitQuizRunner);
