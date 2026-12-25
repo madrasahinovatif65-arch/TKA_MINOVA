@@ -1172,7 +1172,7 @@
         if (!firstSheet) throw Error('File Excel tidak memiliki lembar kerja.');
         const rows = XLSX.utils.sheet_to_json(workbook.Sheets[firstSheet], { header: 1, defval: '', raw: false });
         if (rows.length < 2) throw Error('File Excel belum berisi baris data murid.');
-        const normalize = (v) => String(v || '').trim().toLowerCase().replace(/[\\s_-]+/g, '');
+        const normalize = (v) => String(v ?? '').replace(/^\\uFEFF/, '').trim().toLowerCase().replace(/[\s_-]+/g, '');
         const headers = rows[0].map(normalize);
         const findCol = (...names) => headers.findIndex((h) => names.includes(h));
         const numberCol = findCol('nomorabsen', 'absen', 'nomor');
@@ -1197,7 +1197,7 @@
           if (!Number.isInteger(number) || number < 1 || number > 999) errors.push(`Baris ${line}: nomor absen harus 1–999.`);
           if (!name) errors.push(`Baris ${line}: nama murid wajib diisi.`);
           if (!/^[a-zA-Z0-9._-]{3,40}$/.test(id)) errors.push(`Baris ${line}: ID login harus 3–40 karakter (huruf, angka, titik, garis bawah, atau tanda hubung).`);
-          if (!/^\\d{4}$/.test(pin)) errors.push(`Baris ${line}: PIN harus tepat 4 digit.`);
+          if (!/^\d{4}$/.test(pin)) errors.push(`Baris ${line}: PIN harus tepat 4 digit.`);
           if (Number.isInteger(number) && numbers.has(number)) errors.push(`Baris ${line}: nomor absen ${number} sudah digunakan.`);
           if (id && ids.has(id.toLowerCase())) errors.push(`Baris ${line}: ID login "${id}" sudah digunakan.`);
           if (Number.isInteger(number)) numbers.add(number);
