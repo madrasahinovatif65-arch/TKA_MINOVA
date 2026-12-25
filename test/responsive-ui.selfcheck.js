@@ -9,7 +9,7 @@ for (const selector of [
   ':focus-visible', '#teacher-home .content', '#student-home .content',
   '.table-wrap', '.assessment-footer', '.quiz-grid',
   '@media (max-width: 900px)', '@media (max-width: 640px)',
-  '@media (max-width: 640px), (orientation: landscape) and (max-width: 900px)',
+  '@media (max-width: 1100px)',
   '@media (max-width: 380px)', '@media (prefers-reduced-motion: reduce)'
 ]) assert.ok(css.includes(selector), 'responsive/accessibility rule missing: ' + selector);
 assert.ok(html.includes('href="/mobile.css"'), 'mobile overrides must be loaded after base styles');
