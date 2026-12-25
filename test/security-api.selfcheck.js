@@ -79,6 +79,35 @@ function assessmentHtml(subject, key) {
   assert.equal((await call('GET', '/api/data', null, studentCookie)).status, 403);
   assert.equal((await call('GET', '/api/teachers', null, studentCookie)).status, 403);
   assert.equal((await call('GET', '/api/assessments', null, studentCookie)).status, 403);
+  const forbiddenStudentAttendance = await call('GET', '/api/teacher/attendance/sessions', null, studentCookie);
+  assert.equal(forbiddenStudentAttendance.status, 403, 'students cannot access teacher attendance tools');
+  const lessonCreated = await call('POST', '/api/teacher/attendance/sessions', {
+    classId: 'kelas-6a', subject: 'MAT', topic: 'Bilangan Bulat', date: '2026-12-25',
+  }, teacherCookie);
+  assert.equal(lessonCreated.status, 201, 'assigned teacher can create a teaching-meeting attendance session');
+  const lessonId = lessonCreated.data.session.id;
+  assert.equal((await call('GET', '/api/student/attendance', null, studentCookie)).data.sessions[0].status, 'not_open');
+  assert.equal((await call('POST', '/api/student/attendance/' + lessonId + '/check-in', {}, studentCookie)).status, 409,
+    'student cannot check in before teacher opens the meeting');
+  assert.equal((await call('POST', '/api/teacher/attendance/sessions/' + lessonId + '/open', {}, teacherCookie)).status, 200);
+  const checkIn = await call('POST', '/api/student/attendance/' + lessonId + '/check-in', {}, studentCookie);
+  assert.equal(checkIn.status, 201, 'student can submit check-in for own class while session is open');
+  assert.equal(checkIn.data.attendance.status, 'pending');
+  assert.equal((await call('POST', '/api/student/attendance/' + lessonId + '/check-in', {}, studentCookie)).status, 409,
+    'duplicate student check-in is rejected');
+  const teacherAttendance = await call('GET', '/api/teacher/attendance/sessions/' + lessonId, null, teacherCookie);
+  assert.equal(teacherAttendance.status, 200);
+  assert.equal(teacherAttendance.data.students[0].attendance.status, 'pending');
+  const verified = await call('PATCH', '/api/teacher/attendance/sessions/' + lessonId + '/records/murid01', {
+    status: 'present', note: 'Diverifikasi guru',
+  }, teacherCookie);
+  assert.equal(verified.status, 200, 'assigned teacher can verify attendance');
+  assert.equal((await call('GET', '/api/student/attendance', null, studentCookie)).data.sessions[0].status, 'present',
+    'student sees verified attendance status');
+  assert.equal((await call('POST', '/api/teacher/attendance/sessions/' + lessonId + '/close', {}, teacherCookie)).status, 200);
+  const unauthorizedAttendance = await call('POST', '/api/teacher/attendance/sessions/' + lessonId + '/open', {}, studentCookie);
+  assert.equal(unauthorizedAttendance.status, 403, 'students cannot open teacher attendance sessions');
+
   const studentAssessment = await call('GET', '/api/student/assessment/' + matId, null, studentCookie);
   assert.equal(studentAssessment.status, 200);
   const studentQuestion = studentAssessment.data.assessment.questions[0];
