@@ -1172,7 +1172,7 @@
         if (!firstSheet) throw Error('File Excel tidak memiliki lembar kerja.');
         const rows = XLSX.utils.sheet_to_json(workbook.Sheets[firstSheet], { header: 1, defval: '', raw: false });
         if (rows.length < 2) throw Error('File Excel belum berisi baris data murid.');
-        const normalize = (v) => String(v ?? '').replace(/^\\uFEFF/, '').trim().toLowerCase().replace(/[\s_-]+/g, '');
+        const normalize = (v) => String(v ?? '').trim().toLowerCase().replace(/[\s_-]+/g, '');
         const headers = rows[0].map(normalize);
         const findCol = (...names) => headers.findIndex((h) => names.includes(h));
         const numberCol = findCol('nomorabsen', 'absen', 'nomor');
