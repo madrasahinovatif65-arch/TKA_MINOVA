@@ -1143,51 +1143,31 @@
       );
     }
 
-    function parseRosterCsv(text) {
-      const rows = [];
-      let row = [], field = '', quoted = false;
-      const input = String(text || '').replace(/^\uFEFF/, '');
-      for (let i = 0; i < input.length; i++) {
-        const ch = input[i], next = input[i + 1];
-        if (quoted) {
-          if (ch === '"' && next === '"') { field += '"'; i++; }
-          else if (ch === '"') quoted = false;
-          else field += ch;
-        } else if (ch === '"' && field === '') quoted = true;
-        else if (ch === ',') { row.push(field); field = ''; }
-        else if (ch === '\n' || ch === '\r') {
-          if (ch === '\r' && next === '\n') i++;
-          row.push(field); field = '';
-          if (row.some((cell) => cell.trim() !== '')) rows.push(row);
-          row = [];
-        } else field += ch;
-      }
-      if (quoted) throw Error('CSV memiliki tanda kutip yang belum ditutup.');
-      row.push(field);
-      if (row.some((cell) => cell.trim() !== '')) rows.push(row);
-      return rows;
+    function requireXlsxLibrary() {
+      if (!window.XLSX) throw Error('Komponen Excel belum termuat. Periksa koneksi internet lalu muat ulang aplikasi.');
+      return window.XLSX;
     }
 
-    function downloadClassCsv(filename, rows) {
-      const csv = '\uFEFF' + rows.map((row) => row.map(csvSafe).join(',')).join('\r\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
+    function downloadClassWorkbook(filename, rows, sheetName = 'Data Murid') {
+      const XLSX = requireXlsxLibrary();
+      const worksheet = XLSX.utils.aoa_to_sheet(rows);
+      worksheet['!cols'] = [{ wch: 14 }, { wch: 30 }, { wch: 22 }, { wch: 12 }];
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
+      XLSX.writeFile(workbook, filename, { bookType: 'xlsx', compression: true });
     }
 
     function downloadClassRosterTemplate() {
       if (!APP.selectedClassId) return showToast('Pilih kelas terlebih dahulu.', 'warning');
-      downloadClassCsv('template-murid-minova.csv', [
-        ['nomor_absen', 'nama_murid', 'id_login', 'pin'],
-        ['1', 'Nama Murid', 'murid001', '1234']
-      ]);
-      showToast('Template CSV berhasil diunduh. Ganti baris contoh dengan data murid.', 'success');
+      try {
+        downloadClassWorkbook('template-murid-minova.xlsx', [
+          ['nomor_absen', 'nama_murid', 'id_login', 'pin'],
+          [1, 'Nama Murid', 'murid001', '1234']
+        ], 'Template Murid');
+        showToast('Template Excel berhasil diunduh. Ganti baris contoh dengan data murid.', 'success');
+      } catch (err) {
+        showToast(err.message || 'Gagal membuat template Excel.', 'error');
+      }
     }
 
     function exportClassRoster() {
@@ -1196,19 +1176,27 @@
       const roster = getStudentsByClass(cls.id);
       if (!roster.length) return showToast('Belum ada data murid untuk diekspor.', 'warning');
       const rows = [['nomor_absen', 'nama_murid', 'id_login', 'pin']];
-      roster.forEach((m) => rows.push([m.number, m.name, m.id, m.pin]));
-      downloadClassCsv(`data-murid-${String(cls.name).trim().replace(/[^a-z0-9_-]+/gi, '-').toLowerCase()}-${todayISO()}.csv`, rows);
-      showToast('Data murid berhasil diekspor. Simpan file dengan aman karena memuat PIN.', 'success');
+      roster.forEach((m) => rows.push([Number(m.number), m.name, m.id, String(m.pin)]));
+      try {
+        downloadClassWorkbook(`data-murid-${String(cls.name).trim().replace(/[^a-z0-9_-]+/gi, '-').toLowerCase()}-${todayISO()}.xlsx`, rows);
+        showToast('Data murid berhasil diekspor ke Excel. Simpan file dengan aman karena memuat PIN.', 'success');
+      } catch (err) {
+        showToast(err.message || 'Gagal mengekspor data Excel.', 'error');
+      }
     }
 
     async function importClassRosterFile(file) {
       const cls = APP.selectedClassId ? getClassById(APP.selectedClassId) : null;
       if (!cls || !file) return;
-      if (file.size > 2 * 1024 * 1024) return showToast('Ukuran file maksimal 2 MB.', 'warning');
+      if (file.size > 5 * 1024 * 1024) return showToast('Ukuran file maksimal 5 MB.', 'warning');
       try {
-        const rows = parseRosterCsv(await file.text());
-        if (rows.length < 2) throw Error('CSV belum berisi baris data murid.');
-        const normalize = (v) => String(v || '').trim().toLowerCase().replace(/[\s_-]+/g, '');
+        const XLSX = requireXlsxLibrary();
+        const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array', cellText: true, cellDates: false });
+        const firstSheet = workbook.SheetNames[0];
+        if (!firstSheet) throw Error('File Excel tidak memiliki lembar kerja.');
+        const rows = XLSX.utils.sheet_to_json(workbook.Sheets[firstSheet], { header: 1, defval: '', raw: false });
+        if (rows.length < 2) throw Error('File Excel belum berisi baris data murid.');
+        const normalize = (v) => String(v || '').trim().toLowerCase().replace(/[\\s_-]+/g, '');
         const headers = rows[0].map(normalize);
         const findCol = (...names) => headers.findIndex((h) => names.includes(h));
         const numberCol = findCol('nomorabsen', 'absen', 'nomor');
@@ -1216,25 +1204,24 @@
         const idCol = findCol('idlogin', 'id');
         const pinCol = findCol('pin');
         if ([numberCol, nameCol, idCol, pinCol].some((i) => i < 0)) {
-          throw Error('Kolom wajib: nomor_absen, nama_murid, id_login, dan pin. Unduh template untuk format yang benar.');
+          throw Error('Kolom wajib: nomor_absen, nama_murid, id_login, dan pin. Gunakan template Excel dari aplikasi.');
         }
-
         const existing = getStudentsByClass(cls.id);
         const numbers = new Set(existing.map((m) => Number(m.number)));
         const ids = new Set(APP.data.students.map((m) => String(m.id).trim().toLowerCase()));
         const imported = [], errors = [];
         rows.slice(1).forEach((cells, index) => {
           const line = index + 2;
-          const numberRaw = String(cells[numberCol] || '').trim();
-          const name = String(cells[nameCol] || '').trim();
-          const id = String(cells[idCol] || '').trim();
-          const pin = String(cells[pinCol] || '').trim();
+          const numberRaw = String(cells[numberCol] ?? '').trim();
+          const name = String(cells[nameCol] ?? '').trim();
+          const id = String(cells[idCol] ?? '').trim();
+          const pin = String(cells[pinCol] ?? '').trim();
           const number = Number(numberRaw);
           if (!numberRaw && !name && !id && !pin) return;
           if (!Number.isInteger(number) || number < 1 || number > 999) errors.push(`Baris ${line}: nomor absen harus 1–999.`);
           if (!name) errors.push(`Baris ${line}: nama murid wajib diisi.`);
           if (!/^[a-zA-Z0-9._-]{3,40}$/.test(id)) errors.push(`Baris ${line}: ID login harus 3–40 karakter (huruf, angka, titik, garis bawah, atau tanda hubung).`);
-          if (!/^\d{4}$/.test(pin)) errors.push(`Baris ${line}: PIN harus tepat 4 digit.`);
+          if (!/^\\d{4}$/.test(pin)) errors.push(`Baris ${line}: PIN harus tepat 4 digit.`);
           if (Number.isInteger(number) && numbers.has(number)) errors.push(`Baris ${line}: nomor absen ${number} sudah digunakan.`);
           if (id && ids.has(id.toLowerCase())) errors.push(`Baris ${line}: ID login "${id}" sudah digunakan.`);
           if (Number.isInteger(number)) numbers.add(number);
@@ -1251,7 +1238,7 @@
         renderAllAdmin();
         showToast(`${imported.length} data murid berhasil diimpor ke ${cls.name}. Klik Simpan ke Server.`, 'success', 5500);
       } catch (err) {
-        showToast(err.message || 'Gagal membaca file CSV.', 'error', 6500);
+        showToast(err.message || 'Gagal membaca file Excel.', 'error', 6500);
       } finally {
         const input = $('file-import-class-students');
         if (input) input.value = '';
