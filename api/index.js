@@ -473,6 +473,25 @@ async function handler(req, res) {
       return reply(res, 200, { teacher: { id: teacher.id, username: teacher.username, name: teacher.name, active: teacher.active !== false, assignments: teacher.assignments || [] } });
     }
 
+    if (pathname === '/api/teacher/classes') {
+      if (!me || me.role !== 'teacher') return reply(res, 403, { error: 'Khusus akun guru.' });
+      if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
+      const teacher = await db.get(teacherPath(me.teacherId));
+      if (!teacher || teacher.active === false) return reply(res, 401, { error: 'Akun guru tidak aktif.' });
+      const data = await state();
+      const classes = (teacher.assignments || []).map((assignment) => {
+        const klass = data.classes.find((entry) => entry.id === assignment.classId);
+        if (!klass) return null;
+        return {
+          id: klass.id, name: klass.name, subject: assignment.subject,
+          subjectName: assignment.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia',
+          students: (klass.students || []).slice().sort((a, b) => a.number - b.number)
+            .map((student) => ({ id: student.id, name: student.name, number: student.number })),
+        };
+      }).filter(Boolean);
+      return reply(res, 200, { classes });
+    }
+
     // Lesson attendance is separate from quiz/live sessions and is limited to teaching meetings.
     if (pathname === '/api/teacher/attendance/sessions') {
       if (!me || me.role !== 'teacher') return reply(res, 403, { error: 'Khusus akun guru.' });
