@@ -453,7 +453,6 @@
       padding: 14px;
       margin-bottom: 12px;
     }
-    .question-item.q-essay { border-left-color: var(--gold); }
     .question-head {
       display: flex;
       align-items: center;
