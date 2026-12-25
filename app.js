@@ -517,7 +517,7 @@
       }
       const saveBtn = $('btn-save-state');
       if (saveBtn) saveBtn.disabled = true;
-      updatePayloadInfo();
+
       updateNavCounts();
       const syncInfo = $('state-sync-info');
       if (syncInfo) {
@@ -917,7 +917,7 @@
 
     function renderAllAdmin() {
       updateNavCounts();
-      updatePayloadInfo();
+
       populateClassDropdowns();
       renderOverview();
       renderClasses();
