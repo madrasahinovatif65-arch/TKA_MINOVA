@@ -523,7 +523,8 @@ async function handler(req, res) {
       const body = await readJson(req);
       const classId = String(body.classId || ''), subject = String(body.subject || '').toUpperCase();
       const topic = String(body.topic || '').trim().slice(0, 120), date = String(body.date || '');
-      if (!topic || !/^\d{4}-\d{2}-\d{2}$/.test(date) || new Date(date + 'T00:00:00Z').toISOString().slice(0, 10) !== date || !['IND', 'MAT'].includes(subject)) {
+      const parsedDate = new Date(date + 'T00:00:00Z');
+      if (!topic || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date || !['IND', 'MAT'].includes(subject)) {
         return reply(res, 400, { error: 'Kelas, mata pelajaran, topik, dan tanggal pertemuan wajib valid.' });
       }
       if (!teacherAuth.canAccess(teacher, { classId, subject })) return reply(res, 403, { error: 'Kelas atau mata pelajaran bukan bagian dari penugasan Anda.' });
