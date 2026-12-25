@@ -504,7 +504,7 @@ async function handler(req, res) {
       const body = await readJson(req);
       const classId = String(body.classId || ''), subject = String(body.subject || '').toUpperCase();
       const topic = String(body.topic || '').trim().slice(0, 120), date = String(body.date || '');
-      if (!topic || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !['IND', 'MAT'].includes(subject)) {
+      if (!topic || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !['IND', 'MAT'].includes(subject)) {
         return reply(res, 400, { error: 'Kelas, mata pelajaran, topik, dan tanggal pertemuan wajib valid.' });
       }
       if (!teacherAuth.canAccess(teacher, { classId, subject })) return reply(res, 403, { error: 'Kelas atau mata pelajaran bukan bagian dari penugasan Anda.' });
@@ -516,11 +516,12 @@ async function handler(req, res) {
         checkInOpenedAt: null, checkInClosedAt: null,
         createdBy: me.teacherId, createdAt: Date.now(),
       };
-      await db.create('lessonAttendance/' + sessionId, sessionRecord);
+      const created = await db.create('lessonAttendance/' + sessionId, sessionRecord);
+      if (!created) return reply(res, 409, { error: 'Sesi pertemuan gagal dibuat. Silakan ulangi.' });
       return reply(res, 201, { session: { ...sessionRecord, className: klass.name, students: (klass.students || []).map((student) => ({ studentId: student.id, name: student.name, number: student.number, attendance: null })) } });
     }
 
-    const teacherAttendanceSession = pathname.match(/^\\/api\\/teacher\\/attendance\\/sessions\\/(att_[A-Za-z0-9-]{1,80})(?:\\/(open|close|records\\/([A-Za-z0-9._-]{1,100})))?$/);
+    const teacherAttendanceSession = pathname.match(/^\/api\/teacher\/attendance\/sessions\/(att_[A-Za-z0-9-]{1,80})(?:\/(open|close|records\/([A-Za-z0-9._-]{1,100})))?$/);
     if (teacherAttendanceSession) {
       if (!me || me.role !== 'teacher') return reply(res, 403, { error: 'Khusus akun guru.' });
       const teacher = await db.get(teacherPath(me.teacherId));
@@ -591,7 +592,7 @@ async function handler(req, res) {
       return reply(res, 200, { sessions });
     }
 
-    const studentCheckIn = pathname.match(/^\\/api\\/student\\/attendance\\/(att_[A-Za-z0-9-]{1,80})\\/check-in$/);
+    const studentCheckIn = pathname.match(/^\/api\/student\/attendance\/(att_[A-Za-z0-9-]{1,80})\/check-in$/);
     if (studentCheckIn) {
       if (!me || me.role !== 'student') return reply(res, 403, { error: 'Khusus akun murid.' });
       if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
