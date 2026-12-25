@@ -2587,12 +2587,7 @@
     }
 
     function normalizeAttemptStatus(a) {
-      if (a?.mode === 'structured') {
-        if (Array.isArray(a.needsManual) && a.needsManual.length > 0) return 'needs_grading';
-        if (a?.score === null || a?.score === undefined) return a?.submittedAt ? 'needs_grading' : 'in_progress';
-        return 'graded';
-      }
-      return a?.submittedAt ? 'graded' : 'in_progress';
+      return a?.submittedAt || a?.submitted_at ? 'submitted' : 'in_progress';
     }
 
     function renderAttemptsTable() {
@@ -2600,19 +2595,15 @@
       const fSearch = ($('attempt-search')?.value || '').trim().toLowerCase();
       const tbody = $('attempts-table-body');
       const emptyEl = $('attempts-empty');
-
       const all = APP.attemptsCache;
-      const pendingCount = all.filter((a) => normalizeAttemptStatus(a) === 'needs_grading').length;
-      const submittedCount = all.filter((a) => a.submittedAt || a.submitted_at).length;
+      const completedCount = all.filter((a) => normalizeAttemptStatus(a) === 'submitted').length;
+      const progressCount = all.length - completedCount;
       const scored = all.filter((a) => a.score !== null && a.score !== undefined && !Number.isNaN(Number(a.score)));
-      const avg = scored.length > 0
-        ? (scored.reduce((sum, a) => sum + Number(a.score), 0) / scored.length).toFixed(1)
-        : '-';
-
+      const avg = scored.length ? (scored.reduce((sum, a) => sum + Number(a.score), 0) / scored.length).toFixed(1) : '-';
       $('att-stat-total').textContent = all.length;
-      $('att-stat-pending').textContent = pendingCount;
+      $('att-stat-completed').textContent = completedCount;
       $('att-stat-avg').textContent = avg;
-      $('att-stat-submitted').textContent = submittedCount;
+      $('att-stat-progress').textContent = progressCount;
 
       const filtered = all.filter((a) => {
         const st = normalizeAttemptStatus(a);
@@ -2624,45 +2615,24 @@
         }
         return true;
       });
-
-      if (filtered.length === 0) {
+      if (!filtered.length) {
         tbody.innerHTML = '';
         emptyEl.classList.remove('hidden');
-        emptyEl.textContent = all.length === 0
-          ? 'Belum ada pengerjaan yang masuk untuk kuis ini.'
-          : 'Tidak ada pengerjaan yang sesuai filter.';
+        emptyEl.textContent = all.length ? 'Tidak ada pengerjaan yang sesuai filter.' : 'Belum ada pengerjaan yang masuk untuk kuis ini.';
         return;
       }
-
       emptyEl.classList.add('hidden');
       tbody.innerHTML = filtered.map((a) => {
         const id = a.id || a.attemptId || a.attempt_id;
         const stu = getStudentById(a.studentId || a.student_id);
         const name = a.name || a.studentName || stu?.name || 'Peserta';
-        const st = normalizeAttemptStatus(a);
         const isHtml = a.mode !== 'structured';
-        const stBadge = isHtml
-          ? (a.submittedAt ? '<span class="badge badge-success">Terkirim</span>' : '<span class="badge badge-info">Berlangsung</span>')
-          : st === 'needs_grading'
-            ? '<span class="badge badge-warning">Perlu Koreksi</span>'
-            : st === 'in_progress'
-              ? '<span class="badge badge-info">Berlangsung</span>'
-              : '<span class="badge badge-success">Dinilai</span>';
+        const stBadge = normalizeAttemptStatus(a) === 'submitted'
+          ? '<span class="badge badge-success">Selesai</span>'
+          : '<span class="badge badge-info">Sedang Dikerjakan</span>';
         const scoreText = a.score !== null && a.score !== undefined ? Number(a.score).toFixed(1).replace(/\.0$/, '') : '-';
         const submitted = a.submittedAt || a.submitted_at ? formatDateTimeID(a.submittedAt || a.submitted_at) : 'Belum';
-        const needGrading = !isHtml && st === 'needs_grading';
-        return `
-          <tr>
-            <td><strong>${esc(name)}</strong></td>
-            <td><span class="badge badge-muted">${isHtml ? 'Kuis HTML' : 'Terstruktur'}</span></td>
-            <td>${stBadge}</td>
-            <td><strong>${esc(scoreText)}</strong></td>
-            <td style="font-size:12.5px;">Kumpul: ${esc(submitted)}</td>
-            <td style="text-align:right;">
-              <button class="btn ${needGrading ? 'btn-gold' : 'btn-outline'} btn-xs" data-view-attempt="${esc(id)}">${needGrading ? 'Koreksi' : 'Detail'}</button>
-            </td>
-          </tr>
-        `;
+        return `<tr><td><strong>${esc(name)}</strong></td><td><span class="badge badge-muted">${isHtml ? 'Kuis HTML' : 'Terstruktur'}</span></td><td>${stBadge}</td><td><strong>${esc(scoreText)}</strong></td><td style="font-size:12.5px;">Kumpul: ${esc(submitted)}</td><td style="text-align:right;"><button class="btn btn-outline btn-xs" data-view-attempt="${esc(id)}">Detail</button></td></tr>`;
       }).join('');
     }
 
@@ -2687,92 +2657,26 @@
       if (!APP.attemptsQuizId || !attemptId) return;
       const attempt = APP.attemptsCache.find((a) => (a.id || a.attemptId || a.attempt_id) === attemptId);
       if (!attempt) { showToast('Data pengerjaan tidak ditemukan.', 'error'); return; }
-      APP.activeAttemptDetail = attempt;
-
       const body = $('attempt-detail-questions');
       const meta = $('attempt-detail-meta');
-      const saveBtn = $('btn-save-attempt-grading');
       const quiz = getQuizById(APP.attemptsQuizId);
       const stu = getStudentById(attempt.studentId || attempt.student_id);
       const name = attempt.name || attempt.studentName || stu?.name || 'Peserta';
-
       $('modal-attempt-title').textContent = `Detail Pengerjaan — ${name}`;
       meta.innerHTML = `<strong>Kuis:</strong> ${esc(quiz?.title || '-')} • <strong>Skor:</strong> ${esc(attempt.score ?? '-')} • <strong>Mode:</strong> ${attempt.mode === 'structured' ? 'Terstruktur' : 'HTML'}`;
-
       if (attempt.mode !== 'structured' || !quiz || quiz.mode !== 'structured') {
-        saveBtn.classList.add('hidden');
-        body.innerHTML = `
-          <div class="attempt-q-card">
-            <div style="font-weight:700; margin-bottom:6px;">Jawaban Kuis HTML</div>
-            <div class="attempt-answer-box mono">${esc(typeof attempt.answer === 'string' ? attempt.answer : JSON.stringify(attempt.answer ?? {}, null, 2))}</div>
-            ${attempt.clientScore !== undefined && attempt.clientScore !== null ? `<div class="form-hint">Skor dari kuis (referensi, bukan nilai resmi): ${esc(attempt.clientScore)}</div>` : ''}
-          </div>`;
+        body.innerHTML = `<div class="attempt-q-card"><div style="font-weight:700; margin-bottom:6px;">Jawaban Kuis HTML</div><div class="attempt-answer-box mono">${esc(typeof attempt.answer === 'string' ? attempt.answer : JSON.stringify(attempt.answer ?? {}, null, 2))}</div>${attempt.clientScore !== undefined && attempt.clientScore !== null ? `<div class="form-hint">Skor dari kuis (referensi): ${esc(attempt.clientScore)}</div>` : ''}</div>`;
         openModal('modal-attempt-detail');
         return;
       }
-
-      saveBtn.classList.remove('hidden');
       const responses = attempt.responses || {};
       const scores = attempt.scores || {};
-      const questions = quiz.questions || [];
-      body.innerHTML = questions.map((q, i) => {
-        const isEssay = q.type === 'essay';
-        const ansText = formatAttemptAnswer(q, responses[q.id]);
-        const maxPts = Number(q.points ?? 10);
-        const cur = scores[q.id];
-        const scoreControl = isEssay
-          ? `<div style="display:flex; align-items:center; gap:8px; margin-top:8px;">
-               <label style="font-size:12.5px; font-weight:600;">Poin Esai:</label>
-               <input type="number" min="0" max="${maxPts}" step="0.5" class="form-control" style="width:96px; padding:5px 8px;"
-                 value="${cur === null || cur === undefined ? '' : esc(cur)}" data-grade-q-id="${esc(q.id)}" data-grade-kind="essay" data-grade-max="${maxPts}" />
-               <span style="font-size:12px; color:var(--text-muted);">/ ${maxPts}</span>
-             </div>`
-          : `<div style="margin-top:8px; font-size:12.5px; color:var(--text-muted);">Poin otomatis: <strong>${cur === null || cur === undefined ? '-' : esc(cur)}</strong> / ${maxPts}</div>`;
-        return `
-          <div class="attempt-q-card ${isEssay ? 'needs-manual' : ''}">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
-              <div>
-                <span class="badge badge-primary">Soal ${i + 1}</span>
-                <span class="badge ${isEssay ? 'badge-gold' : 'badge-info'}" style="margin-left:4px;">${QUESTION_TYPE_LABELS[q.type] || q.type}</span>
-              </div>
-              <span class="badge badge-muted">Maks: ${maxPts} poin</span>
-            </div>
-            <div style="font-weight:600; font-size:14px;">${esc(q.prompt || '')}</div>
-            <div class="attempt-answer-box">${esc(ansText)}</div>
-            ${isEssay && q.rubric ? `<div style="font-size:12px; color:var(--gold-dark); margin-bottom:6px;"><strong>Rubrik:</strong> ${esc(q.rubric)}</div>` : ''}
-            ${scoreControl}
-          </div>`;
+      body.innerHTML = (quiz.questions || []).map((q, idx) => {
+        const maxPoints = Number(q.points ?? 10);
+        const score = scores[q.id];
+        return `<div class="attempt-q-card"><div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:6px;"><div><span class="badge badge-primary">Soal ${idx + 1}</span> <span class="badge badge-info">${QUESTION_TYPE_LABELS[q.type] || q.type}</span></div><span class="badge badge-muted">Maks: ${maxPoints} poin</span></div><div style="font-weight:600; font-size:14px;">${esc(q.prompt || '')}</div><div class="attempt-answer-box">${esc(formatAttemptAnswer(q, responses[q.id]))}</div><div class="form-hint">Poin tercatat: ${score === undefined || score === null ? '-' : esc(score)} / ${maxPoints}</div></div>`;
       }).join('');
       openModal('modal-attempt-detail');
-    }
-
-    async function saveAttemptGrading() {
-      if (!APP.attemptsQuizId || !APP.activeAttemptDetail) return;
-      const attempt = APP.activeAttemptDetail;
-      const btn = $('btn-save-attempt-grading');
-      const scores = {};
-      let invalid = false;
-      $$('[data-grade-kind="essay"]').forEach((input) => {
-        if (input.value === '') return;
-        const max = Number(input.dataset.gradeMax || 0);
-        const val = Number(input.value);
-        if (Number.isNaN(val) || val < 0 || val > max) { invalid = true; return; }
-        scores[input.dataset.gradeQId] = val;
-      });
-      if (invalid) { showToast('Nilai esai harus di antara 0 dan poin maksimum soal.', 'warning'); return; }
-      if (!Object.keys(scores).length) { showToast('Isi minimal satu nilai esai.', 'warning'); return; }
-
-      setButtonLoading(btn, true, 'Menyimpan...');
-      try {
-        await ApiClient.gradeAttempt(APP.attemptsQuizId, attempt.studentId || attempt.student_id, scores);
-        showToast('Nilai koreksi esai disimpan.', 'success');
-        closeModal('modal-attempt-detail');
-        await loadQuizAttempts(APP.attemptsQuizId);
-      } catch (err) {
-        showToast(`Gagal menyimpan koreksi: ${err.message}`, 'error');
-      } finally {
-        setButtonLoading(btn, false);
-      }
     }
 
     /* =========================================================
