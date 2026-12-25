@@ -19,7 +19,7 @@
       sessions: 'Absensi Pertemuan',
       grades: 'Buku Nilai Murid',
       quizzes: 'Manajemen Kuis & Token',
-      attempts: 'Monitoring Hasil & Koreksi Esai',
+      attempts: 'Hasil Pengerjaan Kuis',
       teachers: 'Manajemen Akun Guru Mapel',
       'assessment-results': 'Hasil & Analisis Asesmen MINOVA',
       live: 'Manajemen Live Session (6 Digit)'
@@ -29,7 +29,6 @@
       multiple_choice: 'PG',
       multiple_select: 'PGK',
       short_answer: 'Isian Singkat',
-      essay: 'Esai'
     };
 
     /* =========================================================
@@ -61,7 +60,7 @@
       tokenModalQuizId: null,
       tokensCache: [],
 
-      // Attempts & Essay Grading state
+      // Quiz attempt results state
       attemptsQuizId: null,
       attemptsCache: [],
       activeAttemptDetail: null,
@@ -396,14 +395,8 @@
         return this.request(`/token/${encodeURIComponent(token)}`, { method: 'POST', body: payload });
       },
 
-      // --- Attempts & Koreksi Esai (Admin) ---
+      // --- Hasil Pengerjaan Kuis (Admin) ---
       listQuizAttempts(quizId) { return this.request(`/quiz-attempts?quizId=${encodeURIComponent(quizId)}`); },
-      gradeAttempt(quizId, studentId, scores) {
-        return this.request(`/quiz/${encodeURIComponent(quizId)}/attempts/${encodeURIComponent(studentId)}/grade`, {
-          method: 'POST',
-          body: { scores }
-        });
-      },
 
       // --- Portal Kuis Murid ---
       getStudentQuizzes() { return this.request('/student/quizzes'); },
@@ -525,7 +518,7 @@
        6. NORMALISASI DATA & SINKRONISASI ADMIN (GET/PUT /data)
        ========================================================= */
     const OPTION_IDS = ['o1', 'o2', 'o3', 'o4', 'o5', 'o6', 'o7', 'o8'];
-    const BACKEND_QUESTION_TYPES = { mcq: 'multiple_choice', multi: 'multiple_select', short: 'short_answer', essay: 'essay' };
+    const BACKEND_QUESTION_TYPES = { mcq: 'multiple_choice', multi: 'multiple_select', short: 'short_answer' };
 
     function normalizeBackendQuiz(q) {
       const structured = q.mode === 'structured';
@@ -552,7 +545,7 @@
         if (type === 'short_answer') {
           return { ...base, acceptedAnswers: Array.isArray(item?.accepted) ? item.accepted.map(String) : [], caseSensitive: false };
         }
-        return { ...base, rubric: String(item?.rubric || '') };
+        return { ...base, acceptedAnswers: [], caseSensitive: false };
       }) : [];
 
       return {
@@ -677,7 +670,7 @@
                 accepted: (item.acceptedAnswers || []).map((a) => String(a).trim()).filter(Boolean)
               };
             }
-            return { id: item.id, type: 'essay', prompt: item.prompt, points: item.points, rubric: item.rubric || '' };
+            return { id: item.id, type: 'short', prompt: item.prompt, points: item.points, accepted: [] };
           });
         } else {
           if (q.htmlContent) out.html = q.htmlContent;
@@ -1884,8 +1877,7 @@
           : (q?.answer ? [String(q.answer)] : []);
         return { ...base, acceptedAnswers: accepted, caseSensitive: Boolean(q?.caseSensitive ?? q?.case_sensitive) };
       }
-      // essay
-      return { ...base, rubric: String(q?.rubric || q?.keyAnswer || '') };
+      return { ...base, acceptedAnswers: [], caseSensitive: false };
     }
 
     function renderQuizzes() {
@@ -2047,7 +2039,7 @@
       if (!container) return;
 
       if (APP.draftQuestions.length === 0) {
-        container.innerHTML = '<div class="empty-state">Belum ada soal. Gunakan tombol <strong>+ PG</strong>, <strong>+ PGK</strong>, <strong>+ Isian</strong>, <strong>+ Jodohkan</strong>, atau <strong>+ Esai</strong> di atas.</div>';
+        container.innerHTML = '<div class="empty-state">Belum ada soal. Gunakan tombol tipe soal yang tersedia di atas.</div>';
         return;
       }
 
@@ -2124,22 +2116,14 @@
               <button type="button" class="btn btn-outline btn-xs" data-q-idx="${idx}" data-add-pair="1">+ Tambah Pasangan</button>
             </div>
           `;
-        } else if (q.type === 'essay') {
-          bodyHtml = `
-            <div class="form-group">
-              <label>Pedoman / Rubrik Koreksi (Opsional, hanya tampil di halaman koreksi guru)</label>
-              <textarea class="form-control" rows="2" placeholder="Poin-poin penting jawaban benar..."
-                data-q-idx="${idx}" data-q-field="rubric">${esc(q.rubric || '')}</textarea>
-            </div>
-          `;
         }
 
         return `
-          <div class="question-item ${q.type === 'essay' ? 'q-essay' : ''}">
+          <div class="question-item">
             <div class="question-head">
               <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                 <span class="badge badge-primary">Soal ${idx + 1}</span>
-                <span class="badge ${q.type === 'essay' ? 'badge-gold' : 'badge-info'}">${QUESTION_TYPE_LABELS[q.type]}</span>
+                <span class="badge badge-info">${QUESTION_TYPE_LABELS[q.type] || q.type}</span>
                 <label style="font-size:12px; color:var(--text-muted); display:inline-flex; align-items:center; gap:4px; margin-left:6px;">
                   Poin:
                   <input type="number" min="1" max="100" value="${esc(q.points)}" class="form-control"
@@ -3418,12 +3402,11 @@
           `;
         }).join('');
       } else {
-        // essay
-        area.innerHTML = `
+          area.innerHTML = `
           <div class="form-group">
-            <label for="runner-essay-input">Jawaban Esai</label>
-            <textarea id="runner-essay-input" class="form-control" rows="6" placeholder="Tuliskan jawaban lengkap Anda..."
-              ${disabledAttr} data-runner-text="${esc(qKey)}">${esc(currentAns || '')}</textarea>
+            <label for="runner-short-input">Jawaban Singkat</label>
+            <input id="runner-short-input" type="text" class="form-control" placeholder="Ketik jawaban singkat Anda..."
+              value="${esc(currentAns || '')}" ${disabledAttr} data-runner-text="${esc(qKey)}" />
           </div>
         `;
       }
@@ -4189,7 +4172,7 @@
       $('assessment-results-select').addEventListener('change', (e) => loadAssessmentResults(e.target.value));
       $('btn-refresh-assessment-results').addEventListener('click', () => initAssessmentResultsSection());
 
-      // Attempts & Essay Grading
+      // Hasil pengerjaan kuis
       $('btn-refresh-attempts').addEventListener('click', () => {
         const qId = $('attempt-quiz-select').value;
         if (qId) loadQuizAttempts(qId);
