@@ -194,38 +194,78 @@ textarea.form-control { min-height: 92px; }
   .student-data-table th { font-size: 10px; letter-spacing: .1px; }
   .student-data-table tbody td { font-size: 12px; }
   .student-data-table .btn-icon { flex-basis: 26px; width: 26px; height: 26px; }
+}
 
+/* Attendance table: compact padding, fit landscape & portrait without horizontal scroll. */
+#section-sessions .two-col-grid {
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 14px;
+}
+#section-sessions .two-col-grid > .card:last-child { padding: 14px; }
+.attendance-table-wrap { overflow-x: hidden; }
+.attendance-table-wrap .attendance-data-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+.attendance-data-table th,
+.attendance-data-table td {
+  padding: 7px 6px;
+  font-size: 12.5px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+.attendance-data-table th {
+  font-size: 11px;
+  letter-spacing: .1px;
+}
+.attendance-data-table th:nth-child(1) { width: 8%; }
+.attendance-data-table th:nth-child(2) { width: 30%; }
+.attendance-data-table th:nth-child(3) { width: 26%; }
+.attendance-data-table th:nth-child(4) { width: 36%; }
+.attendance-data-table tbody td:first-child { font-variant-numeric: tabular-nums; }
+.attendance-data-table .status-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+}
+.attendance-data-table .status-btn {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  font-size: 11.5px;
+}
+.attendance-data-table .form-control {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  padding: 5px 8px !important;
+  font-size: 12.5px !important;
+}
+@media (max-width: 1160px) {
+  #section-sessions .two-col-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 900px) {
   #section-sessions .two-col-grid > .card:last-child { padding: 10px; }
-  .attendance-table-wrap { overflow-x: hidden; }
-  .attendance-data-table {
-    width: 100%;
-    min-width: 0;
-    table-layout: fixed;
-  }
   .attendance-data-table th,
-  .attendance-data-table td {
-    padding: 6px 4px;
-    overflow-wrap: anywhere;
-  }
-  .attendance-data-table th {
-    white-space: normal;
-    font-size: 10px;
-    letter-spacing: .1px;
-  }
-  .attendance-data-table th:nth-child(1) { width: 8%; }
-  .attendance-data-table th:nth-child(2) { width: 22%; }
-  .attendance-data-table th:nth-child(3) { width: 42%; }
-  .attendance-data-table th:nth-child(4) { width: 28%; }
-  .attendance-data-table tbody td { font-size: 12px; }
-  .attendance-data-table .status-group { display: flex; flex-wrap: wrap; gap: 2px; }
+  .attendance-data-table td { padding: 6px 4px; font-size: 12px; }
+  .attendance-data-table th { font-size: 10px; }
+  .attendance-data-table th:nth-child(1) { width: 10%; }
+  .attendance-data-table th:nth-child(2) { width: 26%; }
+  .attendance-data-table th:nth-child(3) { width: 34%; }
+  .attendance-data-table th:nth-child(4) { width: 30%; }
+  .attendance-data-table .status-group { flex-wrap: wrap; gap: 2px; }
   .attendance-data-table .status-btn {
     flex: 0 0 26px;
     width: 26px;
     height: 26px;
+    font-size: 11px;
   }
   .attendance-data-table .form-control {
-    min-width: 0;
-    padding: 5px 4px !important;
+    min-height: 32px;
+    padding: 4px 6px !important;
     font-size: 12px !important;
   }
 }
