@@ -149,7 +149,7 @@ textarea.form-control { min-height: 92px; }
 
 
 /* ===== Responsive layout: Kelas & data murid ===== */
-@media (max-width: 1100px) {
+@media (max-width: 1600px) {
   .student-table-wrap {
     overflow: visible;
     border: 0;
