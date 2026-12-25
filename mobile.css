@@ -310,3 +310,202 @@ textarea.form-control { min-height: 92px; }
   .teacher-actions { gap: 2px; }
 }
 
+/* Teacher edit modal: flexible scroll container & responsive portrait/landscape layout. */
+#modal-teacher {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+#modal-teacher .modal-box {
+  width: min(100%, 560px);
+  max-width: 560px;
+  max-height: calc(100dvh - 24px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+#modal-teacher .modal-head,
+#modal-teacher .modal-foot {
+  flex: 0 0 auto;
+}
+#modal-teacher .modal-head {
+  gap: 12px;
+}
+#modal-teacher .modal-head h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#modal-teacher .modal-head .btn-icon {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+}
+#form-edit-teacher {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+#modal-teacher .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 16px 20px;
+}
+#modal-teacher .form-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+#modal-teacher .form-group {
+  min-width: 0;
+  margin-bottom: 12px;
+}
+#modal-teacher .form-hint {
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+#modal-teacher .teacher-assignment-options {
+  gap: 0;
+  max-height: min(240px, 34dvh);
+  padding: 4px 12px;
+  overscroll-behavior: contain;
+}
+#modal-teacher .teacher-assignment-class {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  padding: 9px 0;
+}
+#modal-teacher .teacher-assignment-class:last-child {
+  border-bottom: 0;
+}
+#modal-teacher .teacher-assignment-class strong {
+  grid-column: 1 / -1;
+  font-size: 13px;
+}
+#modal-teacher .teacher-assignment-class label {
+  min-height: 34px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+#modal-teacher .teacher-assignment-class input[type="checkbox"],
+#modal-teacher .teacher-active-check input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+#modal-teacher .teacher-active-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 2px;
+  line-height: 1.4;
+}
+#modal-teacher .teacher-active-check input[type="checkbox"] {
+  margin-top: 2px;
+}
+#modal-teacher .modal-foot {
+  padding: 12px 20px max(12px, env(safe-area-inset-bottom));
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  #modal-teacher {
+    align-items: center;
+    padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+  #modal-teacher .modal-box {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100dvh - 20px);
+    border-radius: 14px;
+  }
+  #modal-teacher .modal-head,
+  #modal-teacher .modal-body,
+  #modal-teacher .modal-foot {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  #modal-teacher .modal-head {
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+  #modal-teacher .modal-body {
+    padding-top: 14px;
+    padding-bottom: 14px;
+  }
+  #modal-teacher .form-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  #modal-teacher .teacher-assignment-options {
+    max-height: min(220px, 32dvh);
+  }
+  #modal-teacher .modal-foot {
+    padding-top: 10px;
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  #modal-teacher .modal-foot .btn {
+    flex: 1 1 0;
+    min-width: 120px;
+  }
+}
+
+@media (max-width: 380px) {
+  #modal-teacher .teacher-assignment-class {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #modal-teacher .modal-foot .btn {
+    flex: 1 1 100%;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  #modal-teacher {
+    align-items: center;
+    padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+  #modal-teacher .modal-box {
+    width: min(100%, 700px);
+    max-width: 700px;
+    max-height: calc(100dvh - 16px);
+    border-radius: 12px;
+  }
+  #modal-teacher .modal-head {
+    padding: 9px 16px;
+  }
+  #modal-teacher .modal-body {
+    padding: 12px 16px;
+  }
+  #modal-teacher .form-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  #modal-teacher .form-group {
+    margin-bottom: 10px;
+  }
+  #modal-teacher .teacher-assignment-options {
+    max-height: none;
+    overflow: visible;
+    padding: 2px 10px;
+  }
+  #modal-teacher .teacher-assignment-class {
+    grid-template-columns: minmax(110px, 1fr) auto auto;
+    align-items: center;
+    gap: 8px 14px;
+    padding: 6px 0;
+  }
+  #modal-teacher .teacher-assignment-class strong {
+    grid-column: auto;
+  }
+  #modal-teacher .modal-foot {
+    padding: 9px 16px max(9px, env(safe-area-inset-bottom));
+  }
+  #modal-teacher .modal-foot .btn {
+    flex: 0 0 auto;
+    min-height: 36px;
+  }
+}
