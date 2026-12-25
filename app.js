@@ -1146,7 +1146,7 @@
     function parseRosterCsv(text) {
       const rows = [];
       let row = [], field = '', quoted = false;
-      const input = String(text || '').replace(/^\\uFEFF/, '');
+      const input = String(text || '').replace(/^\uFEFF/, '');
       for (let i = 0; i < input.length; i++) {
         const ch = input[i], next = input[i + 1];
         if (quoted) {
@@ -1155,8 +1155,8 @@
           else field += ch;
         } else if (ch === '"' && field === '') quoted = true;
         else if (ch === ',') { row.push(field); field = ''; }
-        else if (ch === '\\n' || ch === '\\r') {
-          if (ch === '\\r' && next === '\\n') i++;
+        else if (ch === '\n' || ch === '\r') {
+          if (ch === '\r' && next === '\n') i++;
           row.push(field); field = '';
           if (row.some((cell) => cell.trim() !== '')) rows.push(row);
           row = [];
@@ -1169,7 +1169,7 @@
     }
 
     function downloadClassCsv(filename, rows) {
-      const csv = '\\uFEFF' + rows.map((row) => row.map(csvSafe).join(',')).join('\\r\\n');
+      const csv = '\uFEFF' + rows.map((row) => row.map(csvSafe).join(',')).join('\r\n');
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -1208,7 +1208,7 @@
       try {
         const rows = parseRosterCsv(await file.text());
         if (rows.length < 2) throw Error('CSV belum berisi baris data murid.');
-        const normalize = (v) => String(v || '').trim().toLowerCase().replace(/[\\s_-]+/g, '');
+        const normalize = (v) => String(v || '').trim().toLowerCase().replace(/[\s_-]+/g, '');
         const headers = rows[0].map(normalize);
         const findCol = (...names) => headers.findIndex((h) => names.includes(h));
         const numberCol = findCol('nomorabsen', 'absen', 'nomor');
@@ -1234,7 +1234,7 @@
           if (!Number.isInteger(number) || number < 1 || number > 999) errors.push(`Baris ${line}: nomor absen harus 1–999.`);
           if (!name) errors.push(`Baris ${line}: nama murid wajib diisi.`);
           if (!/^[a-zA-Z0-9._-]{3,40}$/.test(id)) errors.push(`Baris ${line}: ID login harus 3–40 karakter (huruf, angka, titik, garis bawah, atau tanda hubung).`);
-          if (!/^\\d{4}$/.test(pin)) errors.push(`Baris ${line}: PIN harus tepat 4 digit.`);
+          if (!/^\d{4}$/.test(pin)) errors.push(`Baris ${line}: PIN harus tepat 4 digit.`);
           if (Number.isInteger(number) && numbers.has(number)) errors.push(`Baris ${line}: nomor absen ${number} sudah digunakan.`);
           if (id && ids.has(id.toLowerCase())) errors.push(`Baris ${line}: ID login "${id}" sudah digunakan.`);
           if (Number.isInteger(number)) numbers.add(number);
