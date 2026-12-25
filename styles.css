@@ -372,6 +372,10 @@
     .nav-item.active .nav-count { background: #d1fae5; color: var(--primary-deep); }
     .sidebar-foot { padding: 14px; border-top: 1px solid var(--border); background: var(--surface-muted); }
 
+    @media (min-width: 901px) {
+      .app-shell.sidebar-collapsed .sidebar { transform: translateX(-100%); }
+      .app-shell.sidebar-collapsed .main-area { margin-left: 0; }
+    }
     .main-area {
       flex: 1;
       margin-left: var(--sidebar-w);
@@ -394,7 +398,7 @@
       z-index: 20;
     }
     .topbar-left, .topbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .menu-toggle { display: none; padding: 6px 10px; }
+    .menu-toggle { display: inline-flex; padding: 6px 10px; }
     .topbar-title { font-size: 16.5px; font-weight: 800; color: var(--primary-deep); }
     .payload-meta { font-size: 11.5px; color: var(--text-muted); }
 
