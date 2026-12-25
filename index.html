@@ -50,84 +50,90 @@
        VIEW 2: SHELL DASHBOARD ADMIN
        ========================================================= -->
   <section id="admin-shell" class="app-shell hidden">
-    <aside id="admin-sidebar" class="sidebar">
+    <aside id="admin-sidebar" class="sidebar" aria-label="Navigasi admin">
       <div class="sidebar-head">
         <div class="sidebar-brand">
-          <span class="dot"><img src="/logo-mi.png" alt="" /></span>
-          <span>TKA MINOVA</span>
+          <span class="sidebar-logo"><img src="/logo-mi.png" alt="Logo MI Miftahul Khoir I Karangrejo" /></span>
+          <span class="sidebar-brand-text">
+            <span class="sidebar-brand-title">TKA MINOVA</span>
+            <span class="sidebar-brand-sub">Panel Admin</span>
+          </span>
         </div>
-        <span class="badge badge-gold">Admin</span>
       </div>
 
       <nav class="sidebar-nav" id="admin-nav">
-        <div class="nav-group">
-          <button type="button" class="nav-group-toggle" aria-label="Kelompok menu: Utama" title="Utama" aria-expanded="false" aria-controls="nav-group-main">
-            <span class="nav-icon" aria-hidden="true">⌂</span><span class="nav-group-label">Utama</span><span class="nav-group-chevron" aria-hidden="true">▾</span>
-          </button>
-          <div class="nav-group-items" id="nav-group-main" hidden>
-            <button class="nav-item active" data-section="overview" aria-label="Ringkasan" title="Ringkasan">
-              <span class="nav-icon" aria-hidden="true">⌂</span><span class="nav-label">Ringkasan</span>
-            </button>
-          </div>
-        </div>
+        <button class="nav-item active" data-section="overview" aria-current="page" aria-label="Ringkasan" title="Ringkasan">
+          <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg></span>
+          <span class="nav-label">Ringkasan</span>
+        </button>
 
         <div class="nav-group">
-          <button type="button" class="nav-group-toggle" aria-label="Kelompok menu: Data Inti" title="Data Inti" aria-expanded="false" aria-controls="nav-group-data">
-            <span class="nav-icon" aria-hidden="true">▦</span><span class="nav-group-label">Data Inti</span><span class="nav-group-chevron" aria-hidden="true">▾</span>
+          <button type="button" class="nav-group-toggle" aria-label="Kelompok menu: Data Inti" aria-expanded="true" aria-controls="nav-group-data">
+            <span class="nav-group-label">Data Inti</span>
+            <span class="nav-group-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
           </button>
-          <div class="nav-group-items" id="nav-group-data" hidden>
+          <div class="nav-group-items" id="nav-group-data">
             <button class="nav-item" data-section="classes" aria-label="Kelas &amp; Murid" title="Kelas &amp; Murid">
-              <span class="nav-icon" aria-hidden="true">▣</span><span class="nav-label">Kelas &amp; Murid</span>
+              <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+              <span class="nav-label">Kelas &amp; Murid</span>
               <span id="nav-count-classes" class="nav-count">0</span>
             </button>
             <button class="nav-item" data-section="sessions" aria-label="Absensi Pertemuan" title="Absensi Pertemuan">
-              <span class="nav-icon" aria-hidden="true">☷</span><span class="nav-label">Absensi Pertemuan</span>
+              <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="m9 16 2 2 4-4"/></svg></span>
+              <span class="nav-label">Absensi Pertemuan</span>
               <span id="nav-count-sessions" class="nav-count">0</span>
             </button>
             <button class="nav-item" data-section="grades" aria-label="Buku Nilai" title="Buku Nilai">
-              <span class="nav-icon" aria-hidden="true">▤</span><span class="nav-label">Buku Nilai</span>
+              <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M8 7h8M8 11h6"/></svg></span>
+              <span class="nav-label">Buku Nilai</span>
               <span id="nav-count-grades" class="nav-count">0</span>
             </button>
           </div>
         </div>
 
         <div class="nav-group">
-          <button type="button" class="nav-group-toggle" aria-label="Kelompok menu: Evaluasi &amp; Live" title="Evaluasi &amp; Live" aria-expanded="false" aria-controls="nav-group-evaluation">
-            <span class="nav-icon" aria-hidden="true">◈</span><span class="nav-group-label">Evaluasi &amp; Live</span><span class="nav-group-chevron" aria-hidden="true">▾</span>
+          <button type="button" class="nav-group-toggle" aria-label="Kelompok menu: Evaluasi &amp; Live" aria-expanded="true" aria-controls="nav-group-evaluation">
+            <span class="nav-group-label">Evaluasi &amp; Live</span>
+            <span class="nav-group-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
           </button>
-          <div class="nav-group-items" id="nav-group-evaluation" hidden>
+          <div class="nav-group-items" id="nav-group-evaluation">
             <button class="nav-item" data-section="quizzes" aria-label="Manajemen Kuis" title="Manajemen Kuis">
-              <span class="nav-icon" aria-hidden="true">✎</span><span class="nav-label">Manajemen Kuis</span>
+              <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M9 15h6M9 11h2"/></svg></span>
+              <span class="nav-label">Manajemen Kuis</span>
               <span id="nav-count-quizzes" class="nav-count">0</span>
             </button>
-            <button class="nav-item" data-section="attempts" aria-label="Hasil Pengerjaan Kuis" title="Hasil Pengerjaan Kuis">
-              <span class="nav-icon" aria-hidden="true">☑</span><span class="nav-label">Hasil Pengerjaan Kuis</span>
+            <button class="nav-item" data-section="attempts" aria-label="Hasil Kuis" title="Hasil Kuis">
+              <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span>
+              <span class="nav-label">Hasil Kuis</span>
             </button>
-            <button class="nav-item" data-section="assessment-results" aria-label="Analisis Asesmen MINOVA" title="Analisis Asesmen MINOVA">
-              <span class="nav-icon" aria-hidden="true">▥</span><span class="nav-label">Analisis Asesmen MINOVA</span>
+            <button class="nav-item" data-section="assessment-results" aria-label="Analisis Asesmen" title="Analisis Asesmen">
+              <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 16v-4M12 16V8M17 16v-7"/></svg></span>
+              <span class="nav-label">Analisis Asesmen</span>
             </button>
             <button class="nav-item" data-section="teachers" aria-label="Akun Guru Mapel" title="Akun Guru Mapel">
-              <span class="nav-icon" aria-hidden="true">♙</span><span class="nav-label">Akun Guru Mapel</span>
+              <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></svg></span>
+              <span class="nav-label">Akun Guru Mapel</span>
             </button>
-            <button class="nav-item" data-section="live" aria-label="Live Session (HTML)" title="Live Session (HTML)">
-              <span class="nav-icon" aria-hidden="true">◉</span><span class="nav-label">Live Session (HTML)</span>
+            <button class="nav-item" data-section="live" aria-label="Live Session" title="Live Session">
+              <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg></span>
+              <span class="nav-label">Live Session</span>
             </button>
           </div>
         </div>
       </nav>
 
       <div class="sidebar-foot">
-        <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:8px; text-align:center;">
-          Madrasah Inovatif &bull; v1.0
-        </div>
-        <button id="btn-admin-logout" class="btn btn-danger btn-full"><span class="nav-icon" aria-hidden="true">⇥</span><span class="nav-label">Keluar (Logout)</span></button>
+        <button id="btn-admin-logout" type="button" class="sidebar-logout" aria-label="Keluar" title="Keluar">
+          <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></span>
+          <span class="nav-label">Keluar</span>
+        </button>
       </div>
     </aside>
 
     <div class="main-area">
       <header class="topbar">
         <div class="topbar-left">
-          <button id="btn-menu-toggle" class="btn btn-outline menu-toggle" aria-label="Perkecil sidebar" aria-controls="admin-sidebar" aria-expanded="true" title="Perkecil sidebar"><span aria-hidden="true">‹</span></button>
+          <button id="btn-menu-toggle" type="button" class="btn btn-outline menu-toggle" aria-label="Perkecil sidebar" aria-controls="admin-sidebar" aria-expanded="true" title="Perkecil sidebar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg></button>
           <div>
             <div id="admin-page-title" class="topbar-title">Ringkasan Dashboard</div>
           </div>

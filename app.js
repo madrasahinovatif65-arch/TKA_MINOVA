@@ -440,8 +440,34 @@
       });
 
       // Tutup sidebar mobile jika terbuka
-      $('admin-sidebar')?.classList.remove('open');
-      $('sidebar-backdrop')?.classList.remove('show');
+      setMobileSidebarOpen(false);
+    }
+
+    function syncMenuToggleState() {
+      const toggle = $('btn-menu-toggle');
+      const shell = $('admin-shell');
+      const sidebar = $('admin-sidebar');
+      if (!toggle || !shell || !sidebar) return;
+      const isMobile = window.matchMedia('(max-width: 900px)').matches;
+      if (isMobile) {
+        const isOpen = sidebar.classList.contains('open');
+        toggle.setAttribute('aria-expanded', String(isOpen));
+        toggle.setAttribute('aria-label', isOpen ? 'Tutup sidebar' : 'Buka sidebar');
+        toggle.title = isOpen ? 'Tutup sidebar' : 'Buka sidebar';
+      } else {
+        const isCollapsed = shell.classList.contains('sidebar-collapsed');
+        toggle.setAttribute('aria-expanded', String(!isCollapsed));
+        toggle.setAttribute('aria-label', isCollapsed ? 'Perbesar sidebar' : 'Perkecil sidebar');
+        toggle.title = isCollapsed ? 'Perbesar sidebar' : 'Perkecil sidebar';
+      }
+    }
+
+    function setMobileSidebarOpen(willOpen) {
+      const sidebar = $('admin-sidebar');
+      const backdrop = $('sidebar-backdrop');
+      if (sidebar) sidebar.classList.toggle('open', Boolean(willOpen));
+      if (backdrop) backdrop.classList.toggle('show', Boolean(willOpen));
+      syncMenuToggleState();
     }
 
     function switchAdminSection(sectionName) {
@@ -463,7 +489,13 @@
 
       APP.currentSection = sectionName;
       $$('#admin-nav .nav-item').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.section === sectionName);
+        const isActive = btn.dataset.section === sectionName;
+        btn.classList.toggle('active', isActive);
+        if (isActive) {
+          btn.setAttribute('aria-current', 'page');
+        } else {
+          btn.removeAttribute('aria-current');
+        }
       });
       $$('.admin-section').forEach((sec) => {
         sec.classList.toggle('hidden', sec.id !== `section-${sectionName}`);
@@ -471,8 +503,7 @@
       $('admin-page-title').textContent = SECTION_TITLES[sectionName] || 'Dashboard Admin';
 
       // Tutup drawer mobile
-      $('admin-sidebar')?.classList.remove('open');
-      $('sidebar-backdrop')?.classList.remove('show');
+      setMobileSidebarOpen(false);
 
       // Hentikan auto-poll live jika keluar dari tab live
       if (sectionName !== 'live' && typeof stopAdminLivePolling === 'function') {
@@ -3759,38 +3790,48 @@
         if (typeof cb === 'function') cb();
       });
 
-      // Escape key menutup modal teratas
+      // Escape key menutup modal teratas atau drawer sidebar mobile
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
           const openModals = $$('.modal-overlay:not(.hidden)');
-          if (openModals.length > 0) closeModal(openModals[openModals.length - 1].id);
+          if (openModals.length > 0) {
+            closeModal(openModals[openModals.length - 1].id);
+          } else if ($('admin-sidebar')?.classList.contains('open')) {
+            setMobileSidebarOpen(false);
+            $('btn-menu-toggle')?.focus();
+          }
         }
       });
 
       // Sidebar & Topbar Admin
+      const sidebarMobileMq = window.matchMedia('(max-width: 900px)');
+      const handleSidebarViewportChange = () => {
+        if (!sidebarMobileMq.matches) {
+          $('admin-sidebar')?.classList.remove('open');
+          $('sidebar-backdrop')?.classList.remove('show');
+        }
+        syncMenuToggleState();
+      };
+      if (typeof sidebarMobileMq.addEventListener === 'function') {
+        sidebarMobileMq.addEventListener('change', handleSidebarViewportChange);
+      } else if (typeof sidebarMobileMq.addListener === 'function') {
+        sidebarMobileMq.addListener(handleSidebarViewportChange);
+      }
+      syncMenuToggleState();
+
       $('btn-menu-toggle').addEventListener('click', () => {
         const shell = $('admin-shell');
-        const toggle = $('btn-menu-toggle');
-        if (window.matchMedia('(max-width: 900px)').matches) {
+        if (sidebarMobileMq.matches) {
           const willOpen = !$('admin-sidebar').classList.contains('open');
-          $('admin-sidebar').classList.toggle('open', willOpen);
-          $('sidebar-backdrop').classList.toggle('show', willOpen);
-          toggle.textContent = willOpen ? '‹' : '›';
-          toggle.setAttribute('aria-expanded', String(willOpen));
-          toggle.setAttribute('aria-label', willOpen ? 'Tutup sidebar' : 'Buka sidebar');
-          toggle.title = willOpen ? 'Tutup sidebar' : 'Buka sidebar';
+          setMobileSidebarOpen(willOpen);
         } else {
           const willCollapse = !shell.classList.contains('sidebar-collapsed');
           shell.classList.toggle('sidebar-collapsed', willCollapse);
-          toggle.textContent = willCollapse ? '›' : '‹';
-          toggle.setAttribute('aria-expanded', String(!willCollapse));
-          toggle.setAttribute('aria-label', willCollapse ? 'Perbesar sidebar' : 'Perkecil sidebar');
-          toggle.title = willCollapse ? 'Perbesar sidebar' : 'Perkecil sidebar';
+          syncMenuToggleState();
         }
       });
       $('sidebar-backdrop').addEventListener('click', () => {
-        $('admin-sidebar').classList.remove('open');
-        $('sidebar-backdrop').classList.remove('show');
+        setMobileSidebarOpen(false);
       });
       $$('#admin-nav .nav-group-toggle').forEach((btn) => {
         btn.addEventListener('click', () => {

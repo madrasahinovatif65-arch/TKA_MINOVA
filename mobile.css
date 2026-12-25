@@ -77,8 +77,11 @@ textarea.form-control { min-height: 92px; }
 
 #admin-sidebar { overscroll-behavior: contain; }
 .sidebar-nav { scrollbar-width: thin; }
-.nav-item { min-height: 40px; }
-.nav-item:focus-visible { outline-offset: -2px; }
+.nav-item, .sidebar-logout { min-height: 40px; }
+.nav-group-toggle { min-height: 32px; }
+.nav-item:focus-visible,
+.sidebar-logout:focus-visible,
+.nav-group-toggle:focus-visible { outline-offset: -2px; }
 .topbar { min-width: 0; }
 .topbar-left, .topbar-right { min-width: 0; }
 .topbar-title { overflow-wrap: anywhere; }
