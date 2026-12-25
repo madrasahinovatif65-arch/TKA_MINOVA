@@ -3775,15 +3775,17 @@
           const willOpen = !$('admin-sidebar').classList.contains('open');
           $('admin-sidebar').classList.toggle('open', willOpen);
           $('sidebar-backdrop').classList.toggle('show', willOpen);
+          toggle.textContent = willOpen ? '‹' : '›';
           toggle.setAttribute('aria-expanded', String(willOpen));
           toggle.setAttribute('aria-label', willOpen ? 'Tutup sidebar' : 'Buka sidebar');
           toggle.title = willOpen ? 'Tutup sidebar' : 'Buka sidebar';
         } else {
           const willCollapse = !shell.classList.contains('sidebar-collapsed');
           shell.classList.toggle('sidebar-collapsed', willCollapse);
+          toggle.textContent = willCollapse ? '‹' : '›';
           toggle.setAttribute('aria-expanded', String(!willCollapse));
-          toggle.setAttribute('aria-label', willCollapse ? 'Tampilkan sidebar' : 'Sembunyikan sidebar');
-          toggle.title = willCollapse ? 'Tampilkan sidebar' : 'Sembunyikan sidebar';
+          toggle.setAttribute('aria-label', willCollapse ? 'Perbesar sidebar' : 'Perkecil sidebar');
+          toggle.title = willCollapse ? 'Perbesar sidebar' : 'Perkecil sidebar';
         }
       });
       $('sidebar-backdrop').addEventListener('click', () => {
