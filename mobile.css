@@ -36,6 +36,10 @@ button, .btn, .nav-item, .q-nav-pill, .status-btn {
 .student-data-table th:nth-child(3) { width: 31%; }
 .student-data-table th:nth-child(4) { width: 21%; }
 .student-data-table th:nth-child(5) { width: 19%; }
+.student-data-table th:first-child,
+.student-data-table tbody td:first-child,
+.attendance-data-table th:first-child,
+.attendance-data-table tbody td:first-child { text-align: center; }
 .student-data-table .pin-cell {
   display: flex;
   flex-wrap: wrap;
