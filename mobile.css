@@ -187,4 +187,38 @@ textarea.form-control { min-height: 92px; }
   .student-data-table th { font-size: 10px; letter-spacing: .1px; }
   .student-data-table tbody td { font-size: 12px; }
   .student-data-table .btn-icon { flex-basis: 26px; width: 26px; height: 26px; }
+
+  #section-sessions .two-col-grid > .card:last-child { padding: 10px; }
+  .attendance-table-wrap { overflow-x: hidden; }
+  .attendance-data-table {
+    width: 100%;
+    min-width: 0;
+    table-layout: fixed;
+  }
+  .attendance-data-table th,
+  .attendance-data-table td {
+    padding: 6px 4px;
+    overflow-wrap: anywhere;
+  }
+  .attendance-data-table th {
+    white-space: normal;
+    font-size: 10px;
+    letter-spacing: .1px;
+  }
+  .attendance-data-table th:nth-child(1) { width: 8%; }
+  .attendance-data-table th:nth-child(2) { width: 22%; }
+  .attendance-data-table th:nth-child(3) { width: 42%; }
+  .attendance-data-table th:nth-child(4) { width: 28%; }
+  .attendance-data-table tbody td { font-size: 12px; }
+  .attendance-data-table .status-group { display: flex; flex-wrap: wrap; gap: 2px; }
+  .attendance-data-table .status-btn {
+    flex: 0 0 26px;
+    width: 26px;
+    height: 26px;
+  }
+  .attendance-data-table .form-control {
+    min-width: 0;
+    padding: 5px 4px !important;
+    font-size: 12px !important;
+  }
 }
