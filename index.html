@@ -29,8 +29,8 @@
         <form id="form-login">
           <div class="form-group">
             <label for="login-identifier">ID Pengguna</label>
-            <input id="login-identifier" type="text" class="form-control" autocomplete="username" placeholder="Username admin/guru atau ID siswa" required />
-            <div class="form-hint">Admin/guru menggunakan username dan kata sandi. Siswa menggunakan ID login dan PIN.</div>
+            <input id="login-identifier" type="text" class="form-control" autocomplete="username" placeholder="Username admin/guru atau ID murid" required />
+            <div class="form-hint">Admin/guru menggunakan username dan kata sandi. Murid menggunakan ID login dan PIN.</div>
           </div>
           <div class="form-group">
             <label for="login-credential">PIN / Kata Sandi</label>
@@ -67,7 +67,7 @@
 
         <div class="nav-section-label">Data Inti</div>
         <button class="nav-item" data-section="classes">
-          <span>Kelas &amp; Siswa</span>
+          <span>Kelas &amp; Murid</span>
           <span id="nav-count-classes" class="nav-count">0</span>
         </button>
         <button class="nav-item" data-section="sessions">
@@ -135,7 +135,7 @@
               <div id="stat-classes" class="stat-value">0</div>
             </div>
             <div class="card stat-card">
-              <div class="stat-label">Total Siswa</div>
+              <div class="stat-label">Total Murid</div>
               <div id="stat-students" class="stat-value">0</div>
             </div>
             <div class="card stat-card gold-top">
@@ -153,7 +153,7 @@
               <div class="card-header">
                 <div>
                   <div class="card-title">Daftar Kelas Aktif</div>
-                  <div class="card-subtitle">Klik kelas untuk mengelola siswa &amp; PIN</div>
+                  <div class="card-subtitle">Klik kelas untuk mengelola murid &amp; PIN</div>
                 </div>
                 <button class="btn btn-soft btn-sm" data-goto="classes">Kelola</button>
               </div>
@@ -179,7 +179,7 @@
         <!-- ================= SECTION: CLASSES & STUDENTS ================= -->
         <div id="section-classes" class="admin-section hidden">
           <div class="alert alert-warning">
-            <strong>Peringatan PIN Lokal:</strong> Sesuai dokumentasi backend, PIN siswa (4 digit) tersimpan dalam bentuk <em>plain text</em> untuk keperluan akses lokal. Jaga kerahasiaan layar saat menampilkan PIN di depan kelas.
+            <strong>Peringatan PIN Lokal:</strong> Sesuai dokumentasi backend, PIN murid (4 digit) tersimpan dalam bentuk <em>plain text</em> untuk keperluan akses lokal. Jaga kerahasiaan layar saat menampilkan PIN di depan kelas.
           </div>
 
           <div class="two-col-grid">
@@ -187,7 +187,7 @@
               <div class="card-header">
                 <div>
                   <div class="card-title">Daftar Kelas</div>
-                  <div class="card-subtitle">Pilih kelas untuk melihat siswa</div>
+                  <div class="card-subtitle">Pilih kelas untuk melihat murid</div>
                 </div>
                 <button id="btn-add-class" class="btn btn-primary btn-sm">+ Kelas</button>
               </div>
@@ -202,12 +202,16 @@
                 </div>
                 <div style="display:flex; gap:8px; flex-wrap:wrap;">
                   <button id="btn-copy-class-id" class="btn btn-outline btn-sm hidden">Salin ID Kelas</button>
-                  <button id="btn-add-student" class="btn btn-primary btn-sm hidden">+ Tambah Siswa</button>
+                  <button id="btn-import-class-students" class="btn btn-outline btn-sm hidden">Import CSV</button>
+                  <button id="btn-export-class-students" class="btn btn-outline btn-sm hidden">Export CSV</button>
+                  <button id="btn-download-class-template" class="btn btn-soft btn-sm hidden">Download Template</button>
+                  <button id="btn-add-student" class="btn btn-primary btn-sm hidden">+ Tambah Murid</button>
+                  <input id="file-import-class-students" type="file" accept=".csv,text/csv" class="hidden" />
                 </div>
               </div>
 
               <div class="toolbar">
-                <input id="students-search" type="search" class="form-control search-input" placeholder="Cari nama, ID, atau nomor absen siswa..." />
+                <input id="students-search" type="search" class="form-control search-input" placeholder="Cari nama, ID, atau nomor absen murid..." />
                 <button id="btn-toggle-all-pins" class="btn btn-outline btn-sm">Lihat Semua PIN</button>
               </div>
 
@@ -216,7 +220,7 @@
                   <thead>
                     <tr>
                       <th style="width:76px;">Absen</th>
-                      <th>Nama Siswa</th>
+                      <th>Nama Murid</th>
                       <th>ID Login</th>
                       <th style="width:140px;">PIN (4 Digit)</th>
                       <th style="width:104px; text-align:right;">Aksi</th>
@@ -226,7 +230,7 @@
                 </table>
               </div>
               <div id="students-empty" class="empty-state hidden" style="margin-top:12px;">
-                Belum ada siswa pada kelas ini.
+                Belum ada murid pada kelas ini.
               </div>
             </div>
           </div>
@@ -270,7 +274,7 @@
                   <thead>
                     <tr>
                       <th style="width:72px;">Absen</th>
-                      <th>Nama Siswa</th>
+                      <th>Nama Murid</th>
                       <th style="width:170px;">Status (H/S/I/A)</th>
                       <th>Catatan (Opsional)</th>
                     </tr>
@@ -279,7 +283,7 @@
                 </table>
               </div>
               <div id="session-records-empty" class="empty-state hidden" style="margin-top:12px;">
-                Belum ada sesi pertemuan atau siswa yang dapat dicatat.
+                Belum ada sesi pertemuan atau murid yang dapat dicatat.
               </div>
             </div>
           </div>
@@ -309,7 +313,7 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <div class="card-title">Buku Nilai Siswa</div>
+                <div class="card-title">Buku Nilai Murid</div>
                 <div class="card-subtitle">Membedakan nilai kuis otomatis dan nilai manual (rentang 0–100)</div>
               </div>
               <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -325,7 +329,7 @@
                 <option value="manual">Manual Saja</option>
                 <option value="quiz">Kuis Saja</option>
               </select>
-              <input id="grade-filter-search" type="search" class="form-control search-input" placeholder="Cari siswa, kuis, atau catatan..." />
+              <input id="grade-filter-search" type="search" class="form-control search-input" placeholder="Cari murid, kuis, atau catatan..." />
             </div>
 
             <div class="table-wrap">
@@ -333,7 +337,7 @@
                 <thead>
                   <tr>
                     <th>Kelas</th>
-                    <th>Siswa</th>
+                    <th>Murid</th>
                     <th>Sumber</th>
                     <th style="width:90px;">Nilai</th>
                     <th style="width:118px;">Tanggal</th>
@@ -392,7 +396,7 @@
             <div class="card-header">
               <div>
                 <div class="card-title">Monitoring Pengerjaan &amp; Koreksi Esai</div>
-                <div class="card-subtitle">Pilih kuis untuk memuat daftar hasil pengerjaan siswa dan memberi nilai esai manual</div>
+                <div class="card-subtitle">Pilih kuis untuk memuat daftar hasil pengerjaan murid dan memberi nilai esai manual</div>
               </div>
               <button id="btn-refresh-attempts" class="btn btn-outline btn-sm">Muat Ulang Hasil</button>
             </div>
@@ -405,7 +409,7 @@
                 <option value="graded">Sudah Dinilai</option>
                 <option value="in_progress">Sedang Dikerjakan</option>
               </select>
-              <input id="attempt-search" type="search" class="form-control search-input" placeholder="Cari nama siswa atau sumber akses..." />
+              <input id="attempt-search" type="search" class="form-control search-input" placeholder="Cari nama murid atau sumber akses..." />
             </div>
 
             <div class="stats-grid" style="margin-bottom:14px;">
@@ -431,7 +435,7 @@
               <table>
                 <thead>
                   <tr>
-                    <th>Peserta / Siswa</th>
+                    <th>Peserta / Murid</th>
                     <th>Mode</th>
                     <th>Status</th>
                     <th style="width:95px;">Skor</th>
@@ -455,7 +459,7 @@
             <div class="card-header">
               <div>
                 <div class="card-title">Hasil &amp; Analisis Asesmen MINOVA</div>
-                <div class="card-subtitle">Rekap seluruh siswa dalam kelas, rincian jawaban, dan tingkat kesulitan butir soal</div>
+                <div class="card-subtitle">Rekap seluruh murid dalam kelas, rincian jawaban, dan tingkat kesulitan butir soal</div>
               </div>
               <button id="btn-refresh-assessment-results" class="btn btn-outline btn-sm">Segarkan</button>
             </div>
@@ -467,15 +471,15 @@
             <p id="assessment-results-meta" class="form-hint" style="margin:0 0 12px;"></p>
             <div id="assessment-results-summary" class="stats-grid" style="margin-bottom:16px;"></div>
             <div id="assessment-results-empty" class="empty-state hidden">Pilih asesmen untuk melihat hasil.</div>
-            <h3 style="font-size:15px; margin:18px 0 10px;">Rekap Hasil Siswa</h3>
+            <h3 style="font-size:15px; margin:18px 0 10px;">Rekap Hasil Murid</h3>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Absen</th><th>Nama Siswa</th><th>Status</th><th>Nilai</th><th>Waktu Kumpul</th></tr></thead>
+                <thead><tr><th>Absen</th><th>Nama Murid</th><th>Status</th><th>Nilai</th><th>Waktu Kumpul</th></tr></thead>
                 <tbody id="assessment-results-participants"></tbody>
               </table>
             </div>
             <h3 style="font-size:15px; margin:22px 0 10px;">Analisis Butir Soal</h3>
-            <p class="form-hint" style="margin-bottom:10px;">Indeks kemudahan = persentase siswa yang menjawab benar. Kategori: ≥70% mudah, 40–69,9% sedang, dan &lt;40% sulit. Kategori ini bersifat deskriptif untuk membantu refleksi guru.</p>
+            <p class="form-hint" style="margin-bottom:10px;">Indeks kemudahan = persentase murid yang menjawab benar. Kategori: ≥70% mudah, 40–69,9% sedang, dan &lt;40% sulit. Kategori ini bersifat deskriptif untuk membantu refleksi guru.</p>
             <div class="table-wrap">
               <table>
                 <thead><tr><th>No.</th><th>Pertanyaan</th><th>Indikator</th><th>Level</th><th>Benar</th><th>Indeks</th><th>Kategori</th><th>Kunci</th></tr></thead>
@@ -612,15 +616,15 @@
   </section>
 
   <!-- =========================================================
-       VIEW 3: PORTAL KUIS SISWA (LOGIN SISWA)
+       VIEW 3: PORTAL KUIS MURID (LOGIN MURID)
        ========================================================= -->
   <section id="student-home" class="hidden" style="min-height:100vh; display:flex; flex-direction:column;">
     <header class="student-header">
       <div style="display:flex; align-items:center; gap:12px;">
         <div class="brand-logo student-brand-logo"><img src="/logo-mi.png" alt="Logo MI Miftahul Khoir I Karangrejo" /></div>
         <div>
-          <div style="font-weight:800; font-size:16px;">Portal Siswa &bull; TKA MINOVA</div>
-          <div id="student-portal-identity" style="font-size:12.5px; opacity:0.9;">Memuat identitas siswa...</div>
+          <div style="font-weight:800; font-size:16px;">Portal Murid &bull; TKA MINOVA</div>
+          <div id="student-portal-identity" style="font-size:12.5px; opacity:0.9;">Memuat identitas murid...</div>
         </div>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -710,7 +714,7 @@
         <h2>Asesmen berhasil dikumpulkan</h2>
         <div class="assessment-result-score" id="assessment-result-score">—</div>
         <p id="assessment-result-detail">Jawaban Anda sudah tersimpan.</p>
-        <button id="assessment-runner-back" class="btn btn-primary">Kembali ke Portal Siswa</button>
+        <button id="assessment-runner-back" class="btn btn-primary">Kembali ke Portal Murid</button>
       </section>
     </main>
   </section>
@@ -865,7 +869,7 @@
   </section>
 
   <!-- =========================================================
-       MODALS (KELAS, SISWA, ABSENSI, NILAI, KUIS, TOKEN, KOREKSI)
+       MODALS (KELAS, MURID, ABSENSI, NILAI, KUIS, TOKEN, KOREKSI)
        ========================================================= -->
 
   <!-- Modal Kelas -->
@@ -899,11 +903,11 @@
     </div>
   </div>
 
-  <!-- Modal Siswa -->
+  <!-- Modal Murid -->
   <div id="modal-student" class="modal-overlay hidden">
     <div class="modal-box">
       <div class="modal-head">
-        <h3 id="modal-student-title">Tambah Siswa</h3>
+        <h3 id="modal-student-title">Tambah Murid</h3>
         <button class="btn-icon" data-close-modal="modal-student">&times;</button>
       </div>
       <form id="form-student">
@@ -923,7 +927,7 @@
             </div>
           </div>
           <div class="form-group">
-            <label for="student-form-name">Nama Lengkap Siswa</label>
+            <label for="student-form-name">Nama Lengkap Murid</label>
             <input id="student-form-name" type="text" class="form-control" placeholder="Masukkan nama lengkap" required />
           </div>
           <div style="display:flex; justify-content:flex-end;">
@@ -932,7 +936,7 @@
         </div>
         <div class="modal-foot">
           <button type="button" class="btn btn-outline" data-close-modal="modal-student">Batal</button>
-          <button type="submit" class="btn btn-primary">Simpan Siswa</button>
+          <button type="submit" class="btn btn-primary">Simpan Murid</button>
         </div>
       </form>
     </div>
@@ -984,7 +988,7 @@
             <select id="grade-form-class" class="form-control" required></select>
           </div>
           <div class="form-group">
-            <label for="grade-form-student">Siswa</label>
+            <label for="grade-form-student">Murid</label>
             <select id="grade-form-student" class="form-control" required></select>
           </div>
           <div class="form-row">
@@ -1041,13 +1045,13 @@
             <div class="form-group">
               <label for="quiz-form-status">Status Publikasi</label>
               <select id="quiz-form-status" class="form-control">
-                <option value="published">Published (Tersedia untuk Siswa)</option>
+                <option value="published">Published (Tersedia untuk Murid)</option>
                 <option value="draft">Draft (Disembunyikan)</option>
               </select>
             </div>
             <div class="form-group">
               <label for="quiz-form-description">Deskripsi / Petunjuk Pengerjaan</label>
-              <input id="quiz-form-description" type="text" class="form-control" placeholder="Petunjuk singkat untuk siswa" />
+              <input id="quiz-form-description" type="text" class="form-control" placeholder="Petunjuk singkat untuk murid" />
             </div>
           </div>
 
@@ -1137,12 +1141,12 @@
       </div>
       <div class="modal-body">
         <div class="alert alert-info" style="margin-bottom:14px;">
-          Token 24 karakter memungkinkan siswa membuka kuis tanpa login. Berlaku 30 hari, sekali pakai, dan nilainya hanya ditampilkan saat dibuat.
+          Token 24 karakter memungkinkan murid membuka kuis tanpa login. Berlaku 30 hari, sekali pakai, dan nilainya hanya ditampilkan saat dibuat.
         </div>
 
         <div class="card" style="margin-bottom:16px; background:var(--surface-muted);">
           <div class="card-header" style="margin-bottom:10px;">
-            <div class="card-title" style="font-size:14px;">Buat Token untuk Siswa</div>
+            <div class="card-title" style="font-size:14px;">Buat Token untuk Murid</div>
             <div style="display:flex; gap:6px;">
               <button type="button" id="btn-token-select-all" class="btn btn-outline btn-xs">Pilih Semua</button>
               <button type="button" id="btn-token-generate" class="btn btn-primary btn-xs">Buat Token Terpilih</button>
@@ -1159,7 +1163,7 @@
           <table>
             <thead>
               <tr>
-                <th>Siswa</th>
+                <th>Murid</th>
                 <th>Token (24 Karakter)</th>
                 <th>Status</th>
                 <th>Kedaluwarsa</th>

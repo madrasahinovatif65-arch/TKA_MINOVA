@@ -15,9 +15,9 @@
 
     const SECTION_TITLES = {
       overview: 'Ringkasan Dashboard',
-      classes: 'Manajemen Kelas & Siswa',
+      classes: 'Manajemen Kelas & Murid',
       sessions: 'Absensi Pertemuan',
-      grades: 'Buku Nilai Siswa',
+      grades: 'Buku Nilai Murid',
       quizzes: 'Manajemen Kuis & Token',
       attempts: 'Monitoring Hasil & Koreksi Esai',
       teachers: 'Manajemen Akun Guru Mapel',
@@ -410,7 +410,7 @@
         });
       },
 
-      // --- Portal Kuis Siswa ---
+      // --- Portal Kuis Murid ---
       getStudentQuizzes() { return this.request('/student/quizzes'); },
       getStudentQuiz(quizId) { return this.request(`/student/quiz/${encodeURIComponent(quizId)}`); },
       submitStudentQuiz(quizId, payload) {
@@ -816,7 +816,7 @@
           };
           switchView('student');
           await loadStudentPortal();
-          showToast('Selamat datang di Portal Siswa.', 'success');
+          showToast('Selamat datang di Portal Murid.', 'success');
         } else {
           throw new Error('Peran pengguna tidak dikenali.');
         }
@@ -992,7 +992,7 @@
       // Daftar kelas aktif
       const clsWrap = $('overview-classes-list');
       if (APP.data.classes.length === 0) {
-        clsWrap.innerHTML = '<div class="empty-state">Belum ada kelas terdaftar. Tambahkan di menu <strong>Kelas &amp; Siswa</strong>.</div>';
+        clsWrap.innerHTML = '<div class="empty-state">Belum ada kelas terdaftar. Tambahkan di menu <strong>Kelas &amp; Murid</strong>.</div>';
       } else {
         clsWrap.innerHTML = APP.data.classes.slice(0, 6).map((c) => {
           const count = getStudentsByClass(c.id).length;
@@ -1003,7 +1003,7 @@
                   <div class="item-title">${esc(c.name)}</div>
                   <div class="item-sub">${esc(c.subject || 'Umum')}${c.year ? ` &bull; ${esc(c.year)}` : ''}</div>
                 </div>
-                <span class="badge badge-primary">${count} siswa</span>
+                <span class="badge badge-primary">${count} murid</span>
               </div>
             </div>
           `;
@@ -1038,7 +1038,7 @@
     }
 
     /* =========================================================
-       9. MODUL KELAS & SISWA (PIN 4 DIGIT)
+       9. MODUL KELAS & MURID (PIN 4 DIGIT)
        ========================================================= */
     function renderClasses() {
       const wrap = $('classes-list-container');
@@ -1125,7 +1125,7 @@
       const stuCount = getStudentsByClass(classId).length;
       confirmAction(
         'Hapus Kelas?',
-        `Hapus kelas "${cls.name}" beserta ${stuCount} siswa, sesi absensi, dan nilai terkait di dalamnya?`,
+        `Hapus kelas "${cls.name}" beserta ${stuCount} murid, sesi absensi, dan nilai terkait di dalamnya?`,
         () => {
           const studentIds = new Set(getStudentsByClass(classId).map((s) => s.id));
           APP.data.classes = APP.data.classes.filter((c) => c.id !== classId);
@@ -1143,6 +1143,121 @@
       );
     }
 
+    function parseRosterCsv(text) {
+      const rows = [];
+      let row = [], field = '', quoted = false;
+      const input = String(text || '').replace(/^\\uFEFF/, '');
+      for (let i = 0; i < input.length; i++) {
+        const ch = input[i], next = input[i + 1];
+        if (quoted) {
+          if (ch === '"' && next === '"') { field += '"'; i++; }
+          else if (ch === '"') quoted = false;
+          else field += ch;
+        } else if (ch === '"' && field === '') quoted = true;
+        else if (ch === ',') { row.push(field); field = ''; }
+        else if (ch === '\\n' || ch === '\\r') {
+          if (ch === '\\r' && next === '\\n') i++;
+          row.push(field); field = '';
+          if (row.some((cell) => cell.trim() !== '')) rows.push(row);
+          row = [];
+        } else field += ch;
+      }
+      if (quoted) throw Error('CSV memiliki tanda kutip yang belum ditutup.');
+      row.push(field);
+      if (row.some((cell) => cell.trim() !== '')) rows.push(row);
+      return rows;
+    }
+
+    function downloadClassCsv(filename, rows) {
+      const csv = '\\uFEFF' + rows.map((row) => row.map(csvSafe).join(',')).join('\\r\\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function downloadClassRosterTemplate() {
+      if (!APP.selectedClassId) return showToast('Pilih kelas terlebih dahulu.', 'warning');
+      downloadClassCsv('template-murid-minova.csv', [
+        ['nomor_absen', 'nama_murid', 'id_login', 'pin'],
+        ['1', 'Nama Murid', 'murid001', '1234']
+      ]);
+      showToast('Template CSV berhasil diunduh. Ganti baris contoh dengan data murid.', 'success');
+    }
+
+    function exportClassRoster() {
+      const cls = APP.selectedClassId ? getClassById(APP.selectedClassId) : null;
+      if (!cls) return showToast('Pilih kelas terlebih dahulu.', 'warning');
+      const roster = getStudentsByClass(cls.id);
+      if (!roster.length) return showToast('Belum ada data murid untuk diekspor.', 'warning');
+      const rows = [['nomor_absen', 'nama_murid', 'id_login', 'pin']];
+      roster.forEach((m) => rows.push([m.number, m.name, m.id, m.pin]));
+      downloadClassCsv(`data-murid-${String(cls.name).trim().replace(/[^a-z0-9_-]+/gi, '-').toLowerCase()}-${todayISO()}.csv`, rows);
+      showToast('Data murid berhasil diekspor. Simpan file dengan aman karena memuat PIN.', 'success');
+    }
+
+    async function importClassRosterFile(file) {
+      const cls = APP.selectedClassId ? getClassById(APP.selectedClassId) : null;
+      if (!cls || !file) return;
+      if (file.size > 2 * 1024 * 1024) return showToast('Ukuran file maksimal 2 MB.', 'warning');
+      try {
+        const rows = parseRosterCsv(await file.text());
+        if (rows.length < 2) throw Error('CSV belum berisi baris data murid.');
+        const normalize = (v) => String(v || '').trim().toLowerCase().replace(/[\\s_-]+/g, '');
+        const headers = rows[0].map(normalize);
+        const findCol = (...names) => headers.findIndex((h) => names.includes(h));
+        const numberCol = findCol('nomorabsen', 'absen', 'nomor');
+        const nameCol = findCol('namamurid', 'nama');
+        const idCol = findCol('idlogin', 'id');
+        const pinCol = findCol('pin');
+        if ([numberCol, nameCol, idCol, pinCol].some((i) => i < 0)) {
+          throw Error('Kolom wajib: nomor_absen, nama_murid, id_login, dan pin. Unduh template untuk format yang benar.');
+        }
+
+        const existing = getStudentsByClass(cls.id);
+        const numbers = new Set(existing.map((m) => Number(m.number)));
+        const ids = new Set(APP.data.students.map((m) => String(m.id).trim().toLowerCase()));
+        const imported = [], errors = [];
+        rows.slice(1).forEach((cells, index) => {
+          const line = index + 2;
+          const numberRaw = String(cells[numberCol] || '').trim();
+          const name = String(cells[nameCol] || '').trim();
+          const id = String(cells[idCol] || '').trim();
+          const pin = String(cells[pinCol] || '').trim();
+          const number = Number(numberRaw);
+          if (!numberRaw && !name && !id && !pin) return;
+          if (!Number.isInteger(number) || number < 1 || number > 999) errors.push(`Baris ${line}: nomor absen harus 1–999.`);
+          if (!name) errors.push(`Baris ${line}: nama murid wajib diisi.`);
+          if (!/^[a-zA-Z0-9._-]{3,40}$/.test(id)) errors.push(`Baris ${line}: ID login harus 3–40 karakter (huruf, angka, titik, garis bawah, atau tanda hubung).`);
+          if (!/^\\d{4}$/.test(pin)) errors.push(`Baris ${line}: PIN harus tepat 4 digit.`);
+          if (Number.isInteger(number) && numbers.has(number)) errors.push(`Baris ${line}: nomor absen ${number} sudah digunakan.`);
+          if (id && ids.has(id.toLowerCase())) errors.push(`Baris ${line}: ID login "${id}" sudah digunakan.`);
+          if (Number.isInteger(number)) numbers.add(number);
+          if (id) ids.add(id.toLowerCase());
+          imported.push({ id, classId: cls.id, number, name, pin });
+        });
+        if (errors.length) {
+          const preview = errors.slice(0, 6).join(' ');
+          throw Error(preview + (errors.length > 6 ? ` Dan ${errors.length - 6} kesalahan lainnya.` : '') + ' Tidak ada data yang diimpor.');
+        }
+        if (!imported.length) throw Error('Tidak ditemukan baris data murid yang valid.');
+        APP.data.students.push(...imported);
+        markDirty();
+        renderAllAdmin();
+        showToast(`${imported.length} data murid berhasil diimpor ke ${cls.name}. Klik Simpan ke Server.`, 'success', 5500);
+      } catch (err) {
+        showToast(err.message || 'Gagal membaca file CSV.', 'error', 6500);
+      } finally {
+        const input = $('file-import-class-students');
+        if (input) input.value = '';
+      }
+    }
+
     function renderStudents() {
       const cls = APP.selectedClassId ? getClassById(APP.selectedClassId) : null;
       const titleEl = $('selected-class-title');
@@ -1157,6 +1272,7 @@
         metaEl.textContent = 'Tambahkan atau pilih kelas di sebelah kiri.';
         copyBtn.classList.add('hidden');
         addBtn.classList.add('hidden');
+        ['btn-import-class-students', 'btn-export-class-students', 'btn-download-class-template'].forEach((id) => $(id)?.classList.add('hidden'));
         tbody.innerHTML = '';
         emptyEl.classList.remove('hidden');
         return;
@@ -1166,6 +1282,7 @@
       metaEl.textContent = `${cls.subject || 'Umum'}${cls.year ? ` • ${cls.year}` : ''} • ID: ${cls.id}`;
       copyBtn.classList.remove('hidden');
       addBtn.classList.remove('hidden');
+      ['btn-import-class-students', 'btn-export-class-students', 'btn-download-class-template'].forEach((id) => $(id)?.classList.remove('hidden'));
 
       const query = ($('students-search').value || '').trim().toLowerCase();
       const list = getStudentsByClass(cls.id).filter((s) => {
@@ -1178,7 +1295,7 @@
       if (list.length === 0) {
         tbody.innerHTML = '';
         emptyEl.classList.remove('hidden');
-        emptyEl.textContent = query ? 'Tidak ada siswa yang sesuai pencarian.' : 'Belum ada siswa pada kelas ini. Klik "+ Tambah Siswa".';
+        emptyEl.textContent = query ? 'Tidak ada murid yang sesuai pencarian.' : 'Belum ada murid pada kelas ini. Klik "+ Tambah Murid".';
         return;
       }
 
@@ -1204,8 +1321,8 @@
               </div>
             </td>
             <td style="text-align:right; white-space:nowrap;">
-              <button class="btn-icon" title="Edit Siswa" data-edit-student="${esc(s.id)}">${ICONS.edit}</button>
-              <button class="btn-icon danger" title="Hapus Siswa" data-delete-student="${esc(s.id)}">${ICONS.trash}</button>
+              <button class="btn-icon" title="Edit Murid" data-edit-student="${esc(s.id)}">${ICONS.edit}</button>
+              <button class="btn-icon danger" title="Hapus Murid" data-delete-student="${esc(s.id)}">${ICONS.trash}</button>
             </td>
           </tr>
         `;
@@ -1221,7 +1338,7 @@
       const existingNums = getStudentsByClass(APP.selectedClassId).map((s) => s.number);
       const nextNum = existingNums.length > 0 ? Math.max(...existingNums) + 1 : 1;
 
-      $('modal-student-title').textContent = editing ? 'Edit Siswa' : 'Tambah Siswa Baru';
+      $('modal-student-title').textContent = editing ? 'Edit Murid' : 'Tambah Murid Baru';
       $('student-edit-id').value = editing ? editing.id : '';
       $('student-form-number').value = editing ? editing.number : nextNum;
       $('student-form-name').value = editing ? editing.name : '';
@@ -1248,7 +1365,7 @@
         return;
       }
       if (!name) {
-        showToast('Nama lengkap siswa wajib diisi.', 'warning');
+        showToast('Nama lengkap murid wajib diisi.', 'warning');
         return;
       }
       if (!/^\d{4}$/.test(pin)) {
@@ -1270,7 +1387,7 @@
           stu.number = number;
           stu.name = name;
           stu.pin = pin;
-          showToast('Data siswa diperbarui.', 'success');
+          showToast('Data murid diperbarui.', 'success');
         }
       } else {
         APP.data.students.push({
@@ -1280,7 +1397,7 @@
           name,
           pin
         });
-        showToast('Siswa berhasil ditambahkan.', 'success');
+        showToast('Murid berhasil ditambahkan.', 'success');
       }
 
       closeModal('modal-student');
@@ -1292,7 +1409,7 @@
       const stu = getStudentById(studentId);
       if (!stu) return;
       confirmAction(
-        'Hapus Siswa?',
+        'Hapus Murid?',
         `Hapus "${stu.name}" (Absen ${stu.number}) beserta riwayat nilai dan catatan absensinya?`,
         () => {
           APP.data.students = APP.data.students.filter((s) => s.id !== studentId);
@@ -1303,9 +1420,9 @@
           APP.revealedPinIds.delete(studentId);
           markDirty();
           renderAllAdmin();
-          showToast(`Siswa "${stu.name}" dihapus dari draf lokal.`, 'info');
+          showToast(`Murid "${stu.name}" dihapus dari draf lokal.`, 'info');
         },
-        'Hapus Siswa'
+        'Hapus Murid'
       );
     }
 
@@ -1481,7 +1598,7 @@
       const sum = summarizeSession(ss);
 
       titleEl.textContent = ss.topic || 'Pertemuan';
-      metaEl.textContent = `${cls?.name || 'Kelas'} • ${formatDateID(ss.date)} • ${students.length} siswa`;
+      metaEl.textContent = `${cls?.name || 'Kelas'} • ${formatDateID(ss.date)} • ${students.length} murid`;
       btnAllH.classList.toggle('hidden', students.length === 0);
       btnEdit.classList.remove('hidden');
       btnDel.classList.remove('hidden');
@@ -1496,7 +1613,7 @@
       if (students.length === 0) {
         tbody.innerHTML = '';
         emptyEl.classList.remove('hidden');
-        emptyEl.textContent = 'Belum ada siswa pada kelas ini untuk dicatat kehadirannya.';
+        emptyEl.textContent = 'Belum ada murid pada kelas ini untuk dicatat kehadirannya.';
         return;
       }
 
@@ -1561,7 +1678,7 @@
       renderSessions();
       renderSessionRecords();
       renderOverview();
-      showToast('Seluruh siswa ditandai Hadir (H).', 'success', 2000);
+      showToast('Seluruh murid ditandai Hadir (H).', 'success', 2000);
     }
 
     /* =========================================================
@@ -1621,7 +1738,7 @@
         return `
           <tr>
             <td>${esc(cls?.name || '-')}</td>
-            <td><strong>${esc(stu?.name || 'Siswa Dihapus')}</strong>${stu ? ` <span style="color:var(--text-muted); font-size:12px;">(#${esc(stu.number)})</span>` : ''}</td>
+            <td><strong>${esc(stu?.name || 'Murid Dihapus')}</strong>${stu ? ` <span style="color:var(--text-muted); font-size:12px;">(#${esc(stu.number)})</span>` : ''}</td>
             <td>${srcBadge}</td>
             <td><strong style="color:${scoreColor}; font-size:14.5px;">${esc(g.score)}</strong></td>
             <td>${formatDateID(g.date)}</td>
@@ -1639,7 +1756,7 @@
       const sel = $('grade-form-student');
       const list = getStudentsByClass(classId);
       if (list.length === 0) {
-        sel.innerHTML = '<option value="">-- Tidak ada siswa di kelas ini --</option>';
+        sel.innerHTML = '<option value="">-- Tidak ada murid di kelas ini --</option>';
         return;
       }
       sel.innerHTML = list.map((s) => `<option value="${esc(s.id)}">${esc(s.number)}. ${esc(s.name)}</option>`).join('');
@@ -1650,7 +1767,7 @@
 
     function openGradeModal(gradeId = null) {
       if (APP.data.classes.length === 0) {
-        showToast('Tambahkan kelas dan siswa terlebih dahulu.', 'warning');
+        showToast('Tambahkan kelas dan murid terlebih dahulu.', 'warning');
         return;
       }
       populateClassDropdowns();
@@ -1679,7 +1796,7 @@
       const note = $('grade-form-note').value.trim();
 
       if (!classId || !studentId) {
-        showToast('Pilih kelas dan siswa terlebih dahulu.', 'warning');
+        showToast('Pilih kelas dan murid terlebih dahulu.', 'warning');
         return;
       }
       if (Number.isNaN(score) || score < 0 || score > 100) {
@@ -1724,7 +1841,7 @@
       const stu = getStudentById(g.studentId);
       confirmAction(
         'Hapus Nilai?',
-        `Hapus nilai ${g.score} milik "${stu?.name || 'Siswa'}" (${g.source === 'quiz' ? 'Kuis' : 'Manual'})?`,
+        `Hapus nilai ${g.score} milik "${stu?.name || 'Murid'}" (${g.source === 'quiz' ? 'Kuis' : 'Manual'})?`,
         () => {
           APP.data.grades = APP.data.grades.filter((x) => x.id !== gradeId);
           markDirty();
@@ -1741,7 +1858,7 @@
         showToast('Tidak ada data nilai untuk diekspor.', 'warning');
         return;
       }
-      const headers = ['Kelas', 'Absen', 'Nama Siswa', 'Sumber', 'Judul Kuis', 'Nilai', 'Tanggal', 'Catatan'];
+      const headers = ['Kelas', 'Absen', 'Nama Murid', 'Sumber', 'Judul Kuis', 'Nilai', 'Tanggal', 'Catatan'];
       const rows = list.map((g) => {
         const cls = getClassById(g.classId);
         const stu = getStudentById(g.studentId);
@@ -2382,7 +2499,7 @@
       const students = getStudentsByClass(quiz.classId);
       const checklist = $('token-students-checklist');
       if (students.length === 0) {
-        checklist.innerHTML = '<div style="padding:12px; color:var(--text-muted); font-size:13px;">Belum ada siswa di kelas kuis ini.</div>';
+        checklist.innerHTML = '<div style="padding:12px; color:var(--text-muted); font-size:13px;">Belum ada murid di kelas kuis ini.</div>';
       } else {
         checklist.innerHTML = students.map((s) => `
           <label class="student-check-row">
@@ -2419,7 +2536,7 @@
         tbody.innerHTML = list.map((t) => {
           const sid = t.studentId || t.student_id || '';
           const stu = getStudentById(sid);
-          const studentName = t.name || t.studentName || stu?.name || 'Siswa';
+          const studentName = t.name || t.studentName || stu?.name || 'Murid';
           const num = t.number ?? stu?.number ?? '';
           const gen = APP.generatedTokens?.[sid];
           const tokenVal = gen?.token || '';
@@ -2459,7 +2576,7 @@
       if (!APP.tokenModalQuizId) return;
       const selected = studentIds || $$('[data-token-stu-check]:checked').map((el) => el.value);
       if (selected.length === 0) {
-        showToast('Pilih minimal satu siswa untuk dibuatkan token.', 'warning');
+        showToast('Pilih minimal satu murid untuk dibuatkan token.', 'warning');
         return;
       }
 
@@ -2845,7 +2962,7 @@
     }
 
     /* =========================================================
-       16. PORTAL KUIS SISWA (LOGIN SISWA)
+       16. PORTAL KUIS MURID (LOGIN MURID)
        ========================================================= */
     async function loadStudentPortal() {
       const btn = $('btn-student-refresh');
@@ -2866,7 +2983,7 @@
         if (assessmentResult.status === 'rejected' && assessmentResult.reason?.status !== 404) {
           console.warn('Daftar asesmen MINOVA belum dapat dimuat:', assessmentResult.reason);
         }
-        const nameLabel = `${APP.studentProfile.name || p.name || 'Siswa'} (Absen ${APP.studentProfile.number ?? p.number ?? '-'})`;
+        const nameLabel = `${APP.studentProfile.name || p.name || 'Murid'} (Absen ${APP.studentProfile.number ?? p.number ?? '-'})`;
         const clsLabel = APP.studentProfile.className || APP.studentProfile.class_name || '';
         $('student-portal-identity').textContent = `${nameLabel}${clsLabel ? ` • ${clsLabel}` : ''}`;
         renderStudentPortal();
@@ -2874,10 +2991,10 @@
         if (err.status === 401) {
           APP.role = null;
           switchView('auth');
-          showToast('Sesi siswa berakhir. Silakan login kembali.', 'warning');
+          showToast('Sesi murid berakhir. Silakan login kembali.', 'warning');
           return;
         }
-        showToast(`Gagal memuat portal siswa: ${err.message}`, 'error');
+        showToast(`Gagal memuat portal murid: ${err.message}`, 'error');
       } finally {
         setButtonLoading(btn, false);
       }
@@ -3665,7 +3782,7 @@
         const detail = person.status === 'submitted' ? `
           <details class="assessment-result-detail">
             <summary>Lihat rincian jawaban</summary>
-            <div class="table-wrap"><table><thead><tr><th>No.</th><th>Pertanyaan</th><th>Jawaban siswa</th><th>Kunci</th><th>Hasil</th></tr></thead><tbody>
+            <div class="table-wrap"><table><thead><tr><th>No.</th><th>Pertanyaan</th><th>Jawaban murid</th><th>Kunci</th><th>Hasil</th></tr></thead><tbody>
             ${analysis.questions.map((q, index) => {
               const result = person.responses?.[q.id];
               return `<tr><td>${index + 1}</td><td>${esc(q.prompt)}</td><td>${esc(assessmentResponseLabel(q, result))}</td><td>${esc(assessmentAnswerKeyLabel(q))}</td><td>${result?.correct ? '<span class="badge badge-success">Benar</span>' : '<span class="badge badge-danger">Belum tepat</span>'} (${Number(result?.score) || 0}/${q.points})</td></tr>`;
@@ -3746,7 +3863,7 @@
           return `<tr><td>${i + 1}</td><td>${esc(q.prompt)}</td><td>${q.correctCount}/${s.submitted}</td><td>${esc(rate)}</td><td>${esc(level)}</td></tr>`;
         }).join('');
         $('teacher-results-content').innerHTML = `<h3>${esc(result.assessment.title)}</h3><div class="stats-grid">${statHtml}</div>
-          <h4>Rekap Siswa</h4><div class="table-wrap"><table><thead><tr><th>Absen</th><th>Nama</th><th>Status</th><th>Nilai</th></tr></thead><tbody>${studentRows}</tbody></table></div>
+          <h4>Rekap Murid</h4><div class="table-wrap"><table><thead><tr><th>Absen</th><th>Nama</th><th>Status</th><th>Nilai</th></tr></thead><tbody>${studentRows}</tbody></table></div>
           <h4>Analisis Butir Soal</h4><div class="table-wrap"><table><thead><tr><th>No.</th><th>Soal</th><th>Benar</th><th>Indeks</th><th>Kategori</th></tr></thead><tbody>${questionRows}</tbody></table></div>`;
         $('teacher-results-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
       } catch (err) { $('teacher-results-content').innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`; }
@@ -3851,6 +3968,10 @@
         if (item) selectClass(item.dataset.selectClass);
       });
       $('btn-copy-class-id').addEventListener('click', () => copyText(APP.selectedClassId, 'ID Kelas'));
+      $('btn-import-class-students').addEventListener('click', () => $('file-import-class-students').click());
+      $('btn-export-class-students').addEventListener('click', exportClassRoster);
+      $('btn-download-class-template').addEventListener('click', downloadClassRosterTemplate);
+      $('file-import-class-students').addEventListener('change', (e) => importClassRosterFile(e.target.files?.[0]));
       $('btn-add-student').addEventListener('click', () => openStudentModal(null));
       $('form-student').addEventListener('submit', saveStudent);
       $('btn-generate-pin').addEventListener('click', () => {
@@ -3864,7 +3985,7 @@
       $('btn-toggle-all-pins').addEventListener('click', toggleAllPins);
       $('students-table-body').addEventListener('click', (e) => {
         const copyBtn = e.target.closest('[data-copy-login-id]');
-        if (copyBtn) { copyText(copyBtn.dataset.copyLoginId, 'ID Login Siswa'); return; }
+        if (copyBtn) { copyText(copyBtn.dataset.copyLoginId, 'ID Login Murid'); return; }
         const pinBtn = e.target.closest('[data-toggle-pin]');
         if (pinBtn) { togglePinReveal(pinBtn.dataset.togglePin); return; }
         const editBtn = e.target.closest('[data-edit-student]');
@@ -4099,7 +4220,7 @@
         const publish = e.target.closest('[data-teacher-publish]');
         if (publish) {
           const next = publish.dataset.published !== 'true';
-          try { await ApiClient.setAssessmentPublished(publish.dataset.teacherPublish, next); await loadTeacherPortal(); showToast(next ? 'Asesmen diterbitkan.' : 'Asesmen ditarik dari portal siswa.', 'success'); }
+          try { await ApiClient.setAssessmentPublished(publish.dataset.teacherPublish, next); await loadTeacherPortal(); showToast(next ? 'Asesmen diterbitkan.' : 'Asesmen ditarik dari portal murid.', 'success'); }
           catch (err) { showToast(err.message, 'error'); }
         }
       });
