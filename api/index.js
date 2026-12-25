@@ -473,6 +473,146 @@ async function handler(req, res) {
       return reply(res, 200, { teacher: { id: teacher.id, username: teacher.username, name: teacher.name, active: teacher.active !== false, assignments: teacher.assignments || [] } });
     }
 
+    // Lesson attendance is separate from quiz/live sessions and is limited to teaching meetings.
+    if (pathname === '/api/teacher/attendance/sessions') {
+      if (!me || me.role !== 'teacher') return reply(res, 403, { error: 'Khusus akun guru.' });
+      const teacher = await db.get(teacherPath(me.teacherId));
+      if (!teacher || teacher.active === false) return reply(res, 401, { error: 'Akun guru tidak aktif.' });
+      const data = await state();
+      if (req.method === 'GET') {
+        const items = await db.listAll('lessonAttendance');
+        const sessions = [];
+        for (const item of items) {
+          const record = item.value;
+          if (!teacherAuth.canAccess(teacher, record)) continue;
+          const klass = data.classes.find((entry) => entry.id === record.classId);
+          const roster = (klass?.students || []).slice().sort((a, b) => a.number - b.number);
+          const attendanceRows = await db.listAll('lessonAttendanceRecords/' + record.id);
+          const attendance = new Map(attendanceRows.map((row) => [row.value.studentId, row.value]));
+          sessions.push({
+            ...record, className: klass?.name || '',
+            students: roster.map((student) => ({
+              studentId: student.id, name: student.name, number: student.number,
+              attendance: attendance.get(student.id) || null,
+            })),
+          });
+        }
+        sessions.sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.createdAt || 0) - (a.createdAt || 0));
+        return reply(res, 200, { sessions });
+      }
+      if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
+      const body = await readJson(req);
+      const classId = String(body.classId || ''), subject = String(body.subject || '').toUpperCase();
+      const topic = String(body.topic || '').trim().slice(0, 120), date = String(body.date || '');
+      if (!topic || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !['IND', 'MAT'].includes(subject)) {
+        return reply(res, 400, { error: 'Kelas, mata pelajaran, topik, dan tanggal pertemuan wajib valid.' });
+      }
+      if (!teacherAuth.canAccess(teacher, { classId, subject })) return reply(res, 403, { error: 'Kelas atau mata pelajaran bukan bagian dari penugasan Anda.' });
+      const klass = data.classes.find((entry) => entry.id === classId);
+      if (!klass) return reply(res, 404, { error: 'Kelas tidak ditemukan.' });
+      const sessionId = 'att_' + crypto.randomUUID();
+      const sessionRecord = {
+        id: sessionId, classId, subject, topic, date, checkInOpen: false,
+        checkInOpenedAt: null, checkInClosedAt: null,
+        createdBy: me.teacherId, createdAt: Date.now(),
+      };
+      await db.create('lessonAttendance/' + sessionId, sessionRecord);
+      return reply(res, 201, { session: { ...sessionRecord, className: klass.name, students: (klass.students || []).map((student) => ({ studentId: student.id, name: student.name, number: student.number, attendance: null })) } });
+    }
+
+    const teacherAttendanceSession = pathname.match(/^\\/api\\/teacher\\/attendance\\/sessions\\/(att_[A-Za-z0-9-]{1,80})(?:\\/(open|close|records\\/([A-Za-z0-9._-]{1,100})))?$/);
+    if (teacherAttendanceSession) {
+      if (!me || me.role !== 'teacher') return reply(res, 403, { error: 'Khusus akun guru.' });
+      const teacher = await db.get(teacherPath(me.teacherId));
+      if (!teacher || teacher.active === false) return reply(res, 401, { error: 'Akun guru tidak aktif.' });
+      const record = await db.get('lessonAttendance/' + teacherAttendanceSession[1]);
+      if (!record || !teacherAuth.canAccess(teacher, record)) return reply(res, 404, { error: 'Sesi pertemuan tidak ditemukan dalam penugasan Anda.' });
+      if (teacherAttendanceSession[2] === 'open' || teacherAttendanceSession[2] === 'close') {
+        if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
+        record.checkInOpen = teacherAttendanceSession[2] === 'open';
+        if (record.checkInOpen) record.checkInOpenedAt = Date.now();
+        else record.checkInClosedAt = Date.now();
+        await db.set('lessonAttendance/' + record.id, record);
+        return reply(res, 200, { session: record });
+      }
+      const studentId = teacherAttendanceSession[3];
+      if (studentId) {
+        if (req.method !== 'PATCH') return reply(res, 405, { error: 'Method not allowed' });
+        const body = await readJson(req), status = String(body.status || '');
+        if (!['present', 'late', 'sick', 'excused', 'absent'].includes(status)) {
+          return reply(res, 400, { error: 'Status kehadiran tidak valid.' });
+        }
+        const data = await state(), klass = data.classes.find((entry) => entry.id === record.classId);
+        const student = klass?.students?.find((entry) => entry.id === studentId);
+        if (!student) return reply(res, 404, { error: 'Murid tidak ditemukan pada kelas pertemuan.' });
+        const path = 'lessonAttendanceRecords/' + record.id + '/' + studentId;
+        const previous = await db.get(path);
+        const updated = {
+          sessionId: record.id, studentId, studentName: student.name, number: student.number,
+          status, note: String(body.note || '').trim().slice(0, 300),
+          submittedAt: previous?.submittedAt || null, verifiedAt: Date.now(),
+          verifiedBy: me.teacherId, updatedAt: Date.now(),
+        };
+        await db.set(path, updated);
+        return reply(res, 200, { attendance: updated });
+      }
+      if (req.method === 'GET') {
+        const data = await state(), klass = data.classes.find((entry) => entry.id === record.classId);
+        const roster = (klass?.students || []).slice().sort((a, b) => a.number - b.number);
+        const rows = await db.listAll('lessonAttendanceRecords/' + record.id);
+        const attendance = new Map(rows.map((row) => [row.value.studentId, row.value]));
+        return reply(res, 200, { session: record, className: klass?.name || '', students: roster.map((student) => ({
+          studentId: student.id, name: student.name, number: student.number,
+          attendance: attendance.get(student.id) || null,
+        })) });
+      }
+      return reply(res, 405, { error: 'Method not allowed' });
+    }
+
+    if (pathname === '/api/student/attendance') {
+      if (!me || me.role !== 'student') return reply(res, 403, { error: 'Khusus akun murid.' });
+      if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
+      const items = await db.listAll('lessonAttendance');
+      const sessions = [];
+      for (const item of items) {
+        const record = item.value;
+        if (record.classId !== me.classId) continue;
+        const attendance = await db.get('lessonAttendanceRecords/' + record.id + '/' + me.studentId);
+        sessions.push({
+          id: record.id, topic: record.topic, subject: record.subject, date: record.date,
+          checkInOpen: record.checkInOpen === true,
+          status: attendance?.status || (record.checkInOpen ? 'not_checked_in' : 'not_open'),
+          submittedAt: attendance?.submittedAt || null,
+          verifiedAt: attendance?.verifiedAt || null,
+          note: attendance?.note || '',
+        });
+      }
+      sessions.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      return reply(res, 200, { sessions });
+    }
+
+    const studentCheckIn = pathname.match(/^\\/api\\/student\\/attendance\\/(att_[A-Za-z0-9-]{1,80})\\/check-in$/);
+    if (studentCheckIn) {
+      if (!me || me.role !== 'student') return reply(res, 403, { error: 'Khusus akun murid.' });
+      if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
+      const record = await db.get('lessonAttendance/' + studentCheckIn[1]);
+      if (!record || record.classId !== me.classId) return reply(res, 404, { error: 'Sesi pertemuan tidak ditemukan.' });
+      if (record.checkInOpen !== true) return reply(res, 409, { error: 'Check-in pertemuan sedang ditutup.' });
+      const path = 'lessonAttendanceRecords/' + record.id + '/' + me.studentId;
+      const existing = await db.get(path);
+      if (existing) return reply(res, 409, { error: 'Pengajuan kehadiran sudah tercatat.' });
+      const data = await state(), klass = data.classes.find((entry) => entry.id === me.classId);
+      const student = klass?.students?.find((entry) => entry.id === me.studentId);
+      if (!student) return reply(res, 403, { error: 'Identitas murid tidak valid pada kelas ini.' });
+      const attendance = {
+        sessionId: record.id, studentId: me.studentId, studentName: student.name, number: student.number,
+        status: 'pending', note: '', submittedAt: Date.now(), verifiedAt: null, verifiedBy: null,
+      };
+      const created = await db.create(path, attendance);
+      if (!created) return reply(res, 409, { error: 'Pengajuan kehadiran sudah tercatat.' });
+      return reply(res, 201, { attendance });
+    }
+
     if (pathname === '/api/assessments/import') {
       if (!me || !['admin', 'teacher'].includes(me.role)) return reply(res, 403, { error: 'Hanya admin atau guru mapel.' });
       if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
