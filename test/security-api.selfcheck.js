@@ -62,6 +62,18 @@ function assessmentHtml(subject, key) {
   const teacherLogin = await call('POST', '/api/login', { identifier: 'guru.mat', credential: 'password-guru-2026' }, null, '192.0.2.2');
   assert.equal(teacherLogin.status, 200);
   const teacherCookie = cookieOf(teacherLogin);
+  const teacherClasses = await call('GET', '/api/teacher/classes', null, teacherCookie);
+  assert.equal(teacherClasses.status, 200, 'teacher can view assigned classes');
+  assert.equal(teacherClasses.data.classes.length, 1);
+  assert.equal(teacherClasses.data.classes[0].students[0].pin, undefined, 'teacher roster never exposes student PINs');
+  const secondTeacherCreate = await call('POST', '/api/teachers', {
+    username: 'guru.ind', name: 'Guru Bahasa Indonesia', password: 'password-guru-2026',
+    assignments: [{ classId: 'kelas-6a', subject: 'IND' }],
+  }, adminCookie);
+  assert.equal(secondTeacherCreate.status, 201);
+  const secondTeacherLogin = await call('POST', '/api/login', { identifier: 'guru.ind', credential: 'password-guru-2026' }, null, '192.0.2.22');
+  assert.equal(secondTeacherLogin.status, 200);
+  const secondTeacherCookie = cookieOf(secondTeacherLogin);
   assert.equal((await call('GET', '/api/data', null, teacherCookie)).status, 403);
   assert.equal((await call('GET', '/api/teachers', null, teacherCookie)).status, 403);
   const teacherList = await call('GET', '/api/assessments', null, teacherCookie);
@@ -95,6 +107,10 @@ function assessmentHtml(subject, key) {
   assert.equal(checkIn.data.attendance.status, 'pending');
   assert.equal((await call('POST', '/api/student/attendance/' + lessonId + '/check-in', {}, studentCookie)).status, 409,
     'duplicate student check-in is rejected');
+  assert.equal((await call('GET', '/api/teacher/attendance/sessions/' + lessonId, null, secondTeacherCookie)).status, 404,
+    'teacher assigned to another subject cannot access this meeting attendance');
+  assert.equal((await call('GET', '/api/teacher/attendance/sessions', null, secondTeacherCookie)).data.sessions.length, 0,
+    'teacher only lists sessions for assigned class and subject');
   const teacherAttendance = await call('GET', '/api/teacher/attendance/sessions/' + lessonId, null, teacherCookie);
   assert.equal(teacherAttendance.status, 200);
   assert.equal(teacherAttendance.data.students[0].attendance.status, 'pending');
