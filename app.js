@@ -3894,10 +3894,11 @@
         ['present','Hadir'],['late','Terlambat'],['sick','Sakit'],['excused','Izin'],['absent','Tidak Hadir']
       ];
       const rows = session.students.map((student) => {
-        const status = student.attendance?.status || 'absent';
+        const status = ['present','late','sick','excused','absent'].includes(student.attendance?.status) ? student.attendance.status : '';
         const note = student.attendance?.note || '';
-        return `<tr><td>${esc(student.number)}</td><td>${esc(student.name)}</td><td><span class="badge ${status === 'pending' ? 'badge-warning' : status === 'present' ? 'badge-success' : 'badge-muted'}">${attendanceStatusLabel(student.attendance?.status || 'not_checked_in')}</span></td>
-          <td><select class="form-control" data-attendance-status="${esc(student.studentId)}">${options.map(([value,label]) => `<option value="${value}" ${status === value ? 'selected' : ''}>${label}</option>`).join('')}</select></td>
+        const statusOptions = [['','Pilih status'], ...options];
+        return `<tr><td>${esc(student.number)}</td><td>${esc(student.name)}</td><td><span class="badge ${student.attendance?.status === 'pending' ? 'badge-warning' : student.attendance?.status === 'present' ? 'badge-success' : 'badge-muted'}">${attendanceStatusLabel(student.attendance?.status || 'not_checked_in')}</span></td>
+          <td><select class="form-control" data-attendance-status="${esc(student.studentId)}">${statusOptions.map(([value,label]) => `<option value="${value}" ${status === value ? 'selected' : ''}>${label}</option>`).join('')}</select></td>
           <td><input class="form-control" type="text" maxlength="300" value="${esc(note)}" placeholder="Catatan" data-attendance-note="${esc(student.studentId)}"></td>
           <td><button type="button" class="btn btn-outline btn-sm" data-attendance-verify="${esc(student.studentId)}">Simpan</button></td></tr>`;
       }).join('');
