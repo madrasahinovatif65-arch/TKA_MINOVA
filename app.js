@@ -452,8 +452,17 @@
         return false;
       }
 
+      const targetNavItem = $(`admin-nav`)?.querySelector(`.nav-item[data-section="${sectionName}"]`);
+      const targetNavGroup = targetNavItem?.closest('.nav-group');
+      if (targetNavGroup) {
+        const groupItems = targetNavGroup.querySelector('.nav-group-items');
+        const groupToggle = targetNavGroup.querySelector('.nav-group-toggle');
+        if (groupItems) groupItems.hidden = false;
+        if (groupToggle) groupToggle.setAttribute('aria-expanded', 'true');
+      }
+
       APP.currentSection = sectionName;
-      $$('#admin-nav .nav-item').forEach((btn) => {
+      $('#admin-nav .nav-item').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.section === sectionName);
       });
       $$('.admin-section').forEach((sec) => {
@@ -3767,7 +3776,17 @@
         $('admin-sidebar').classList.remove('open');
         $('sidebar-backdrop').classList.remove('show');
       });
-      $$('#admin-nav .nav-item').forEach((btn) => {
+      $('#admin-nav .nav-group-toggle').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const group = btn.closest('.nav-group');
+          const items = group?.querySelector('.nav-group-items');
+          if (!items) return;
+          const willOpen = items.hidden;
+          items.hidden = !willOpen;
+          btn.setAttribute('aria-expanded', String(willOpen));
+        });
+      });
+      $('#admin-nav .nav-item').forEach((btn) => {
         btn.addEventListener('click', () => switchAdminSection(btn.dataset.section));
       });
       $$('[data-goto]').forEach((btn) => {
