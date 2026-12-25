@@ -3994,6 +3994,14 @@
           </div>
         </div>`).join('');
       $('teacher-assessments-empty').classList.toggle('hidden', APP.teacherAssessments.length > 0);
+      $('teacher-monitoring-grid').innerHTML = APP.teacherAssessments.map((item) => `
+        <article class="card teacher-assessment-card">
+          <div class="card-title">${esc(item.title)}</div>
+          <div class="card-subtitle">${esc(item.className)} • ${item.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia'}</div>
+          <div><span class="badge ${item.status === 'published' ? 'badge-success' : 'badge-warning'}">${item.status === 'published' ? 'Terbit' : 'Draf'}</span></div>
+          <button class="btn btn-outline btn-sm" data-teacher-results="${esc(item.id)}">Lihat Monitoring dan Hasil</button>
+        </article>`).join('');
+      $('teacher-monitoring-empty').classList.toggle('hidden', APP.teacherAssessments.length > 0);
     }
     async function loadTeacherResults(id) {
       $('teacher-results-panel').classList.remove('hidden'); $('teacher-results-content').innerHTML = '<div class="alert alert-info">Memuat hasil asesmen...</div>';
@@ -4421,6 +4429,10 @@
       });
       $('btn-teacher-refresh').addEventListener('click', loadTeacherPortal);
       $('btn-teacher-logout').addEventListener('click', handleLogout);
+      $('teacher-monitoring-grid').addEventListener('click', async (e) => {
+        const results = e.target.closest('[data-teacher-results]');
+        if (results) { switchPortalSection('teacher', 'analysis'); await loadTeacherResults(results.dataset.teacherResults); }
+      });
       $('teacher-assessments-grid').addEventListener('click', async (e) => {
         const results = e.target.closest('[data-teacher-results]');
         if (results) { switchPortalSection('teacher', 'analysis'); await loadTeacherResults(results.dataset.teacherResults); return; }
