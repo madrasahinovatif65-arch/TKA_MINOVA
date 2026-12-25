@@ -13,7 +13,7 @@ for (const selector of [
   'white-space: normal',
   '@media (max-width: 380px)', '@media (prefers-reduced-motion: reduce)'
 ]) assert.ok(css.includes(selector), 'responsive/accessibility rule missing: ' + selector);
-assert.ok(html.includes('href="/mobile.css?v=student-tables-3"'), 'mobile overrides must be versioned and loaded after base styles');
+assert.ok(html.includes('href="/mobile.css?v=attendance-table-1"'), 'mobile overrides must be versioned and loaded after base styles');
 assert.ok(!/student-data-table thead\s*\{\s*display:\s*none/.test(css),
   'student table header must remain visible');
 assert.ok(!/student-data-table tbody\s*\{\s*display:\s*grid/.test(css),
