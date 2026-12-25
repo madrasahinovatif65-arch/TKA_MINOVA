@@ -3912,7 +3912,8 @@
       const [classId, subject] = $('teacher-attendance-class').value.split('|');
       const payload = { classId, subject, date: $('teacher-attendance-date').value, topic: $('teacher-attendance-topic').value.trim() };
       try {
-        await ApiClient.createTeacherAttendanceSession(payload);
+        const created = await ApiClient.createTeacherAttendanceSession(payload);
+        APP.selectedTeacherAttendanceId = created.session?.id || null;
         $('teacher-attendance-topic').value = '';
         await loadTeacherAttendance();
         showToast('Sesi pertemuan berhasil dibuat.', 'success');
