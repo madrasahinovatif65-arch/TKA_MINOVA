@@ -3782,7 +3782,7 @@
         } else {
           const willCollapse = !shell.classList.contains('sidebar-collapsed');
           shell.classList.toggle('sidebar-collapsed', willCollapse);
-          toggle.textContent = willCollapse ? '‹' : '›';
+          toggle.textContent = willCollapse ? '›' : '‹';
           toggle.setAttribute('aria-expanded', String(!willCollapse));
           toggle.setAttribute('aria-label', willCollapse ? 'Perbesar sidebar' : 'Perkecil sidebar');
           toggle.title = willCollapse ? 'Perbesar sidebar' : 'Perkecil sidebar';
