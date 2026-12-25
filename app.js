@@ -3975,12 +3975,19 @@
 
     function renderStudentResults() {
       const results = (APP.studentAssessments || []).filter((item) => item.submitted);
-      $('student-results-list').innerHTML = results.map((item) => `
+      const legacy = (APP.studentQuizzes || []).filter((item) => item.submitted);
+      const assessmentHtml = results.map((item) => `
         <div class="selectable-item"><div class="item-title">${esc(item.title)}</div>
           <div class="item-sub">${item.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia'} • ${item.contentType === 'EXAM' ? 'Ujian' : 'Latihan'}</div>
           <div><span class="badge badge-success">Selesai</span> ${item.result?.score !== null && item.result?.score !== undefined ? `<strong>Nilai: ${esc(item.result.score)}</strong>` : '<span class="item-sub">Nilai belum dipublikasikan</span>'}</div>
         </div>`).join('');
-      $('student-results-empty').classList.toggle('hidden', results.length > 0);
+      const legacyHtml = legacy.map((item) => `
+        <div class="selectable-item"><div class="item-title">${esc(item.title || 'Kuis')}</div>
+          <div class="item-sub">Kuis kelas • ${item.date ? formatDateID(item.date) : 'Tanggal tidak tersedia'}</div>
+          <div><span class="badge badge-success">Sudah Dikumpulkan</span><span class="item-sub"> Nilai ditampilkan jika tersedia pada hasil resmi.</span></div>
+        </div>`).join('');
+      $('student-results-list').innerHTML = assessmentHtml + legacyHtml;
+      $('student-results-empty').classList.toggle('hidden', results.length + legacy.length > 0);
     }
 
     function renderTeacherAssessments() {
