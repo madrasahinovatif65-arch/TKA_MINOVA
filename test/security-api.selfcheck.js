@@ -133,5 +133,15 @@ function assessmentHtml(subject, key) {
   }
   assert.equal(last.status, 429, 'login requests are throttled after the configured attempt limit');
   assert.equal(last.headers['Retry-After'], '900');
+  assert.equal((await call('DELETE', '/api/teachers/guru.mat', null, teacherCookie)).status, 403,
+    'teacher cannot delete teacher accounts');
+  assert.equal((await call('DELETE', '/api/teachers/guru.mat', null, studentCookie)).status, 403,
+    'student cannot delete teacher accounts');
+  assert.equal((await call('DELETE', '/api/teachers/guru.mat', null, adminCookie)).status, 200,
+    'admin can delete a teacher account');
+  const teachersAfterDelete = await call('GET', '/api/teachers', null, adminCookie);
+  assert.equal(teachersAfterDelete.data.teachers.some((t) => t.id === 'guru.mat'), false,
+    'deleted teacher account is no longer listed');
+
   console.log('self-check passed: admin/teacher/student API boundaries and student answer-key projection');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

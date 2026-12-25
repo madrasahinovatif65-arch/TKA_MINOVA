@@ -374,6 +374,7 @@
       listTeachers() { return this.request('/teachers'); },
       createTeacher(payload) { return this.request('/teachers', { method: 'POST', body: payload }); },
       updateTeacher(id, payload) { return this.request(`/teachers/${encodeURIComponent(id)}`, { method: 'PATCH', body: payload }); },
+      deleteTeacher(id) { return this.request(`/teachers/${encodeURIComponent(id)}`, { method: 'DELETE' }); },
       setAssessmentPublished(id, published) { return this.request(`/assessments/${encodeURIComponent(id)}/publish`, { method: 'POST', body: { published } }); },
 
       // --- Kuis HTML ---
@@ -3685,13 +3686,21 @@
     }
 
 
+    function renderTeacherAssignmentCheckboxes(container, selected = []) {
+      const selectedKeys = new Set(selected.map((item) => `${item.classId}:${String(item.subject || '').toUpperCase()}`));
+      container.innerHTML = APP.data.classes.length ? APP.data.classes.map((klass) => {
+        const indChecked = selectedKeys.has(`${klass.id}:IND`) ? ' checked' : '';
+        const matChecked = selectedKeys.has(`${klass.id}:MAT`) ? ' checked' : '';
+        return `
+          <div class="teacher-assignment-class">
+            <strong>${esc(klass.name)}</strong>
+            <label><input type="checkbox" data-teacher-class="${esc(klass.id)}" data-teacher-subject="IND"${indChecked}> Bahasa Indonesia</label>
+            <label><input type="checkbox" data-teacher-class="${esc(klass.id)}" data-teacher-subject="MAT"${matChecked}> Matematika</label>
+          </div>`;
+      }).join('') : '<p class="form-hint">Buat kelas terlebih dahulu sebelum menambahkan guru.</p>';
+    }
     async function initTeacherManagementSection() {
-      $('teacher-assignment-options').innerHTML = APP.data.classes.length ? APP.data.classes.map((klass) => `
-        <div class="teacher-assignment-class">
-          <strong>${esc(klass.name)}</strong>
-          <label><input type="checkbox" data-teacher-class="${esc(klass.id)}" data-teacher-subject="IND"> Bahasa Indonesia</label>
-          <label><input type="checkbox" data-teacher-class="${esc(klass.id)}" data-teacher-subject="MAT"> Matematika</label>
-        </div>`).join('') : '<p class="form-hint">Buat kelas terlebih dahulu sebelum menambahkan guru.</p>';
+      renderTeacherAssignmentCheckboxes($('teacher-assignment-options'));
       try { const response = await ApiClient.listTeachers(); APP.teachers = response.teachers || []; renderTeacherAccounts(); }
       catch (err) { showToast(`Gagal memuat akun guru: ${err.message}`, 'error'); }
     }
@@ -3699,11 +3708,64 @@
       $('teacher-accounts-body').innerHTML = APP.teachers.map((teacher) => {
         const assignments = (teacher.assignments || []).map((item) => {
           const klass = APP.data.classes.find((c) => c.id === item.classId);
-          return `${klass?.name || item.classId} — ${item.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia'}`;
-        }).join('<br>');
-        return `<tr><td>${esc(teacher.name)}</td><td>${esc(teacher.username)}</td><td>${assignments}</td><td>${teacher.active ? '<span class="badge badge-success">Aktif</span>' : '<span class="badge badge-danger">Nonaktif</span>'}</td><td><button class="btn btn-outline btn-xs" data-teacher-toggle="${esc(teacher.id)}" data-active="${teacher.active ? 'true' : 'false'}">${teacher.active ? 'Nonaktifkan' : 'Aktifkan'}</button></td></tr>`;
+          return `${esc(klass?.name || item.classId)} (${item.subject === 'MAT' ? 'MAT' : 'IND'})`;
+        }).join('<br>') || '—';
+        const statusTitle = teacher.active ? 'Klik untuk menonaktifkan akun' : 'Klik untuk mengaktifkan akun';
+        const statusBadge = `<button type="button" class="badge ${teacher.active ? 'badge-success' : 'badge-danger'} teacher-status-toggle" data-teacher-toggle="${esc(teacher.id)}" data-active="${teacher.active ? 'true' : 'false'}" title="${statusTitle}">${teacher.active ? 'Aktif' : 'Nonaktif'}</button>`;
+        return `<tr>
+          <td>${esc(teacher.name)}</td>
+          <td><code>${esc(teacher.username)}</code></td>
+          <td><span class="pin-value teacher-password-mask" title="Tersimpan sebagai hash scrypt; ubah kata sandi melalui tombol Edit">••••••••</span></td>
+          <td>${assignments}</td>
+          <td>${statusBadge}</td>
+          <td style="text-align:right;">
+            <div class="teacher-actions">
+              <button type="button" class="btn-icon" title="Edit Akun Guru" aria-label="Edit Akun Guru ${esc(teacher.name)}" data-edit-teacher="${esc(teacher.id)}">${ICONS.edit}</button>
+              <button type="button" class="btn-icon danger" title="Hapus Akun Guru" aria-label="Hapus Akun Guru ${esc(teacher.name)}" data-delete-teacher="${esc(teacher.id)}">${ICONS.trash}</button>
+            </div>
+          </td>
+        </tr>`;
       }).join('');
       $('teacher-accounts-empty').classList.toggle('hidden', APP.teachers.length > 0);
+    }
+    function openTeacherEditModal(teacherId) {
+      const teacher = APP.teachers.find((item) => item.id === teacherId);
+      if (!teacher) { showToast('Akun guru tidak ditemukan.', 'warning'); return; }
+      $('teacher-edit-id').value = teacher.id;
+      $('teacher-edit-name').value = teacher.name || '';
+      $('teacher-edit-username').value = teacher.username || '';
+      const passInput = $('teacher-edit-password');
+      passInput.value = '';
+      passInput.type = 'password';
+      const eyeBtn = passInput.parentElement?.querySelector('.eye-toggle-btn');
+      if (eyeBtn) { eyeBtn.innerHTML = ICONS.eye; eyeBtn.setAttribute('aria-label', 'Lihat kata sandi baru'); eyeBtn.title = 'Lihat kata sandi baru'; }
+      $('teacher-edit-active').checked = teacher.active !== false;
+      renderTeacherAssignmentCheckboxes($('teacher-edit-assignments'), teacher.assignments || []);
+      openModal('modal-teacher');
+    }
+    async function handleSaveTeacher(event) {
+      event.preventDefault();
+      const id = $('teacher-edit-id').value;
+      const name = $('teacher-edit-name').value.trim();
+      const password = $('teacher-edit-password').value;
+      const assignments = [...$('teacher-edit-assignments').querySelectorAll('[data-teacher-class]:checked')]
+        .map((el) => ({ classId: el.dataset.teacherClass, subject: el.dataset.teacherSubject }));
+      if (!name) { showToast('Nama guru wajib diisi.', 'warning'); return; }
+      if (assignments.length === 0) { showToast('Pilih minimal satu penugasan kelas dan mata pelajaran.', 'warning'); return; }
+      if (password && password.length < 8) { showToast('Kata sandi baru minimal 8 karakter.', 'warning'); return; }
+      const payload = { name, assignments, active: $('teacher-edit-active').checked };
+      if (password) payload.password = password;
+      const button = $('btn-save-teacher'); setButtonLoading(button, true, 'Menyimpan...');
+      try {
+        await ApiClient.updateTeacher(id, payload);
+        closeModal('modal-teacher');
+        await initTeacherManagementSection();
+        showToast(password ? 'Akun guru dan kata sandi diperbarui.' : 'Akun guru berhasil diperbarui.', 'success');
+      } catch (err) {
+        showToast(`Gagal memperbarui akun guru: ${err.message}`, 'error');
+      } finally {
+        setButtonLoading(button, false);
+      }
     }
     async function handleCreateTeacher(event) {
       event.preventDefault();
@@ -4125,7 +4187,30 @@
       });
 
       $('form-create-teacher').addEventListener('submit', handleCreateTeacher);
+      $('form-edit-teacher').addEventListener('submit', handleSaveTeacher);
       $('teacher-accounts-body').addEventListener('click', async (e) => {
+        const editBtn = e.target.closest('[data-edit-teacher]');
+        if (editBtn) { openTeacherEditModal(editBtn.dataset.editTeacher); return; }
+        const deleteBtn = e.target.closest('[data-delete-teacher]');
+        if (deleteBtn) {
+          const teacher = APP.teachers.find((item) => item.id === deleteBtn.dataset.deleteTeacher);
+          const label = teacher ? `${teacher.name} (${teacher.username})` : deleteBtn.dataset.deleteTeacher;
+          confirmAction(
+            'Hapus Akun Guru?',
+            `Akun ${label} akan dihapus permanen dan tidak bisa masuk ke portal guru lagi.`,
+            async () => {
+              try {
+                await ApiClient.deleteTeacher(deleteBtn.dataset.deleteTeacher);
+                await initTeacherManagementSection();
+                showToast('Akun guru berhasil dihapus.', 'success');
+              } catch (err) {
+                showToast(`Gagal menghapus akun guru: ${err.message}`, 'error');
+              }
+            },
+            'Hapus'
+          );
+          return;
+        }
         const button = e.target.closest('[data-teacher-toggle]'); if (!button) return;
         const active = button.dataset.active !== 'true';
         try { await ApiClient.updateTeacher(button.dataset.teacherToggle, { active }); await initTeacherManagementSection(); showToast(active ? 'Akun guru diaktifkan.' : 'Akun guru dinonaktifkan.', 'success'); }

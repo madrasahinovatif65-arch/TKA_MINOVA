@@ -518,15 +518,36 @@
               <form id="form-create-teacher">
                 <div class="form-group"><label for="teacher-form-name">Nama Guru</label><input id="teacher-form-name" class="form-control" required maxlength="100"></div>
                 <div class="form-group"><label for="teacher-form-username">Username</label><input id="teacher-form-username" class="form-control" required minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]+" autocomplete="off"></div>
-                <div class="form-group"><label for="teacher-form-password">Kata Sandi Awal</label><input id="teacher-form-password" type="password" class="form-control" required minlength="8" autocomplete="new-password"><div class="form-hint">Minimal 8 karakter; disimpan sebagai hash scrypt.</div></div>
+                <div class="form-group">
+                  <label for="teacher-form-password">Kata Sandi Awal</label>
+                  <div class="password-wrapper">
+                    <input id="teacher-form-password" type="password" class="form-control" required minlength="8" autocomplete="new-password">
+                    <button type="button" class="eye-toggle-btn" data-toggle-password="teacher-form-password" aria-label="Lihat kata sandi" title="Lihat kata sandi"></button>
+                  </div>
+                  <div class="form-hint">Minimal 8 karakter; disimpan sebagai hash scrypt.</div>
+                </div>
                 <div class="form-group"><label>Penugasan Kelas dan Mata Pelajaran</label><div id="teacher-assignment-options" class="teacher-assignment-options"></div></div>
                 <button id="btn-create-teacher" type="submit" class="btn btn-primary">Buat Akun Guru</button>
               </form>
             </div>
-            <div class="card">
-              <div class="card-header"><div><div class="card-title">Daftar Akun Guru</div><div class="card-subtitle">Nonaktifkan akun untuk mencabut aksesnya.</div></div></div>
-              <div class="table-wrap"><table><thead><tr><th>Nama</th><th>Username</th><th>Penugasan</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="teacher-accounts-body"></tbody></table></div>
-              <div id="teacher-accounts-empty" class="empty-state hidden">Belum ada akun guru.</div>
+            <div class="card teacher-list-card">
+              <div class="card-header"><div><div class="card-title">Daftar Akun Guru</div><div class="card-subtitle">Klik status untuk mengaktifkan/menonaktifkan, atau ubah kata sandi melalui tombol Edit.</div></div></div>
+              <div class="table-wrap teacher-table-wrap">
+                <table class="teacher-data-table">
+                  <thead>
+                    <tr>
+                      <th>Nama</th>
+                      <th>Username</th>
+                      <th>Kata Sandi</th>
+                      <th>Penugasan</th>
+                      <th>Status</th>
+                      <th style="text-align:right;">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="teacher-accounts-body"></tbody>
+                </table>
+              </div>
+              <div id="teacher-accounts-empty" class="empty-state hidden" style="margin-top:12px;">Belum ada akun guru.</div>
             </div>
           </div>
         </div>
@@ -958,6 +979,51 @@
         <div class="modal-foot">
           <button type="button" class="btn btn-outline" data-close-modal="modal-student">Batal</button>
           <button type="submit" class="btn btn-primary">Simpan Murid</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Edit Akun Guru -->
+  <div id="modal-teacher" class="modal-overlay hidden">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>Edit Akun Guru</h3>
+        <button type="button" class="btn-icon" data-close-modal="modal-teacher" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="form-edit-teacher">
+        <div class="modal-body">
+          <input type="hidden" id="teacher-edit-id" />
+          <div class="form-row">
+            <div class="form-group">
+              <label for="teacher-edit-name">Nama Guru</label>
+              <input id="teacher-edit-name" type="text" class="form-control" required maxlength="100" />
+            </div>
+            <div class="form-group">
+              <label for="teacher-edit-username">Username</label>
+              <input id="teacher-edit-username" type="text" class="form-control mono" disabled />
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="teacher-edit-password">Kata Sandi Baru (Opsional)</label>
+            <div class="password-wrapper">
+              <input id="teacher-edit-password" type="password" class="form-control" minlength="8" maxlength="200" autocomplete="new-password" placeholder="Kosongkan jika tidak diubah" />
+              <button type="button" class="eye-toggle-btn" data-toggle-password="teacher-edit-password" aria-label="Lihat kata sandi baru" title="Lihat kata sandi baru"></button>
+            </div>
+            <div class="form-hint">Kata sandi tersimpan sebagai hash scrypt dan tidak dapat ditampilkan kembali. Isi kolom ini (minimal 8 karakter) untuk mengatur ulang kata sandi.</div>
+          </div>
+          <div class="form-group">
+            <label>Penugasan Kelas dan Mata Pelajaran</label>
+            <div id="teacher-edit-assignments" class="teacher-assignment-options"></div>
+          </div>
+          <label class="teacher-active-check">
+            <input id="teacher-edit-active" type="checkbox" />
+            <span>Akun aktif (dapat masuk ke portal guru)</span>
+          </label>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-outline" data-close-modal="modal-teacher">Batal</button>
+          <button type="submit" id="btn-save-teacher" class="btn btn-primary">Simpan Perubahan</button>
         </div>
       </form>
     </div>

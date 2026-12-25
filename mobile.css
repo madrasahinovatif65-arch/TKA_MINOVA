@@ -229,3 +229,84 @@ textarea.form-control { min-height: 92px; }
     font-size: 12px !important;
   }
 }
+
+/* Teacher accounts table: narrow padding, fit landscape without horizontal swipe. */
+.teacher-table-wrap { overflow-x: hidden; }
+.teacher-table-wrap .teacher-data-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+.teacher-data-table th,
+.teacher-data-table td {
+  padding: 7px 6px;
+  font-size: 12.5px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+.teacher-data-table th:nth-child(1) { width: 20%; }
+.teacher-data-table th:nth-child(2) { width: 20%; }
+.teacher-data-table th:nth-child(3) { width: 13%; }
+.teacher-data-table th:nth-child(4) { width: 23%; }
+.teacher-data-table th:nth-child(5) { width: 12%; }
+.teacher-data-table th:nth-child(6) { width: 12%; }
+.teacher-data-table code {
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.teacher-password-mask {
+  letter-spacing: 1px;
+  color: var(--text-muted);
+  cursor: help;
+}
+.teacher-status-toggle {
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+  padding: 3px 8px;
+}
+.teacher-status-toggle:hover { filter: brightness(0.95); }
+.teacher-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.teacher-data-table .btn-icon {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+}
+.teacher-active-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text);
+  margin-top: 4px;
+  cursor: pointer;
+}
+#section-teachers .two-col-grid {
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 14px;
+}
+#section-teachers #teacher-assignment-options .teacher-assignment-class {
+  grid-template-columns: 1fr 1fr;
+}
+#section-teachers .teacher-list-card { padding: 14px; }
+@media (max-width: 1160px) {
+  #section-teachers .two-col-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 900px) {
+  #section-teachers .teacher-list-card { padding: 10px; }
+  .teacher-data-table th,
+  .teacher-data-table td { padding: 6px 4px; font-size: 11.5px; }
+  .teacher-data-table th { font-size: 10.5px; }
+  .teacher-data-table code { font-size: 10.5px; }
+  .teacher-status-toggle { font-size: 10.5px; padding: 2px 6px; }
+  .teacher-data-table .btn-icon { flex-basis: 26px; width: 26px; height: 26px; }
+  .teacher-actions { gap: 2px; }
+}
+

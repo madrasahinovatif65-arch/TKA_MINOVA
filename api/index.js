@@ -446,9 +446,13 @@ async function handler(req, res) {
     const teacherAdminRoute = pathname.match(/^\/api\/teachers\/([a-z0-9._-]{3,40})$/);
     if (teacherAdminRoute) {
       if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin yang boleh mengelola akun guru.' });
-      if (req.method !== 'PATCH') return reply(res, 405, { error: 'Method not allowed' });
+      if (req.method !== 'PATCH' && req.method !== 'DELETE') return reply(res, 405, { error: 'Method not allowed' });
       const teacher = await db.get(teacherPath(teacherAdminRoute[1]));
       if (!teacher) return reply(res, 404, { error: 'Akun guru tidak ditemukan.' });
+      if (req.method === 'DELETE') {
+        await db.delete(teacherPath(teacher.id));
+        return reply(res, 200, { deleted: true, id: teacher.id });
+      }
       const body = await readJson(req);
       if (body.active !== undefined) teacher.active = body.active === true;
       if (body.name !== undefined) {
