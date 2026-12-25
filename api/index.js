@@ -506,7 +506,7 @@ async function handler(req, res) {
           if (!teacherAuth.canAccess(teacher, record)) continue;
           const klass = data.classes.find((entry) => entry.id === record.classId);
           const roster = (klass?.students || []).slice().sort((a, b) => a.number - b.number);
-          const attendanceRows = await db.listAll('lessonAttendanceRecords/' + record.id);
+          const attendanceRows = await db.listAll('lessonAttendance/' + record.id + '/records');
           const attendance = new Map(attendanceRows.map((row) => [row.value.studentId, row.value]));
           sessions.push({
             ...record, className: klass?.name || '',
@@ -566,7 +566,7 @@ async function handler(req, res) {
         const data = await state(), klass = data.classes.find((entry) => entry.id === record.classId);
         const student = klass?.students?.find((entry) => entry.id === studentId);
         if (!student) return reply(res, 404, { error: 'Murid tidak ditemukan pada kelas pertemuan.' });
-        const path = 'lessonAttendanceRecords/' + record.id + '/' + studentId;
+        const path = 'lessonAttendance/' + record.id + '/records/' + studentId;
         const previous = await db.get(path);
         const updated = {
           sessionId: record.id, studentId, studentName: student.name, number: student.number,
@@ -580,7 +580,7 @@ async function handler(req, res) {
       if (req.method === 'GET') {
         const data = await state(), klass = data.classes.find((entry) => entry.id === record.classId);
         const roster = (klass?.students || []).slice().sort((a, b) => a.number - b.number);
-        const rows = await db.listAll('lessonAttendanceRecords/' + record.id);
+        const rows = await db.listAll('lessonAttendance/' + record.id + '/records');
         const attendance = new Map(rows.map((row) => [row.value.studentId, row.value]));
         return reply(res, 200, { session: record, className: klass?.name || '', students: roster.map((student) => ({
           studentId: student.id, name: student.name, number: student.number,
@@ -598,7 +598,7 @@ async function handler(req, res) {
       for (const item of items) {
         const record = item.value;
         if (record.classId !== me.classId) continue;
-        const attendance = await db.get('lessonAttendanceRecords/' + record.id + '/' + me.studentId);
+        const attendance = await db.get('lessonAttendance/' + record.id + '/records/' + me.studentId);
         sessions.push({
           id: record.id, topic: record.topic, subject: record.subject, date: record.date,
           checkInOpen: record.checkInOpen === true,
@@ -619,7 +619,7 @@ async function handler(req, res) {
       const record = await db.get('lessonAttendance/' + studentCheckIn[1]);
       if (!record || record.classId !== me.classId) return reply(res, 404, { error: 'Sesi pertemuan tidak ditemukan.' });
       if (record.checkInOpen !== true) return reply(res, 409, { error: 'Check-in pertemuan sedang ditutup.' });
-      const path = 'lessonAttendanceRecords/' + record.id + '/' + me.studentId;
+      const path = 'lessonAttendance/' + record.id + '/records/' + me.studentId;
       const existing = await db.get(path);
       if (existing) return reply(res, 409, { error: 'Pengajuan kehadiran sudah tercatat.' });
       const data = await state(), klass = data.classes.find((entry) => entry.id === me.classId);
