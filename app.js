@@ -69,6 +69,10 @@
       teachers: [],
       teacherProfile: null,
       teacherAssessments: [],
+      teacherClasses: [],
+      teacherAttendanceSessions: [],
+      selectedTeacherAttendanceId: null,
+      studentAttendanceSessions: [],
 
       // Admin Live Session state
       liveSessionsCache: [],
@@ -370,6 +374,13 @@
       inspectHtmlAssessment(html) { return this.request('/assessment/inspect', { method: 'POST', body: { html } }); },
       importHtmlAssessment(html, classId, reviewed) { return this.request('/assessments/import', { method: 'POST', body: { html, classId, reviewed } }); },
       listHtmlAssessments() { return this.request('/assessments'); },
+      getTeacherClasses() { return this.request('/teacher/classes'); },
+      getTeacherAttendanceSessions() { return this.request('/teacher/attendance/sessions'); },
+      createTeacherAttendanceSession(payload) { return this.request('/teacher/attendance/sessions', { method: 'POST', body: payload }); },
+      setTeacherAttendanceSession(id, action) { return this.request(`/teacher/attendance/sessions/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: {} }); },
+      verifyTeacherAttendance(id, studentId, payload) { return this.request(`/teacher/attendance/sessions/${encodeURIComponent(id)}/records/${encodeURIComponent(studentId)}`, { method: 'PATCH', body: payload }); },
+      getStudentAttendance() { return this.request('/student/attendance'); },
+      checkInStudentAttendance(id) { return this.request(`/student/attendance/${encodeURIComponent(id)}/check-in`, { method: 'POST', body: {} }); },
       getHtmlAssessmentResults(id) { return this.request(`/assessments/${encodeURIComponent(id)}/results`); },
       listTeachers() { return this.request('/teachers'); },
       createTeacher(payload) { return this.request('/teachers', { method: 'POST', body: payload }); },
@@ -3781,9 +3792,187 @@
       $('teacher-portal-identity').textContent = APP.teacherProfile?.name || 'Guru Mapel';
       $('teacher-assessments-grid').innerHTML = '<div class="alert alert-info">Memuat asesmen yang ditugaskan...</div>';
       $('teacher-results-panel').classList.add('hidden');
-      try { const response = await ApiClient.listHtmlAssessments(); APP.teacherAssessments = response.assessments || []; renderTeacherAssessments(); }
-      catch (err) { $('teacher-assessments-grid').innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`; }
+      const [assessmentResult, classResult, attendanceResult] = await Promise.allSettled([
+        ApiClient.listHtmlAssessments(), ApiClient.getTeacherClasses(), ApiClient.getTeacherAttendanceSessions()
+      ]);
+      if (assessmentResult.status === 'fulfilled') APP.teacherAssessments = assessmentResult.value.assessments || [];
+      else $('teacher-assessments-grid').innerHTML = `<div class="alert alert-danger">${esc(assessmentResult.reason.message)}</div>`;
+      if (classResult.status === 'fulfilled') APP.teacherClasses = classResult.value.classes || [];
+      else APP.teacherClasses = [];
+      if (attendanceResult.status === 'fulfilled') APP.teacherAttendanceSessions = attendanceResult.value.sessions || [];
+      else APP.teacherAttendanceSessions = [];
+      renderTeacherAssessments();
+      renderTeacherClasses();
+      renderTeacherAttendance();
+      $('teacher-stat-assignments').textContent = APP.teacherClasses.length;
+      $('teacher-stat-assessments').textContent = APP.teacherAssessments.length;
+      $('teacher-stat-attendance').textContent = APP.teacherAttendanceSessions.length;
+      $('teacher-profile-details').innerHTML = `<p><strong>Nama:</strong> ${esc(APP.teacherProfile?.name || '—')}</p><p><strong>ID Guru:</strong> ${esc(APP.teacherProfile?.teacherId || '—')}</p><p><strong>Penugasan:</strong> ${APP.teacherClasses.map((item) => esc(item.name) + ' — ' + esc(item.subjectName)).join('<br>') || 'Belum ada penugasan'}</p>`;
+      const classSelect = $('teacher-attendance-class');
+      const selected = classSelect.value;
+      classSelect.innerHTML = APP.teacherClasses.map((item) => `<option value="${esc(item.id)}|${esc(item.subject)}">${esc(item.name)} — ${esc(item.subjectName)}</option>`).join('') || '<option value="">Belum ada penugasan kelas</option>';
+      if (selected && Array.from(classSelect.options).some((option) => option.value === selected)) classSelect.value = selected;
+      $('form-teacher-attendance').querySelector('button[type="submit"]').disabled = APP.teacherClasses.length === 0;
     }
+    function switchPortalSection(role, section) {
+      if (!['teacher', 'student'].includes(role)) return;
+      const root = $(role === 'teacher' ? 'teacher-home' : 'student-home');
+      if (!root || APP.role !== role) return;
+      root.querySelectorAll('.role-portal-nav').forEach((button) => {
+        const active = button.dataset.portalSection === section;
+        button.classList.toggle('active', active);
+        if (active) button.setAttribute('aria-current', 'page');
+        else button.removeAttribute('aria-current');
+      });
+      root.querySelectorAll('.role-portal-section').forEach((panel) => {
+        panel.classList.toggle('hidden', panel.id !== `${role}-section-${section}`);
+      });
+      if (role === 'teacher' && section === 'attendance') loadTeacherAttendance();
+      if (role === 'student' && section === 'attendance') loadStudentAttendance();
+    }
+
+    function renderTeacherClasses() {
+      const grid = $('teacher-classes-grid');
+      grid.innerHTML = APP.teacherClasses.map((item) => `
+        <article class="card">
+          <div class="card-title">${esc(item.name)}</div>
+          <div class="card-subtitle">${esc(item.subjectName)} • ${item.students.length} murid</div>
+          <div class="table-wrap" style="margin-top:10px;"><table><thead><tr><th>Absen</th><th>Nama Murid</th></tr></thead><tbody>
+            ${item.students.map((student) => `<tr><td>${esc(student.number)}</td><td>${esc(student.name)}</td></tr>`).join('')}
+          </tbody></table></div>
+        </article>`).join('');
+      $('teacher-classes-empty').classList.toggle('hidden', APP.teacherClasses.length > 0);
+    }
+
+    function attendanceStatusLabel(status) {
+      return ({ pending: 'Menunggu Verifikasi', present: 'Hadir', late: 'Terlambat', sick: 'Sakit', excused: 'Izin', absent: 'Tidak Hadir', not_checked_in: 'Belum Check-in', not_open: 'Belum Dibuka' })[status] || 'Belum Dicatat';
+    }
+
+    async function loadTeacherAttendance() {
+      try {
+        const response = await ApiClient.getTeacherAttendanceSessions();
+        APP.teacherAttendanceSessions = response.sessions || [];
+        renderTeacherAttendance();
+        $('teacher-stat-attendance').textContent = APP.teacherAttendanceSessions.length;
+      } catch (err) {
+        $('teacher-attendance-list').innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;
+      }
+    }
+
+    function renderTeacherAttendance() {
+      const list = $('teacher-attendance-list');
+      list.innerHTML = APP.teacherAttendanceSessions.map((session) => {
+        const pending = session.students.filter((student) => student.attendance?.status === 'pending').length;
+        const verified = session.students.filter((student) => ['present','late','sick','excused','absent'].includes(student.attendance?.status)).length;
+        return `<button type="button" class="selectable-item teacher-attendance-session ${session.id === APP.selectedTeacherAttendanceId ? 'active' : ''}" data-teacher-attendance-select="${esc(session.id)}">
+          <div class="item-title">${esc(session.topic)}</div><div class="item-sub">${esc(session.className)} • ${formatDateID(session.date)} • ${session.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia'}</div>
+          <div class="item-sub">${session.checkInOpen ? 'Check-in dibuka' : 'Check-in ditutup'} • ${pending} menunggu • ${verified} terverifikasi</div>
+        </button>`;
+      }).join('');
+      $('teacher-attendance-empty').classList.toggle('hidden', APP.teacherAttendanceSessions.length > 0);
+      if (APP.selectedTeacherAttendanceId && APP.teacherAttendanceSessions.some((item) => item.id === APP.selectedTeacherAttendanceId)) {
+        renderTeacherAttendanceDetail(APP.teacherAttendanceSessions.find((item) => item.id === APP.selectedTeacherAttendanceId));
+      } else {
+        APP.selectedTeacherAttendanceId = null;
+        $('teacher-attendance-detail-title').textContent = 'Pilih Sesi Pertemuan';
+        $('teacher-attendance-detail').innerHTML = '<div class="empty-state">Pilih sesi untuk melihat dan memverifikasi kehadiran murid.</div>';
+      }
+    }
+
+    function renderTeacherAttendanceDetail(session) {
+      $('teacher-attendance-detail-title').textContent = session.topic;
+      const options = [
+        ['present','Hadir'],['late','Terlambat'],['sick','Sakit'],['excused','Izin'],['absent','Tidak Hadir']
+      ];
+      const rows = session.students.map((student) => {
+        const status = student.attendance?.status || 'absent';
+        const note = student.attendance?.note || '';
+        return `<tr><td>${esc(student.number)}</td><td>${esc(student.name)}</td><td><span class="badge ${status === 'pending' ? 'badge-warning' : status === 'present' ? 'badge-success' : 'badge-muted'}">${attendanceStatusLabel(student.attendance?.status || 'not_checked_in')}</span></td>
+          <td><select class="form-control" data-attendance-status="${esc(student.studentId)}">${options.map(([value,label]) => `<option value="${value}" ${status === value ? 'selected' : ''}>${label}</option>`).join('')}</select></td>
+          <td><input class="form-control" type="text" maxlength="300" value="${esc(note)}" placeholder="Catatan" data-attendance-note="${esc(student.studentId)}"></td>
+          <td><button type="button" class="btn btn-outline btn-sm" data-attendance-verify="${esc(student.studentId)}">Simpan</button></td></tr>`;
+      }).join('');
+      $('teacher-attendance-detail').innerHTML = `
+        <div class="attendance-session-actions"><span class="badge ${session.checkInOpen ? 'badge-success' : 'badge-muted'}">${session.checkInOpen ? 'Check-in Dibuka' : 'Check-in Ditutup'}</span>
+        <button type="button" class="btn ${session.checkInOpen ? 'btn-outline' : 'btn-primary'} btn-sm" data-attendance-toggle="${session.checkInOpen ? 'close' : 'open'}" data-session-id="${esc(session.id)}">${session.checkInOpen ? 'Tutup Check-in' : 'Buka Check-in'}</button></div>
+        <div class="table-wrap"><table><thead><tr><th>Absen</th><th>Nama Murid</th><th>Pengajuan</th><th>Status Final</th><th>Catatan</th><th>Aksi</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    }
+
+    async function createTeacherAttendance(e) {
+      e.preventDefault();
+      const [classId, subject] = $('teacher-attendance-class').value.split('|');
+      const payload = { classId, subject, date: $('teacher-attendance-date').value, topic: $('teacher-attendance-topic').value.trim() };
+      try {
+        await ApiClient.createTeacherAttendanceSession(payload);
+        $('teacher-attendance-topic').value = '';
+        await loadTeacherAttendance();
+        showToast('Sesi pertemuan berhasil dibuat.', 'success');
+      } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    async function toggleTeacherAttendanceSession(id, action) {
+      try {
+        await ApiClient.setTeacherAttendanceSession(id, action);
+        APP.selectedTeacherAttendanceId = id;
+        await loadTeacherAttendance();
+        showToast(action === 'open' ? 'Check-in pertemuan dibuka.' : 'Check-in pertemuan ditutup.', 'success');
+      } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    async function verifyTeacherAttendanceRecord(sessionId, studentId) {
+      const status = $(`[data-attendance-status="${CSS.escape(studentId)}"]`)?.value;
+      const note = $(`[data-attendance-note="${CSS.escape(studentId)}"]`)?.value || '';
+      if (!status) return;
+      try {
+        await ApiClient.verifyTeacherAttendance(sessionId, studentId, { status, note });
+        APP.selectedTeacherAttendanceId = sessionId;
+        await loadTeacherAttendance();
+        showToast('Kehadiran murid berhasil diverifikasi.', 'success');
+      } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    async function loadStudentAttendance() {
+      try {
+        const response = await ApiClient.getStudentAttendance();
+        APP.studentAttendanceSessions = response.sessions || [];
+        renderStudentAttendance();
+      } catch (err) { $('student-attendance-list').innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`; }
+    }
+
+    function renderStudentAttendance() {
+      const list = $('student-attendance-list');
+      list.innerHTML = APP.studentAttendanceSessions.map((session) => {
+        const status = session.status;
+        const canCheckIn = session.checkInOpen && ['not_checked_in','not_open'].includes(status);
+        return `<div class="selectable-item">
+          <div class="item-title">${esc(session.topic)}</div>
+          <div class="item-sub">${formatDateID(session.date)} • ${session.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia'}</div>
+          <div class="attendance-student-actions"><span class="badge ${status === 'present' ? 'badge-success' : status === 'pending' ? 'badge-warning' : 'badge-muted'}">${attendanceStatusLabel(status)}</span>
+          ${canCheckIn ? `<button type="button" class="btn btn-primary btn-sm" data-student-checkin="${esc(session.id)}">Check-in Kehadiran</button>` : ''}</div>
+          ${session.note ? `<div class="item-sub">Catatan: ${esc(session.note)}</div>` : ''}
+        </div>`;
+      }).join('');
+      $('student-attendance-empty').classList.toggle('hidden', APP.studentAttendanceSessions.length > 0);
+    }
+
+    async function handleStudentCheckIn(id) {
+      try {
+        await ApiClient.checkInStudentAttendance(id);
+        await loadStudentAttendance();
+        showToast('Check-in terkirim. Menunggu verifikasi guru.', 'success');
+      } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    function renderStudentResults() {
+      const results = (APP.studentAssessments || []).filter((item) => item.submitted);
+      $('student-results-list').innerHTML = results.map((item) => `
+        <div class="selectable-item"><div class="item-title">${esc(item.title)}</div>
+          <div class="item-sub">${item.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia'} • ${item.contentType === 'EXAM' ? 'Ujian' : 'Latihan'}</div>
+          <div><span class="badge badge-success">Selesai</span> ${item.result?.score !== null && item.result?.score !== undefined ? `<strong>Nilai: ${esc(item.result.score)}</strong>` : '<span class="item-sub">Nilai belum dipublikasikan</span>'}</div>
+        </div>`).join('');
+      $('student-results-empty').classList.toggle('hidden', results.length > 0);
+    }
+
     function renderTeacherAssessments() {
       $('teacher-assessments-grid').innerHTML = APP.teacherAssessments.map((item) => `
         <div class="card teacher-assessment-card">
