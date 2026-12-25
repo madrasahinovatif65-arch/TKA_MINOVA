@@ -40,7 +40,6 @@
       currentSection: 'overview',
       isDirty: false,
       lastSyncedAt: null,
-      lastPayloadBytes: 0,
 
       // State Admin (disinkronkan dengan GET/PUT /api/data)
       data: {
@@ -497,7 +496,6 @@
       } catch {
         bytes = 0;
       }
-      APP.lastPayloadBytes = bytes;
       const el = $('payload-size-info');
       if (el) {
         el.textContent = `Ukuran state: ${formatBytes(bytes)} / 1.024 KB`;
@@ -1060,7 +1058,6 @@
               <span class="badge badge-primary">${count}</span>
             </div>
             <div class="item-actions">
-              <span class="mono" style="font-size:11px; color:var(--text-muted);" title="${esc(c.id)}">ID: ${esc(c.id.slice(0, 8))}…</span>
               <div style="display:flex; gap:4px;">
                 <button class="btn-icon" title="Edit Kelas" data-edit-class="${esc(c.id)}">${ICONS.edit}</button>
                 <button class="btn-icon danger" title="Hapus Kelas" data-delete-class="${esc(c.id)}">${ICONS.trash}</button>
@@ -1249,7 +1246,6 @@
       const cls = APP.selectedClassId ? getClassById(APP.selectedClassId) : null;
       const titleEl = $('selected-class-title');
       const metaEl = $('selected-class-meta');
-      const copyBtn = $('btn-copy-class-id');
       const addBtn = $('btn-add-student');
       const tbody = $('students-table-body');
       const emptyEl = $('students-empty');
@@ -1257,7 +1253,6 @@
       if (!cls) {
         titleEl.textContent = 'Pilih Kelas';
         metaEl.textContent = 'Tambahkan atau pilih kelas di sebelah kiri.';
-        copyBtn.classList.add('hidden');
         addBtn.classList.add('hidden');
         ['btn-import-class-students', 'btn-export-class-students', 'btn-download-class-template'].forEach((id) => $(id)?.classList.add('hidden'));
         tbody.innerHTML = '';
@@ -1266,8 +1261,7 @@
       }
 
       titleEl.textContent = cls.name;
-      metaEl.textContent = `${cls.subject || 'Umum'}${cls.year ? ` • ${cls.year}` : ''} • ID: ${cls.id}`;
-      copyBtn.classList.remove('hidden');
+      metaEl.textContent = `${cls.subject || 'Umum'}${cls.year ? ` • ${cls.year}` : ''}`;
       addBtn.classList.remove('hidden');
       ['btn-import-class-students', 'btn-export-class-students', 'btn-download-class-template'].forEach((id) => $(id)?.classList.remove('hidden'));
 
@@ -3954,7 +3948,6 @@
         const item = e.target.closest('[data-select-class]');
         if (item) selectClass(item.dataset.selectClass);
       });
-      $('btn-copy-class-id').addEventListener('click', () => copyText(APP.selectedClassId, 'ID Kelas'));
       $('btn-import-class-students').addEventListener('click', () => $('file-import-class-students').click());
       $('btn-export-class-students').addEventListener('click', exportClassRoster);
       $('btn-download-class-template').addEventListener('click', downloadClassRosterTemplate);
