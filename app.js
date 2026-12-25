@@ -309,9 +309,9 @@
       return { quizId: '', token: val };
     }
 
+    // Endpoint API aplikasi ditetapkan pada /api; tidak perlu diubah dari halaman login.
     function getApiBaseUrl() {
-      const raw = ($('api-base-url')?.value || '/api').trim();
-      return raw.replace(/\/+$/, '') || '/api';
+      return '/api';
     }
 
     /* =========================================================
