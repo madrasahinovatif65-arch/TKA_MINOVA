@@ -462,7 +462,7 @@
       }
 
       APP.currentSection = sectionName;
-      $('#admin-nav .nav-item').forEach((btn) => {
+      $$('#admin-nav .nav-item').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.section === sectionName);
       });
       $$('.admin-section').forEach((sec) => {
@@ -3786,7 +3786,7 @@
           btn.setAttribute('aria-expanded', String(willOpen));
         });
       });
-      $('#admin-nav .nav-item').forEach((btn) => {
+      $$('#admin-nav .nav-item').forEach((btn) => {
         btn.addEventListener('click', () => switchAdminSection(btn.dataset.section));
       });
       $$('[data-goto]').forEach((btn) => {
