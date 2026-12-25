@@ -488,22 +488,6 @@
       }
     }
 
-    function updatePayloadInfo() {
-      let bytes = 0;
-      try {
-        const serialized = JSON.stringify(APP.data);
-        bytes = new TextEncoder().encode(serialized).length;
-      } catch {
-        bytes = 0;
-      }
-      const el = $('payload-size-info');
-      if (el) {
-        el.textContent = `Ukuran state: ${formatBytes(bytes)} / 1.024 KB`;
-        el.style.color = bytes > MAX_PAYLOAD_BYTES * 0.9 ? 'var(--danger)' : 'var(--text-muted)';
-      }
-      return bytes;
-    }
-
     function updateNavCounts() {
       $('nav-count-classes').textContent = APP.data.classes.length;
       $('nav-count-sessions').textContent = APP.data.sessions.length;
@@ -520,7 +504,6 @@
       }
       const saveBtn = $('btn-save-state');
       if (saveBtn) saveBtn.disabled = false;
-      updatePayloadInfo();
       updateNavCounts();
     }
 
