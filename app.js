@@ -3776,7 +3776,7 @@
         $('admin-sidebar').classList.remove('open');
         $('sidebar-backdrop').classList.remove('show');
       });
-      $('#admin-nav .nav-group-toggle').forEach((btn) => {
+      $$('#admin-nav .nav-group-toggle').forEach((btn) => {
         btn.addEventListener('click', () => {
           const group = btn.closest('.nav-group');
           const items = group?.querySelector('.nav-group-items');
