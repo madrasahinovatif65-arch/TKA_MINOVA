@@ -85,7 +85,7 @@
           <span id="nav-count-quizzes" class="nav-count">0</span>
         </button>
         <button class="nav-item" data-section="attempts">
-          <span>Hasil &amp; Koreksi Esai</span>
+          <span>Hasil Pengerjaan Kuis</span>
         </button>
         <button class="nav-item" data-section="assessment-results">
           <span>Analisis Asesmen MINOVA</span>
@@ -358,7 +358,7 @@
             <div class="card-header">
               <div>
                 <div class="card-title">Manajemen Kuis &amp; Token Publik</div>
-                <div class="card-subtitle">Kelola kuis terstruktur (PG, PGK, Isian, Menjodohkan, Esai) maupun kuis HTML interaktif</div>
+                <div class="card-subtitle">Kelola kuis terstruktur maupun kuis HTML interaktif</div>
               </div>
               <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 <button id="btn-add-quiz-html" class="btn btn-outline btn-sm">+ Kuis HTML</button>
@@ -388,13 +388,13 @@
           </div>
         </div>
 
-        <!-- ================= SECTION: ATTEMPTS & ESSAY GRADING ================= -->
+        <!-- ================= SECTION: QUIZ ATTEMPTS ================= -->
         <div id="section-attempts" class="admin-section hidden">
           <div class="card" style="margin-bottom:16px;">
             <div class="card-header">
               <div>
-                <div class="card-title">Monitoring Pengerjaan &amp; Koreksi Esai</div>
-                <div class="card-subtitle">Pilih kuis untuk memuat daftar hasil pengerjaan murid dan memberi nilai esai manual</div>
+                <div class="card-title">Hasil Pengerjaan Kuis</div>
+                <div class="card-subtitle">Pantau status pengerjaan, skor, dan waktu pengumpulan kuis murid.</div>
               </div>
               <button id="btn-refresh-attempts" class="btn btn-outline btn-sm">Muat Ulang Hasil</button>
             </div>
@@ -403,8 +403,7 @@
               <select id="attempt-quiz-select" class="form-control" style="min-width:260px;"></select>
               <select id="attempt-status-filter" class="form-control">
                 <option value="all">Semua Status</option>
-                <option value="needs_grading">Perlu Koreksi Esai</option>
-                <option value="graded">Sudah Dinilai</option>
+                <option value="submitted">Selesai</option>
                 <option value="in_progress">Sedang Dikerjakan</option>
               </select>
               <input id="attempt-search" type="search" class="form-control search-input" placeholder="Cari nama murid atau sumber akses..." />
@@ -415,17 +414,17 @@
                 <div class="stat-label">Total Pengerjaan</div>
                 <div id="att-stat-total" class="stat-value">0</div>
               </div>
-              <div class="card stat-card gold-top">
-                <div class="stat-label">Menunggu Koreksi Esai</div>
-                <div id="att-stat-pending" class="stat-value">0</div>
+              <div class="card stat-card">
+                <div class="stat-label">Selesai</div>
+                <div id="att-stat-completed" class="stat-value">0</div>
               </div>
               <div class="card stat-card">
                 <div class="stat-label">Rata-rata Skor</div>
                 <div id="att-stat-avg" class="stat-value">-</div>
               </div>
               <div class="card stat-card">
-                <div class="stat-label">Selesai Tepat Waktu</div>
-                <div id="att-stat-submitted" class="stat-value">0</div>
+                <div class="stat-label">Sedang Dikerjakan</div>
+                <div id="att-stat-progress" class="stat-value">0</div>
               </div>
             </div>
 
@@ -1058,13 +1057,12 @@
             <div class="card-header" style="margin-top:6px; padding-top:12px; border-top:1px solid var(--border);">
               <div>
                 <div class="card-title" style="font-size:14.5px;">Daftar Pertanyaan</div>
-                <div class="card-subtitle">Mendukung PG, PG Kompleks, Isian Singkat, Menjodohkan, dan Esai</div>
+                <div class="card-subtitle">Mendukung tipe soal terstruktur yang tersedia di aplikasi</div>
               </div>
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
                 <button type="button" class="btn btn-soft btn-xs" data-add-q="multiple_choice">+ PG</button>
                 <button type="button" class="btn btn-soft btn-xs" data-add-q="multiple_select">+ PGK</button>
                 <button type="button" class="btn btn-soft btn-xs" data-add-q="short_answer">+ Isian</button>
-                <button type="button" class="btn btn-outline btn-xs" data-add-q="essay">+ Esai</button>
               </div>
             </div>
             <div id="quiz-questions-container"></div>
@@ -1181,11 +1179,11 @@
     </div>
   </div>
 
-  <!-- Modal Detail & Koreksi Attempt / Esai -->
+  <!-- Modal Detail Pengerjaan Kuis -->
   <div id="modal-attempt-detail" class="modal-overlay hidden">
     <div class="modal-box modal-lg">
       <div class="modal-head">
-        <h3 id="modal-attempt-title">Detail Pengerjaan &amp; Koreksi</h3>
+        <h3 id="modal-attempt-title">Detail Pengerjaan</h3>
         <button class="btn-icon" data-close-modal="modal-attempt-detail">&times;</button>
       </div>
       <div class="modal-body">
@@ -1194,7 +1192,6 @@
       </div>
       <div class="modal-foot">
         <button type="button" class="btn btn-outline" data-close-modal="modal-attempt-detail">Tutup</button>
-        <button type="button" id="btn-save-attempt-grading" class="btn btn-primary">Simpan Nilai Koreksi</button>
       </div>
     </div>
   </div>
