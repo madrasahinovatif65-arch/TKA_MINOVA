@@ -835,6 +835,7 @@
           APP.teacherProfile = { name: user.name || '', teacherId: user.teacherId };
           switchView('teacher');
           await loadTeacherPortal();
+          switchPortalSection('teacher', 'dashboard');
           showToast('Berhasil masuk sebagai Guru Mapel.', 'success');
         } else if (user.role === 'student') {
           APP.studentProfile = {
@@ -845,6 +846,7 @@
           };
           switchView('student');
           await loadStudentPortal();
+          switchPortalSection('student', 'dashboard');
           showToast('Selamat datang di Portal Murid.', 'success');
         } else {
           throw new Error('Peran pengguna tidak dikenali.');
@@ -933,11 +935,13 @@
           APP.teacherProfile = me;
           switchView('teacher');
           await loadTeacherPortal();
+          switchPortalSection('teacher', 'dashboard');
         } else if (role === 'student') {
           APP.role = 'student';
           APP.studentProfile = me;
           switchView('student');
           await loadStudentPortal();
+          switchPortalSection('student', 'dashboard');
         } else {
           switchView('auth');
         }
@@ -2870,14 +2874,16 @@
       const btn = $('btn-student-refresh');
       setButtonLoading(btn, true, 'Memuat...');
       try {
-        const [quizResult, assessmentResult] = await Promise.allSettled([
+        const [quizResult, assessmentResult, attendanceResult] = await Promise.allSettled([
           ApiClient.getStudentQuizzes(),
-          ApiClient.getStudentAssessments()
+          ApiClient.getStudentAssessments(),
+          ApiClient.getStudentAttendance()
         ]);
         const res = quizResult.status === 'fulfilled' ? quizResult.value : { quizzes: [] };
         APP.studentQuizzes = Array.isArray(res) ? res : (res?.quizzes || []);
         APP.studentAssessments = assessmentResult.status === 'fulfilled'
           ? (assessmentResult.value?.assessments || []) : [];
+        APP.studentAttendanceSessions = attendanceResult.status === 'fulfilled' ? (attendanceResult.value?.sessions || []) : [];
         if (quizResult.status === 'rejected' && assessmentResult.status === 'rejected') throw quizResult.reason;
         const stu = res?.student || {};
         const p = APP.studentProfile || {};
@@ -2888,7 +2894,10 @@
         const nameLabel = `${APP.studentProfile.name || p.name || 'Murid'} (Absen ${APP.studentProfile.number ?? p.number ?? '-'})`;
         const clsLabel = APP.studentProfile.className || APP.studentProfile.class_name || '';
         $('student-portal-identity').textContent = `${nameLabel}${clsLabel ? ` • ${clsLabel}` : ''}`;
+        $('student-profile-details').innerHTML = `<p><strong>Nama:</strong> ${esc(APP.studentProfile.name || '—')}</p><p><strong>Kelas:</strong> ${esc(APP.studentProfile.className || APP.studentProfile.class_name || '—')}</p><p><strong>Nomor Absen:</strong> ${esc(APP.studentProfile.number ?? '—')}</p>`;
         renderStudentPortal();
+        renderStudentAttendance();
+        renderStudentResults();
       } catch (err) {
         if (err.status === 401) {
           APP.role = null;
@@ -4015,6 +4024,11 @@
 
       // Toggle password visibility (delegated)
       document.addEventListener('click', (e) => {
+        const portalNav = e.target.closest('[data-portal-role][data-portal-section]');
+        if (portalNav) {
+          switchPortalSection(portalNav.dataset.portalRole, portalNav.dataset.portalSection);
+          return;
+        }
         const eyeBtn = e.target.closest('[data-toggle-password]');
         if (eyeBtn) {
           togglePasswordVisibility(eyeBtn.dataset.togglePassword, eyeBtn);
@@ -4409,7 +4423,7 @@
       $('btn-teacher-logout').addEventListener('click', handleLogout);
       $('teacher-assessments-grid').addEventListener('click', async (e) => {
         const results = e.target.closest('[data-teacher-results]');
-        if (results) { await loadTeacherResults(results.dataset.teacherResults); return; }
+        if (results) { switchPortalSection('teacher', 'analysis'); await loadTeacherResults(results.dataset.teacherResults); return; }
         const publish = e.target.closest('[data-teacher-publish]');
         if (publish) {
           const next = publish.dataset.published !== 'true';
@@ -4418,6 +4432,20 @@
         }
       });
       $('btn-teacher-results-close').addEventListener('click', () => $('teacher-results-panel').classList.add('hidden'));
+      $('form-teacher-attendance').addEventListener('submit', createTeacherAttendance);
+      $('teacher-attendance-date').value = todayISO();
+      $('teacher-attendance-list').addEventListener('click', (e) => {
+        const button = e.target.closest('[data-teacher-attendance-select]');
+        if (!button) return;
+        APP.selectedTeacherAttendanceId = button.dataset.teacherAttendanceSelect;
+        renderTeacherAttendance();
+      });
+      $('teacher-attendance-detail').addEventListener('click', (e) => {
+        const toggle = e.target.closest('[data-attendance-toggle]');
+        if (toggle) { toggleTeacherAttendanceSession(toggle.dataset.sessionId, toggle.dataset.attendanceToggle); return; }
+        const verify = e.target.closest('[data-attendance-verify]');
+        if (verify) verifyTeacherAttendanceRecord(APP.selectedTeacherAttendanceId, verify.dataset.attendanceVerify);
+      });
 
       // Hasil dan analisis asesmen MINOVA
       $('assessment-results-select').addEventListener('change', (e) => loadAssessmentResults(e.target.value));
@@ -4451,6 +4479,10 @@
       // Student Portal
       $('btn-student-refresh').addEventListener('click', loadStudentPortal);
       $('btn-student-logout').addEventListener('click', handleLogout);
+      $('student-attendance-list').addEventListener('click', (e) => {
+        const button = e.target.closest('[data-student-checkin]');
+        if (button) handleStudentCheckIn(button.dataset.studentCheckin);
+      });
       $('student-quizzes-grid').addEventListener('click', (e) => {
         const btn = e.target.closest('[data-start-student-quiz]');
         if (btn && !btn.disabled) handleStartStudentQuiz(btn.dataset.startStudentQuiz);
