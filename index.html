@@ -62,30 +62,30 @@
       <nav class="sidebar-nav" id="admin-nav">
         <div class="nav-group">
           <button type="button" class="nav-group-toggle" aria-expanded="false" aria-controls="nav-group-main">
-            <span>Utama</span><span class="nav-group-chevron" aria-hidden="true">▾</span>
+            <span class="nav-icon" aria-hidden="true">⌂</span><span class="nav-group-label">Utama</span><span class="nav-group-chevron" aria-hidden="true">▾</span>
           </button>
           <div class="nav-group-items" id="nav-group-main" hidden>
             <button class="nav-item active" data-section="overview">
-              <span>Ringkasan</span>
+              <span class="nav-icon" aria-hidden="true">⌂</span><span class="nav-label">Ringkasan</span>
             </button>
           </div>
         </div>
 
         <div class="nav-group">
           <button type="button" class="nav-group-toggle" aria-expanded="false" aria-controls="nav-group-data">
-            <span>Data Inti</span><span class="nav-group-chevron" aria-hidden="true">▾</span>
+            <span class="nav-icon" aria-hidden="true">▦</span><span class="nav-group-label">Data Inti</span><span class="nav-group-chevron" aria-hidden="true">▾</span>
           </button>
           <div class="nav-group-items" id="nav-group-data" hidden>
             <button class="nav-item" data-section="classes">
-              <span>Kelas &amp; Murid</span>
+              <span class="nav-icon" aria-hidden="true">▣</span><span class="nav-label">Kelas &amp; Murid</span>
               <span id="nav-count-classes" class="nav-count">0</span>
             </button>
             <button class="nav-item" data-section="sessions">
-              <span>Absensi Pertemuan</span>
+              <span class="nav-icon" aria-hidden="true">☷</span><span class="nav-label">Absensi Pertemuan</span>
               <span id="nav-count-sessions" class="nav-count">0</span>
             </button>
             <button class="nav-item" data-section="grades">
-              <span>Buku Nilai</span>
+              <span class="nav-icon" aria-hidden="true">▤</span><span class="nav-label">Buku Nilai</span>
               <span id="nav-count-grades" class="nav-count">0</span>
             </button>
           </div>
@@ -93,24 +93,24 @@
 
         <div class="nav-group">
           <button type="button" class="nav-group-toggle" aria-expanded="false" aria-controls="nav-group-evaluation">
-            <span>Evaluasi &amp; Live</span><span class="nav-group-chevron" aria-hidden="true">▾</span>
+            <span class="nav-icon" aria-hidden="true">◈</span><span class="nav-group-label">Evaluasi &amp; Live</span><span class="nav-group-chevron" aria-hidden="true">▾</span>
           </button>
           <div class="nav-group-items" id="nav-group-evaluation" hidden>
             <button class="nav-item" data-section="quizzes">
-              <span>Manajemen Kuis</span>
+              <span class="nav-icon" aria-hidden="true">✎</span><span class="nav-label">Manajemen Kuis</span>
               <span id="nav-count-quizzes" class="nav-count">0</span>
             </button>
             <button class="nav-item" data-section="attempts">
-              <span>Hasil Pengerjaan Kuis</span>
+              <span class="nav-icon" aria-hidden="true">☑</span><span class="nav-label">Hasil Pengerjaan Kuis</span>
             </button>
             <button class="nav-item" data-section="assessment-results">
-              <span>Analisis Asesmen MINOVA</span>
+              <span class="nav-icon" aria-hidden="true">▥</span><span class="nav-label">Analisis Asesmen MINOVA</span>
             </button>
             <button class="nav-item" data-section="teachers">
-              <span>Akun Guru Mapel</span>
+              <span class="nav-icon" aria-hidden="true">♙</span><span class="nav-label">Akun Guru Mapel</span>
             </button>
             <button class="nav-item" data-section="live">
-              <span>Live Session (HTML)</span>
+              <span class="nav-icon" aria-hidden="true">◉</span><span class="nav-label">Live Session (HTML)</span>
             </button>
           </div>
         </div>
@@ -120,14 +120,14 @@
         <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:8px; text-align:center;">
           Madrasah Inovatif &bull; v1.0
         </div>
-        <button id="btn-admin-logout" class="btn btn-danger btn-full">Keluar (Logout)</button>
+        <button id="btn-admin-logout" class="btn btn-danger btn-full"><span class="nav-icon" aria-hidden="true">⇥</span><span class="nav-label">Keluar (Logout)</span></button>
       </div>
     </aside>
 
     <div class="main-area">
       <header class="topbar">
         <div class="topbar-left">
-          <button id="btn-menu-toggle" class="btn btn-outline menu-toggle" aria-label="Sembunyikan sidebar" aria-controls="admin-sidebar" aria-expanded="true" title="Sembunyikan sidebar">☰</button>
+          <button id="btn-menu-toggle" class="btn btn-outline menu-toggle" aria-label="Perkecil sidebar" aria-controls="admin-sidebar" aria-expanded="true" title="Perkecil sidebar"><span aria-hidden="true">›</span></button>
           <div>
             <div id="admin-page-title" class="topbar-title">Ringkasan Dashboard</div>
           </div>
