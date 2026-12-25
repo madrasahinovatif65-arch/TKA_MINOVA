@@ -175,11 +175,7 @@
       });
     }
 
-    function formatBytes(bytes) {
-      const kb = bytes / 1024;
-      if (kb >= 1024) return `${(kb / 1024).toFixed(2)} MB`;
-      return `${kb.toFixed(1)} KB`;
-    }
+
 
     function formatTimer(ms) {
       const totalSec = Math.max(0, Math.floor(ms / 1000));
@@ -738,7 +734,7 @@
       let bytes = 0;
       try { bytes = new TextEncoder().encode(JSON.stringify(payload)).length; } catch { bytes = 0; }
       if (bytes > MAX_PAYLOAD_BYTES) {
-        showToast(`Ukuran state (${formatBytes(bytes)}) melebihi batas 1.024 KB. Hapus sebagian data atau kompres HTML kuis.`, 'error', 5000);
+        showToast('Data terlalu besar untuk disimpan. Kurangi ukuran konten kuis, lalu coba lagi.', 'error', 5000);
         return false;
       }
 
