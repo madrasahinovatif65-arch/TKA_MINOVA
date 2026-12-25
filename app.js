@@ -1912,17 +1912,12 @@
         const cls = getClassById(q.classId);
         const isDraft = q.status === 'draft';
         const qCount = q.mode === 'structured' ? (q.questions?.length || 0) : 0;
-        const essayCount = q.mode === 'structured'
-          ? (q.questions || []).filter((x) => x.type === 'essay').length
-          : 0;
-
         return `
           <article class="quiz-card ${isDraft ? 'draft' : ''}">
             <div style="display:flex; justify-content:space-between; align-items:start; gap:8px;">
               <div style="display:flex; gap:5px; flex-wrap:wrap;">
                 <span class="badge ${isDraft ? 'badge-warning' : 'badge-success'}">${isDraft ? 'Draft' : 'Published'}</span>
                 <span class="badge ${q.mode === 'html' ? 'badge-info' : 'badge-primary'}">${q.mode === 'html' ? 'HTML' : 'Terstruktur'}</span>
-                ${essayCount > 0 ? `<span class="badge badge-gold">${essayCount} Esai</span>` : ''}
               </div>
               <span class="mono" style="font-size:11px; color:var(--text-muted);" title="${esc(q.id)}">${esc(q.id.slice(0, 8))}…</span>
             </div>
@@ -2546,7 +2541,7 @@
     }
 
     /* =========================================================
-       14. MONITORING ATTEMPTS & KOREKSI ESAI MANUAL (ADMIN)
+       14. HASIL PENGERJAAN KUIS (ADMIN)
        ========================================================= */
     async function initAttemptsSection(preferredQuizId = null) {
       populateQuizSelects();
@@ -3386,22 +3381,18 @@
       $('runner-result-wrap').classList.remove('hidden');
 
       const attempt = res?.attempt || res?.result || res?.data || {};
-      const needsGrading = Array.isArray(attempt.needsManual) && attempt.needsManual.length > 0;
       const hasScore = typeof attempt.score === 'number';
       const isHtml = APP.runner.quiz?.mode === 'html';
 
-      $('runner-result-score').textContent = hasScore ? attempt.score : (needsGrading ? 'Tunggu' : '—');
+      $('runner-result-score').textContent = hasScore ? attempt.score : '—';
       $('runner-result-title').textContent = isAutoSubmit ? 'Kuis Dikumpulkan Otomatis' : 'Jawaban Berhasil Dikumpulkan';
-      $('runner-result-desc').textContent = needsGrading
-        ? 'Jawaban esai Anda telah tersimpan dan sedang menunggu koreksi manual dari guru.'
-        : hasScore
-          ? 'Terima kasih telah menyelesaikan kuis. Nilai Anda telah tercatat di sistem.'
-          : 'Jawaban Anda telah tersimpan. Nilai akan diumumkan guru setelah diperiksa.';
+      $('runner-result-desc').textContent = hasScore
+        ? 'Terima kasih telah menyelesaikan kuis. Nilai Anda telah tercatat di sistem.'
+        : 'Jawaban Anda telah tersimpan. Nilai akan diumumkan guru setelah diperiksa.';
 
       const badges = [];
       if (isAutoSubmit) badges.push('<span class="badge badge-warning">Auto-Submit Waktu Habis</span>');
-      if (needsGrading) badges.push('<span class="badge badge-gold">Menunggu Koreksi Esai</span>');
-      else if (hasScore) badges.push('<span class="badge badge-success">Dinilai Otomatis</span>');
+      if (hasScore) badges.push('<span class="badge badge-success">Dinilai Otomatis</span>');
       else if (isHtml) badges.push('<span class="badge badge-info">Menunggu Pemeriksaan Guru</span>');
       $('runner-result-badges').innerHTML = badges.join(' ');
     }
@@ -4005,7 +3996,6 @@
 
         if (el.dataset.qField === 'prompt') q.prompt = el.value;
         else if (el.dataset.qField === 'points') q.points = Math.max(1, Number(el.value || 1));
-        else if (el.dataset.qField === 'rubric') q.rubric = el.value;
         else if (el.dataset.qField === 'acceptedAnswers') {
           q.acceptedAnswers = el.value.split(',').map((s) => s.trim());
         } else if (el.dataset.optText !== undefined) {
@@ -4090,7 +4080,6 @@
         const btn = e.target.closest('[data-view-attempt]');
         if (btn) openAttemptDetailModal(btn.dataset.viewAttempt);
       });
-      $('btn-save-attempt-grading').addEventListener('click', saveAttemptGrading);
 
       // Admin Live Session
       $('form-create-live').addEventListener('submit', handleCreateLiveSession);
