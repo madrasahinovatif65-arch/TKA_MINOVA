@@ -1264,15 +1264,15 @@
         const revealed = APP.revealAllPins || APP.revealedPinIds.has(s.id);
         return `
           <tr>
-            <td data-label="Absen"><strong>${esc(s.number)}</strong></td>
-            <td data-label="Nama Murid" class="student-name-cell">${esc(s.name)}</td>
-            <td data-label="ID Login">
+            <td><strong>${esc(s.number)}</strong></td>
+            <td>${esc(s.name)}</td>
+            <td>
               <div class="pin-cell">
                 <code>${esc(s.id)}</code>
                 <button class="btn-icon" title="Salin ID Login" aria-label="Salin ID Login" data-copy-login-id="${esc(s.id)}">${ICONS.copy}</button>
               </div>
             </td>
-            <td data-label="PIN (4 Digit)">
+            <td>
               <div class="pin-cell">
                 <span class="pin-value">${revealed ? esc(s.pin) : '••••'}</span>
                 <button class="btn-icon" title="${revealed ? 'Sembunyikan PIN' : 'Lihat PIN'}" data-toggle-pin="${esc(s.id)}">
@@ -1280,7 +1280,7 @@
                 </button>
               </div>
             </td>
-            <td data-label="Aksi" class="student-actions-cell">
+            <td style="text-align:right;">
               <button class="btn-icon" title="Edit Murid" aria-label="Edit Murid" data-edit-student="${esc(s.id)}">${ICONS.edit}</button>
               <button class="btn-icon danger" title="Hapus Murid" aria-label="Hapus Murid" data-delete-student="${esc(s.id)}">${ICONS.trash}</button>
             </td>
