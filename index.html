@@ -60,42 +60,60 @@
       </div>
 
       <nav class="sidebar-nav" id="admin-nav">
-        <div class="nav-section-label">Utama</div>
-        <button class="nav-item active" data-section="overview">
-          <span>Ringkasan</span>
-        </button>
+        <div class="nav-group">
+          <button type="button" class="nav-group-toggle" aria-expanded="false" aria-controls="nav-group-main">
+            <span>Utama</span><span class="nav-group-chevron" aria-hidden="true">▾</span>
+          </button>
+          <div class="nav-group-items" id="nav-group-main" hidden>
+            <button class="nav-item active" data-section="overview">
+              <span>Ringkasan</span>
+            </button>
+          </div>
+        </div>
 
-        <div class="nav-section-label">Data Inti</div>
-        <button class="nav-item" data-section="classes">
-          <span>Kelas &amp; Murid</span>
-          <span id="nav-count-classes" class="nav-count">0</span>
-        </button>
-        <button class="nav-item" data-section="sessions">
-          <span>Absensi Pertemuan</span>
-          <span id="nav-count-sessions" class="nav-count">0</span>
-        </button>
-        <button class="nav-item" data-section="grades">
-          <span>Buku Nilai</span>
-          <span id="nav-count-grades" class="nav-count">0</span>
-        </button>
+        <div class="nav-group">
+          <button type="button" class="nav-group-toggle" aria-expanded="false" aria-controls="nav-group-data">
+            <span>Data Inti</span><span class="nav-group-chevron" aria-hidden="true">▾</span>
+          </button>
+          <div class="nav-group-items" id="nav-group-data" hidden>
+            <button class="nav-item" data-section="classes">
+              <span>Kelas &amp; Murid</span>
+              <span id="nav-count-classes" class="nav-count">0</span>
+            </button>
+            <button class="nav-item" data-section="sessions">
+              <span>Absensi Pertemuan</span>
+              <span id="nav-count-sessions" class="nav-count">0</span>
+            </button>
+            <button class="nav-item" data-section="grades">
+              <span>Buku Nilai</span>
+              <span id="nav-count-grades" class="nav-count">0</span>
+            </button>
+          </div>
+        </div>
 
-        <div class="nav-section-label">Evaluasi &amp; Live</div>
-        <button class="nav-item" data-section="quizzes">
-          <span>Manajemen Kuis</span>
-          <span id="nav-count-quizzes" class="nav-count">0</span>
-        </button>
-        <button class="nav-item" data-section="attempts">
-          <span>Hasil Pengerjaan Kuis</span>
-        </button>
-        <button class="nav-item" data-section="assessment-results">
-          <span>Analisis Asesmen MINOVA</span>
-        </button>
-        <button class="nav-item" data-section="teachers">
-          <span>Akun Guru Mapel</span>
-        </button>
-        <button class="nav-item" data-section="live">
-          <span>Live Session (HTML)</span>
-        </button>
+        <div class="nav-group">
+          <button type="button" class="nav-group-toggle" aria-expanded="false" aria-controls="nav-group-evaluation">
+            <span>Evaluasi &amp; Live</span><span class="nav-group-chevron" aria-hidden="true">▾</span>
+          </button>
+          <div class="nav-group-items" id="nav-group-evaluation" hidden>
+            <button class="nav-item" data-section="quizzes">
+              <span>Manajemen Kuis</span>
+              <span id="nav-count-quizzes" class="nav-count">0</span>
+            </button>
+            <button class="nav-item" data-section="attempts">
+              <span>Hasil Pengerjaan Kuis</span>
+            </button>
+            <button class="nav-item" data-section="assessment-results">
+              <span>Analisis Asesmen MINOVA</span>
+            </button>
+            <button class="nav-item" data-section="teachers">
+              <span>Akun Guru Mapel</span>
+            </button>
+            <button class="nav-item" data-section="live">
+              <span>Live Session (HTML)</span>
+            </button>
+          </div>
+        </div>
       </nav>
 
       <div class="sidebar-foot">
