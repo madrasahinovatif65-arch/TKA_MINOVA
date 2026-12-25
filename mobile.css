@@ -146,3 +146,103 @@ textarea.form-control { min-height: 92px; }
     transition-duration: .01ms !important;
   }
 }
+
+
+/* ===== Responsive layout: Kelas & data murid ===== */
+@media (max-width: 640px) {
+  .student-table-wrap {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .student-table-wrap .student-data-table {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .student-table-wrap .student-data-table thead {
+    display: none;
+  }
+
+  .student-table-wrap .student-data-table tbody {
+    display: grid;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .student-table-wrap .student-data-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 10px;
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    box-shadow: 0 2px 7px rgba(6, 78, 59, .045);
+  }
+
+  .student-table-wrap .student-data-table tbody td {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    min-width: 0;
+    padding: 8px 2px;
+    border: 0;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+  }
+
+  .student-table-wrap .student-data-table tbody td::before {
+    content: attr(data-label);
+    margin-bottom: 4px;
+    color: var(--text-muted);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .35px;
+    text-transform: uppercase;
+  }
+
+  .student-table-wrap .student-data-table tbody td[data-label="Nama Murid"],
+  .student-table-wrap .student-data-table tbody td[data-label="ID Login"],
+  .student-table-wrap .student-data-table tbody td[data-label="Aksi"] {
+    grid-column: 1 / -1;
+  }
+
+  .student-table-wrap .student-data-table tbody td[data-label="Nama Murid"] {
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .student-table-wrap .student-data-table .pin-cell {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+  }
+
+  .student-table-wrap .student-data-table code {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .student-table-wrap .student-data-table .student-actions-cell {
+    flex-direction: row;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 8px;
+    padding-top: 9px;
+    border-top: 1px solid var(--border);
+  }
+
+  .student-table-wrap .student-data-table .student-actions-cell::before {
+    margin: 0 auto 0 0;
+  }
+}
