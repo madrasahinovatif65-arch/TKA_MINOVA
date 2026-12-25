@@ -445,6 +445,13 @@
     }
 
     function switchAdminSection(sectionName) {
+      // Cegah perpindahan menu saat perubahan data admin belum disimpan.
+      if (APP.role === 'admin' && APP.isDirty && sectionName !== APP.currentSection) {
+        window.alert('Masih ada perubahan yang belum disimpan. Silakan tekan tombol Simpan terlebih dahulu sebelum membuka menu lain.');
+        $('btn-save-state')?.focus();
+        return false;
+      }
+
       APP.currentSection = sectionName;
       $$('#admin-nav .nav-item').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.section === sectionName);
