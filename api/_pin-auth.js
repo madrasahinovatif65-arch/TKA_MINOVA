@@ -12,7 +12,11 @@ function isValidPin(pin, role) {
 
 function pepper() {
   const value = process.env.PIN_PEPPER;
-  if (value) return value;
+  if (value) {
+    if (process.env.VERCEL && value.length < 32) throw new Error('PIN_PEPPER harus memiliki minimal 32 karakter acak di production.');
+    if (process.env.SESSION_SECRET && value === process.env.SESSION_SECRET) throw new Error('PIN_PEPPER dan SESSION_SECRET harus berbeda.');
+    return value;
+  }
   if (!process.env.VERCEL) return 'tka-minova-local-pin-pepper-dev-only';
   throw new Error('PIN_PEPPER wajib dikonfigurasi di production.');
 }
