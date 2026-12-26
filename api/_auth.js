@@ -7,11 +7,11 @@ const crypto = require('node:crypto');
 const TTL = 8 * 60 * 60 * 1000;
 
 function secret() {
-  const value = process.env.SESSION_SECRET || process.env.ADMIN_PASSWORD;
+  const value = process.env.SESSION_SECRET;
   if (value) return value;
   // Local dev only; a deployed function must configure a real secret.
   if (!process.env.VERCEL) return 'tka-minova-local-dev-secret';
-  throw Error('SESSION_SECRET or ADMIN_PASSWORD must be set');
+  throw Error('SESSION_SECRET must be set independently of account PINs.');
 }
 
 const encode = (value) => Buffer.from(value).toString('base64url');
