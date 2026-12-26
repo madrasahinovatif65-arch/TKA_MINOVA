@@ -365,6 +365,8 @@
       },
       getMe() { return this.request('/me'); },
       logout() { return this.request('/logout', { method: 'POST' }); },
+      initializeAdminPin(currentCredential, pin) { return this.request('/admin/pin/initialize', { method: 'POST', body: { currentCredential, pin } }); },
+      updateAdminPin(currentPin, newPin) { return this.request('/admin/pin', { method: 'POST', body: { currentPin, newPin } }); },
 
       // --- State Admin ---
       getData() { return this.request('/data'); },
@@ -644,7 +646,7 @@
             classId: c.id,
             number: Number(st.number ?? st.studentNumber ?? 0),
             name: String(st.name || ''),
-            pin: String(st.pin ?? '').padStart(4, '0').slice(-4)
+            pin: String(st.pin ?? '')
           });
         });
       });
@@ -699,7 +701,11 @@
         students: data.students
           .filter((st) => st.classId === c.id)
           .sort((a, b) => a.number - b.number)
-          .map((st) => ({ id: st.id, name: st.name, number: st.number, pin: st.pin }))
+          .map((st) => {
+            const row = { id: st.id, name: st.name, number: st.number };
+            if (typeof st.pin === 'string' && /^\\d{4}$/.test(st.pin)) row.pin = st.pin;
+            return row;
+          })
       }));
 
       const quizzes = data.quizzes.map((q) => {
@@ -794,6 +800,8 @@
       setButtonLoading(btn, true, 'Menyimpan...');
       try {
         await ApiClient.putData(payload);
+        APP.data.students.forEach((student) => { delete student.pin; });
+        renderStudents();
         markClean();
         if (!silent) showToast('Seluruh perubahan berhasil disimpan ke server.', 'success');
         return true;
@@ -814,12 +822,49 @@
     /* =========================================================
        7. AUTENTIKASI (LOGIN, LOGOUT, CEK SESI)
        ========================================================= */
+    function syncLoginPinMode(clearValue = true) {
+      const role = $('login-role').value;
+      const length = role === 'admin' ? 8 : role === 'teacher' ? 6 : 4;
+      const input = $('login-credential');
+      if (clearValue) input.value = '';
+      input.inputMode = 'numeric';
+      input.maxLength = length;
+      input.pattern = '[0-9]{' + length + '}';
+      input.setAttribute('aria-label', 'PIN ' + length + ' digit');
+      input.placeholder = 'Masukkan PIN ' + length + ' digit';
+      document.querySelector('label[for="login-credential"]').textContent = 'PIN ' + length + ' Digit';
+      $('login-pin-hint').textContent = 'Gunakan PIN numerik tepat ' + length + ' digit.';
+      $('login-identifier').placeholder = role === 'student' ? 'Masukkan ID Login Murid' : role === 'teacher' ? 'Masukkan username guru' : 'Masukkan username admin';
+      $('admin-pin-setup').classList.toggle('hidden', role !== 'admin');
+    }
+
+    function filterNumericInput(input, maxLength) {
+      if (input) input.value = input.value.replace(/[^0-9]/g, '').slice(0, maxLength);
+    }
+
+    async function initializeAdminPin() {
+      const currentCredential = $('admin-bootstrap-credential').value;
+      const pin = $('admin-bootstrap-pin').value;
+      if (!currentCredential || !/^\\d{8}$/.test(pin)) { showToast('Masukkan kredensial admin lama dan PIN baru tepat 8 digit.', 'warning'); return; }
+      const button = $('btn-initialize-admin-pin');
+      setButtonLoading(button, true, 'Mengaktifkan...');
+      try {
+        await ApiClient.initializeAdminPin(currentCredential, pin);
+        $('admin-bootstrap-credential').value = '';
+        $('admin-bootstrap-pin').value = '';
+        $('login-credential').value = '';
+        showToast('PIN admin berhasil diaktifkan. Silakan masuk menggunakan PIN baru.', 'success', 4500);
+      } catch (err) { showToast('Aktivasi PIN admin gagal: ' + err.message, 'error'); }
+      finally { setButtonLoading(button, false); }
+    }
+
     async function handleLogin(e) {
       e.preventDefault();
       const identifier = $('login-identifier').value.trim();
       const credential = $('login-credential').value;
-      if (!identifier || !credential) return;
-
+      const role = $('login-role').value;
+      const requiredLength = role === 'admin' ? 8 : role === 'teacher' ? 6 : 4;
+      if (!identifier || !new RegExp('^[0-9]{' + requiredLength + '}$').test(credential)) { showToast('PIN harus tepat ' + requiredLength + ' digit angka.', 'warning'); return; }
       const submitBtn = e.target.querySelector('button[type="submit"]');
       setButtonLoading(submitBtn, true, 'Memverifikasi...');
       try {
@@ -827,36 +872,19 @@
         $('login-credential').value = '';
         APP.role = user.role;
         if (user.role === 'admin') {
-          switchView('admin');
-          switchAdminSection('overview');
-          await loadAdminState(true);
+          switchView('admin'); switchAdminSection('overview'); await loadAdminState(true);
           showToast('Berhasil masuk sebagai Admin.', 'success');
         } else if (user.role === 'teacher') {
           APP.teacherProfile = { name: user.name || '', teacherId: user.teacherId };
-          switchView('teacher');
-          await loadTeacherPortal();
-          switchPortalSection('teacher', 'dashboard');
+          switchView('teacher'); await loadTeacherPortal(); switchPortalSection('teacher', 'dashboard');
           showToast('Berhasil masuk sebagai Guru Mapel.', 'success');
         } else if (user.role === 'student') {
-          APP.studentProfile = {
-            name: user.name || '',
-            className: user.className || '',
-            classId: user.classId,
-            studentId: user.studentId,
-            number: user.number
-          };
-          switchView('student');
-          await loadStudentPortal();
-          switchPortalSection('student', 'dashboard');
+          APP.studentProfile = { name: user.name || '', className: user.className || '', classId: user.classId, studentId: user.studentId, number: user.number };
+          switchView('student'); await loadStudentPortal(); switchPortalSection('student', 'dashboard');
           showToast('Selamat datang di Portal Murid.', 'success');
-        } else {
-          throw new Error('Peran pengguna tidak dikenali.');
-        }
-      } catch (err) {
-        showToast(`Login gagal: ${err.message}`, 'error');
-      } finally {
-        setButtonLoading(submitBtn, false);
-      }
+        } else throw new Error('Peran pengguna tidak dikenali.');
+      } catch (err) { showToast('Login gagal: ' + err.message, 'error'); }
+      finally { setButtonLoading(submitBtn, false); }
     }
 
     async function handleLogout() {
