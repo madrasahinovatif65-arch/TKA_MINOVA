@@ -50,7 +50,7 @@
 **TTL:** 8 hours  
 **Signing:** HMAC-SHA256 with `SESSION_SECRET` only. This secret is independent of account PINs and `PIN_PEPPER`.
 
-Payload sesi memuat role, identitas akun, `authVersion`, dan waktu kedaluwarsa. Pada setiap request terproteksi, server memeriksa tanda tangan, kedaluwarsa, status akun, dan kecocokan `authVersion` terhadap record kredensial terkini.
+Payload sesi memuat role, identitas akun, token versi kredensial acak (`authVersion`), dan waktu kedaluwarsa. Pada setiap request terproteksi, server memeriksa tanda tangan, kedaluwarsa, status akun, dan kecocokan token versi kredensial terhadap record terkini.
 
 **Security:**
 - Cookie `HttpOnly`, `SameSite=Lax`, dan `Secure` pada deployment Vercel.
