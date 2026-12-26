@@ -3882,7 +3882,7 @@
         return `<tr>
           <td>${esc(teacher.name)}</td>
           <td><code>${esc(teacher.username)}</code></td>
-          <td><span class="pin-value teacher-password-mask" title="Tersimpan sebagai hash scrypt; ubah kata sandi melalui tombol Edit">••••••••</span></td>
+          <td><span class="pin-value" title="PIN tidak dapat ditampilkan">${teacher.pinConfigured ? 'Tersimpan aman' : 'Belum diatur'}</span></td>
           <td>${assignments}</td>
           <td>${statusBadge}</td>
           <td style="text-align:right;">
@@ -3901,11 +3901,11 @@
       $('teacher-edit-id').value = teacher.id;
       $('teacher-edit-name').value = teacher.name || '';
       $('teacher-edit-username').value = teacher.username || '';
-      const passInput = $('teacher-edit-password');
-      passInput.value = '';
-      passInput.type = 'password';
-      const eyeBtn = passInput.parentElement?.querySelector('.eye-toggle-btn');
-      if (eyeBtn) { eyeBtn.innerHTML = ICONS.eye; eyeBtn.setAttribute('aria-label', 'Lihat kata sandi baru'); eyeBtn.title = 'Lihat kata sandi baru'; }
+      const pinInput = $('teacher-edit-pin');
+      pinInput.value = '';
+      pinInput.type = 'password';
+      const eyeBtn = pinInput.parentElement?.querySelector('.eye-toggle-btn');
+      if (eyeBtn) { eyeBtn.innerHTML = ICONS.eye; eyeBtn.setAttribute('aria-label', 'Lihat PIN baru'); eyeBtn.title = 'Lihat PIN baru'; }
       $('teacher-edit-active').checked = teacher.active !== false;
       renderTeacherAssignmentCheckboxes($('teacher-edit-assignments'), teacher.assignments || []);
       openModal('modal-teacher');
@@ -3914,20 +3914,20 @@
       event.preventDefault();
       const id = $('teacher-edit-id').value;
       const name = $('teacher-edit-name').value.trim();
-      const password = $('teacher-edit-password').value;
+      const pin = $('teacher-edit-pin').value;
       const assignments = [...$('teacher-edit-assignments').querySelectorAll('[data-teacher-class]:checked')]
         .map((el) => ({ classId: el.dataset.teacherClass, subject: el.dataset.teacherSubject }));
       if (!name) { showToast('Nama guru wajib diisi.', 'warning'); return; }
       if (assignments.length === 0) { showToast('Pilih minimal satu penugasan kelas dan mata pelajaran.', 'warning'); return; }
-      if (password && password.length < 8) { showToast('Kata sandi baru minimal 8 karakter.', 'warning'); return; }
+      if (pin && !/^\d{6}$/.test(pin)) { showToast('PIN guru baru harus tepat 6 digit angka.', 'warning'); return; }
       const payload = { name, assignments, active: $('teacher-edit-active').checked };
-      if (password) payload.password = password;
+      if (pin) payload.pin = pin;
       const button = $('btn-save-teacher'); setButtonLoading(button, true, 'Menyimpan...');
       try {
         await ApiClient.updateTeacher(id, payload);
         closeModal('modal-teacher');
         await initTeacherManagementSection();
-        showToast(password ? 'Akun guru dan kata sandi diperbarui.' : 'Akun guru berhasil diperbarui.', 'success');
+        showToast(pin ? 'Akun guru dan PIN diperbarui.' : 'Akun guru berhasil diperbarui.', 'success');
       } catch (err) {
         showToast(`Gagal memperbarui akun guru: ${err.message}`, 'error');
       } finally {
@@ -3938,7 +3938,9 @@
       event.preventDefault();
       const assignments = [...$('teacher-assignment-options').querySelectorAll('[data-teacher-class]:checked')]
         .map((el) => ({ classId: el.dataset.teacherClass, subject: el.dataset.teacherSubject }));
-      const payload = { name: $('teacher-form-name').value.trim(), username: $('teacher-form-username').value.trim(), password: $('teacher-form-password').value, assignments };
+      const pin = $('teacher-form-pin').value;
+      if (!/^\d{6}$/.test(pin)) { showToast('PIN guru harus tepat 6 digit angka.', 'warning'); return; }
+      const payload = { name: $('teacher-form-name').value.trim(), username: $('teacher-form-username').value.trim(), pin, assignments };
       const button = $('btn-create-teacher'); setButtonLoading(button, true, 'Menyimpan...');
       try { await ApiClient.createTeacher(payload); $('form-create-teacher').reset(); await initTeacherManagementSection(); showToast('Akun guru berhasil dibuat.', 'success'); }
       catch (err) { showToast(`Gagal membuat akun guru: ${err.message}`, 'error'); }
