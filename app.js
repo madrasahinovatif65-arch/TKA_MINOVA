@@ -1240,11 +1240,11 @@
       if (!cls) return showToast('Pilih kelas terlebih dahulu.', 'warning');
       const roster = getStudentsByClass(cls.id);
       if (!roster.length) return showToast('Belum ada data murid untuk diekspor.', 'warning');
-      const rows = [['nomor_absen', 'nama_murid', 'id_login', 'pin']];
-      roster.forEach((m) => rows.push([Number(m.number), m.name, m.id, String(m.pin)]));
+      const rows = [['nomor_absen', 'nama_murid', 'id_login']];
+      roster.forEach((m) => rows.push([Number(m.number), m.name, m.id]));
       try {
         downloadClassWorkbook(`data-murid-${String(cls.name).trim().replace(/[^a-z0-9_-]+/gi, '-').toLowerCase()}-${todayISO()}.xlsx`, rows);
-        showToast('Data murid berhasil diekspor ke Excel. Simpan file dengan aman karena memuat PIN.', 'success');
+        showToast('Data murid berhasil diekspor. File ini tidak memuat PIN.', 'success');
       } catch (err) {
         showToast(err.message || 'Gagal mengekspor data Excel.', 'error');
       }
@@ -1350,7 +1350,6 @@
 
       emptyEl.classList.add('hidden');
       tbody.innerHTML = list.map((s) => {
-        const revealed = APP.revealAllPins || APP.revealedPinIds.has(s.id);
         return `
           <tr>
             <td><strong>${esc(s.number)}</strong></td>
@@ -1361,14 +1360,7 @@
                 <button class="btn-icon" title="Salin ID Login" aria-label="Salin ID Login" data-copy-login-id="${esc(s.id)}">${ICONS.copy}</button>
               </div>
             </td>
-            <td>
-              <div class="pin-cell">
-                <span class="pin-value">${revealed ? esc(s.pin) : '••••'}</span>
-                <button class="btn-icon" title="${revealed ? 'Sembunyikan PIN' : 'Lihat PIN'}" data-toggle-pin="${esc(s.id)}">
-                  ${revealed ? ICONS.eyeOff : ICONS.eye}
-                </button>
-              </div>
-            </td>
+            <td><span class="pin-value">Tersimpan aman</span></td>
             <td style="text-align:right;">
               <button class="btn-icon" title="Edit Murid" aria-label="Edit Murid" data-edit-student="${esc(s.id)}">${ICONS.edit}</button>
               <button class="btn-icon danger" title="Hapus Murid" aria-label="Hapus Murid" data-delete-student="${esc(s.id)}">${ICONS.trash}</button>
@@ -1392,7 +1384,10 @@
       $('student-form-number').value = editing ? editing.number : nextNum;
       $('student-form-name').value = editing ? editing.name : '';
       const pinInput = $('student-form-pin');
-      pinInput.value = editing ? editing.pin : '';
+      pinInput.value = '';
+      pinInput.required = !editing;
+      document.querySelector('label[for="student-form-pin"]').textContent = editing ? 'PIN Baru (4 Digit, Opsional)' : 'PIN Login (4 Digit)';
+      $('student-form-pin-hint').textContent = editing ? 'PIN lama tidak dapat ditampilkan. Kosongkan jika tidak ingin mengubah PIN.' : 'Tetapkan PIN awal tepat 4 digit angka.';
       pinInput.type = 'password';
       const toggleBtn = pinInput.parentElement?.querySelector('.eye-toggle-btn');
       if (toggleBtn) toggleBtn.innerHTML = ICONS.eye;
@@ -1417,8 +1412,8 @@
         showToast('Nama lengkap murid wajib diisi.', 'warning');
         return;
       }
-      if (!/^\d{4}$/.test(pin)) {
-        showToast('PIN harus tepat 4 digit angka (0–9).', 'warning');
+      if ((!editId && !/^\d{4}$/.test(pin)) || (pin && !/^\d{4}$/.test(pin))) {
+        showToast('PIN baru harus tepat 4 digit angka (0–9).', 'warning');
         return;
       }
 
@@ -1435,8 +1430,9 @@
         if (stu) {
           stu.number = number;
           stu.name = name;
-          stu.pin = pin;
-          showToast('Data murid diperbarui.', 'success');
+          if (pin) stu.pin = pin;
+          else delete stu.pin;
+          showToast(pin ? 'Data murid dan PIN diperbarui.' : 'Data murid diperbarui.', 'success');
         }
       } else {
         APP.data.students.push({
@@ -4387,19 +4383,18 @@
       $('btn-add-student').addEventListener('click', () => openStudentModal(null));
       $('form-student').addEventListener('submit', saveStudent);
       $('btn-generate-pin').addEventListener('click', () => {
-        const randPin = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
+        const values = new Uint32Array(1);
+        crypto.getRandomValues(values);
+        const randPin = String(values[0] % 10000).padStart(4, '0');
         $('student-form-pin').value = randPin;
         $('student-form-pin').type = 'text';
         const eye = $('student-form-pin').parentElement?.querySelector('.eye-toggle-btn');
         if (eye) eye.innerHTML = ICONS.eyeOff;
       });
       $('students-search').addEventListener('input', renderStudents);
-      $('btn-toggle-all-pins').addEventListener('click', toggleAllPins);
       $('students-table-body').addEventListener('click', (e) => {
         const copyBtn = e.target.closest('[data-copy-login-id]');
         if (copyBtn) { copyText(copyBtn.dataset.copyLoginId, 'ID Login Murid'); return; }
-        const pinBtn = e.target.closest('[data-toggle-pin]');
-        if (pinBtn) { togglePinReveal(pinBtn.dataset.togglePin); return; }
         const editBtn = e.target.closest('[data-edit-student]');
         if (editBtn) { openStudentModal(editBtn.dataset.editStudent); return; }
         const delBtn = e.target.closest('[data-delete-student]');
