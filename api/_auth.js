@@ -1,7 +1,7 @@
 'use strict';
 // Signed cookie tokens. No dependency: HMAC-SHA256 over a JSON payload with an
-// expiry, keyed by SESSION_SECRET (or ADMIN_PASSWORD when that is the only
-// secret configured). Only holds role and roster ids — never a password or PIN.
+// expiry, keyed only by the independent SESSION_SECRET. Only holds role and
+// roster identifiers, a credential version, and expiry — never a PIN.
 const crypto = require('node:crypto');
 
 const TTL = 8 * 60 * 60 * 1000;
