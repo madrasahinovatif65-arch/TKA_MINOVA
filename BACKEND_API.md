@@ -135,7 +135,14 @@ Respons menghapus cookie sesi dengan `Max-Age=0`.
 
 ```
 app/
-  state                       # Main app state (classes, sessions, quizzes, grades)
+  state                       # Main app state; student PIN is excluded
+
+userCredentials/
+  admin                       # Admin PIN hash + unique authVersion
+  student_{digest}            # Student PIN hash, keyed by classId/studentId digest
+
+teachers/
+  {teacherId}                 # Teacher profile, PIN hash, assignments, active, authVersion
 
 sessions/
   {code}/                     # Live quiz sessions (6-digit code)
@@ -728,7 +735,7 @@ interface QuizToken {
 ### Error Message Whitelist
 
 Safe errors (exposed to client):
-- Messages containing: `ADMIN_PASSWORD`, `Firebase`, `Token`, `Kuis`, `Kelas`, `Session`
+- Messages containing: `ADMIN_PASSWORD`, `PIN_PEPPER`, `SESSION_SECRET`, `Firebase`, `Token`, `Kuis`, `Kelas`, `Session`
 
 Unsafe errors (masked):
 - Database connection errors
@@ -747,41 +754,50 @@ Unsafe errors (masked):
 ## 🔒 Security
 
 ### Authentication
-- ✅ HMAC-SHA256 signed cookies
+- ✅ HMAC-SHA256 signed cookies menggunakan `SESSION_SECRET` independen
 - ✅ Timing-safe MAC comparison
-- ✅ 8-hour session expiry
-- ✅ HttpOnly cookies (XSS protection)
+- ✅ Session expiry 8 jam dan pemeriksaan `authVersion` pada setiap request terlindungi
+- ✅ HttpOnly/SameSite cookies; Secure pada Vercel
+- ✅ PIN numerik sesuai role: murid 4 digit, guru 6 digit, admin 8 digit
+- ✅ Hash PIN menggunakan scrypt, salt acak per akun, dan `PIN_PEPPER` server
+- ✅ Pergantian PIN membatalkan sesi lama melalui token versi kredensial baru
 
 ### Authorization
-- ✅ Role-based access control (admin/student)
-- ✅ Student can only access own class quizzes
-- ✅ Student cannot access other students' attempts
-- ✅ Admin endpoints require admin role
+- ✅ Role-based access control (admin, teacher, student)
+- ✅ Murid hanya dapat mengakses asesmen/kuis kelasnya
+- ✅ Murid tidak dapat mengakses hasil atau data murid lain
+- ✅ Guru dibatasi menurut penugasan kelas dan mata pelajaran
+- ✅ Endpoint admin memerlukan role admin
 
 ### Input Validation
 - ✅ JSON payload size limit: 1MB
 - ✅ Answer length limit: 20KB
 - ✅ Session attempt limit: 200 per session
-- ✅ PIN validation: 4-digit numeric only
+- ✅ Validasi panjang dan format PIN dilakukan di backend sesuai role
 - ✅ Student number: 1-999 range
 
 ### Secrets Management
-- ✅ Admin password from `ADMIN_PASSWORD` env var
-- ✅ Session secret from `SESSION_SECRET` or fallback to `ADMIN_PASSWORD`
-- ✅ Firebase credentials from env (never hardcoded)
-- ✅ Production enforces `ADMIN_PASSWORD` (throws if missing on Vercel)
+- ✅ `SESSION_SECRET` wajib di production, minimal 32 karakter acak, dan terpisah dari PIN
+- ✅ `PIN_PEPPER` wajib di production, minimal 32 karakter acak, dan berbeda dari `SESSION_SECRET`
+- ✅ `ADMIN_PASSWORD` hanya digunakan untuk aktivasi PIN admin pertama, lalu dihapus dari environment
+- ✅ Firebase credentials berasal dari environment (tidak di-hardcode)
+- ✅ Firestore wajib dikonfigurasi pada production agar kredensial tersimpan permanen
 
 ### Data Protection
-- ⚠️ Student PINs stored plain text (local storage only warning in UI)
+- ✅ PIN murid disimpan di `userCredentials`, bukan di `app/state`
+- ✅ Hash PIN tidak dikembalikan oleh API data/admin/guru
+- ✅ PIN tidak ditampilkan kembali; admin hanya dapat menetapkan PIN baru
+- ✅ Ekspor daftar murid tidak menyertakan PIN
 - ✅ Session cookies HttpOnly
-- ✅ No sensitive data in localStorage
 - ✅ Quiz tokens hashed (SHA256) before storage
 - ✅ Token digest never exposed to client
 
 ### Rate Limiting
+- ✅ Login dibatasi per akun dan per IP melalui reservasi slot Firestore dalam jendela 15 menit
+- ✅ Aktivasi dan perubahan PIN admin juga memakai pembatasan percobaan
 - ✅ Session collision retry: 20 attempts
 - ✅ Live session attempts: 200 max
-- ⚠️ No global rate limiting (relying on Vercel limits)
+- ⚠️ Mode lokal tanpa Firestore menggunakan memori proses, bukan pembatas global
 
 ### Audit Trail
 - ✅ Quiz token creation timestamp
@@ -789,24 +805,21 @@ Unsafe errors (masked):
 - ✅ Quiz submission timestamp
 - ✅ Quiz start timestamp (deadline tracking)
 
----
-
 ## 🚀 Deployment
 
 ### Environment Variables
 
 **Required (Production):**
 ```bash
-ADMIN_PASSWORD=<strong_password>
+ADMIN_USERNAME=<admin_username>
+SESSION_SECRET=<long_random_secret_at_least_32_chars>
+PIN_PEPPER=<different_long_random_secret_at_least_32_chars>
+FIREBASE_SERVICE_ACCOUNT=<service_account_json>
 ```
 
-**Optional:**
-```bash
-ADMIN_USERNAME=<admin_username>  # Defaults to admin
-SESSION_SECRET=<different_secret>  # Defaults to ADMIN_PASSWORD
-```
+`ADMIN_PASSWORD` hanya diperlukan sementara untuk aktivasi PIN admin pertama. Setelah PIN 8 digit berhasil diaktifkan dan diuji untuk login, hapus `ADMIN_PASSWORD` dari environment deployment. `SESSION_SECRET` dan `PIN_PEPPER` harus berbeda dan dijaga tetap stabil. Jangan mengganti `PIN_PEPPER` tanpa rencana migrasi seluruh hash PIN.
 
-**Firebase (Optional - for persistent storage):**
+Firebase/Firestore wajib tersedia di production. Pilih salah satu format kredensial berikut:
 
 Option 1: Full service account JSON
 ```bash
@@ -821,9 +834,9 @@ FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY----
 ```
 
 **Without Firebase:**
-- Data stored in-memory (lost on function cold start)
-- localStorage persists client-side data
-- Suitable for local development only
+- Penyimpanan menggunakan memori proses dan hilang saat proses berhenti/cold start.
+- Tidak didukung untuk login production atau penyimpanan kredensial persisten.
+- Hanya untuk pengembangan lokal dan pengujian terisolasi.
 
 ### Vercel Configuration
 
@@ -885,7 +898,7 @@ When traffic/complexity grows:
 - ✅ Quiz deadline enforcement with grace period
 - ✅ Session collision retry increased to 20x
 - ✅ Safe error message filtering
-- ✅ Admin password validation in production
+- ✅ Role-based numeric PIN authentication and credential migration
 
 **2026-12-21:**
 - ✅ Separated large quiz HTML to dedicated storage
