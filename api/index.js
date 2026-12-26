@@ -243,7 +243,12 @@ async function migrateStudentCredentials() {
 async function handleState(req, res) {
   if (req.method === 'GET') {
     const data = await migrateStudentCredentials();
-    return reply(res, 200, data);
+    const projection = JSON.parse(JSON.stringify(data));
+    for (const klass of (projection.classes || [])) for (const student of (klass.students || [])) {
+      const credential = await db.get(studentCredentialPath(klass.id, student.id));
+      student.pinConfigured = Boolean(credential?.pinHash);
+    }
+    return reply(res, 200, projection);
   }
   if (req.method !== 'PUT') return reply(res, 405, { error: 'Method not allowed' });
   const previous = await migrateStudentCredentials();
@@ -484,6 +489,8 @@ async function handler(req, res) {
       const body = await readJson(req);
       const currentPin = typeof body?.currentPin === 'string' ? body.currentPin : '';
       const newPin = typeof body?.newPin === 'string' ? body.newPin : '';
+      const reservation = await reserveLoginAttempt(req, 'admin-pin-change');
+      if (!reservation) return reply(res, 429, { error: 'Terlalu banyak percobaan perubahan PIN. Coba lagi setelah 15 menit.', retryAfter: 900 }, { 'Retry-After': '900' });
       const record = await db.get(adminCredentialPath());
       if (!record?.pinHash || !(await pinAuth.verifyPin(currentPin, record.pinHash, 'admin'))) return reply(res, 401, { error: 'PIN admin saat ini tidak sesuai.' });
       if (!pinAuth.isValidPin(newPin, 'admin')) return reply(res, 400, { error: 'PIN admin baru harus tepat 8 digit angka.' });
@@ -491,6 +498,7 @@ async function handler(req, res) {
       record.authVersion = (record.authVersion || 0) + 1;
       record.updatedAt = Date.now();
       await db.set(adminCredentialPath(), record);
+      await reservation.release();
       return reply(res, 200, { ok: true }, { 'Set-Cookie': setSession(auth.sign({ ...me, authVersion: record.authVersion }), auth.TTL) });
     }
     if (pathname === '/api/me') {
@@ -550,7 +558,7 @@ async function handler(req, res) {
         catch (error) { return reply(res, 400, { error: error.message }); }
       }
       if (body.pin !== undefined && body.pin !== '') {
-        try { teacher.pinHash = await teacherAuth.hashPin(String(body.pin)); teacher.authVersion = (teacher.authVersion || 0) + 1; }
+        try { teacher.pinHash = await teacherAuth.hashPin(String(body.pin)); delete teacher.passwordHash; teacher.authVersion = (teacher.authVersion || 0) + 1; }
         catch (error) { return reply(res, 400, { error: error.message }); }
       }
       if (body.active !== undefined && wasActive !== teacher.active) teacher.authVersion = (teacher.authVersion || 0) + 1;
@@ -1040,7 +1048,7 @@ async function handler(req, res) {
 
     return reply(res, 404, { error: 'API route not found' });
   } catch (e) {
-    const known = ['Payload too large', 'Invalid JSON', 'ADMIN_PASSWORD', 'Firebase', 'Session', 'Token', 'Kuis', 'Kelas'];
+    const known = ['Payload too large', 'Invalid JSON', 'ADMIN_PASSWORD', 'PIN_PEPPER', 'SESSION_SECRET', 'Firebase', 'Session', 'Token', 'Kuis', 'Kelas'];
     const safe = known.some(msg => e.message?.includes(msg));
     const status = e.message === 'Payload too large' ? 413 : e.message === 'Invalid JSON' ? 400 : 500;
     if (pathname === '/api/login') {
