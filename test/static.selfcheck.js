@@ -3,6 +3,19 @@
 const assert = require('node:assert/strict');
 const handler = require('../server');
 
+
+const fs = require('node:fs');
+const path = require('node:path');
+const frontendHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const frontendApp = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+
+assert.ok(frontendHtml.includes('id="login-mode"'), 'login mode selector exists');
+assert.ok(frontendHtml.includes('value="student" selected'), 'student PIN mode is the default');
+assert.ok(/id="login-credential"[^>]*inputmode="numeric"[^>]*pattern="\\[0-9\\]\\{4\\}"[^>]*maxlength="4"/.test(frontendHtml), 'student PIN field requests numeric input and limits it to four digits');
+assert.ok(frontendApp.includes("loginCredential.inputMode = isStudent ? 'numeric' : 'text';"), 'keyboard mode follows selected login role');
+assert.ok(frontendApp.includes("raw.replace(/[^0-9]/g, '').slice(0, 4)"), 'non-numeric pasted or typed characters are filtered');
+assert.ok(frontendApp.includes("if (isStudentLogin && !/^[0-9]{4}$/.test(credential))"), 'student login checks for exactly four digits');
+
 const status = (url) => new Promise((resolve) => {
   let code;
   handler({ url }, { writeHead(value) { code = value; }, end() { resolve(code); } });
