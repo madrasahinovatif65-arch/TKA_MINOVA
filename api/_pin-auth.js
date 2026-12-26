@@ -28,8 +28,9 @@ async function verifyPin(pin, encoded, role) {
   if (!isValidPin(pin, role) || typeof encoded !== 'string') return false;
   const parts = encoded.split('$');
   if (parts.length !== 3 || parts[0] !== 'scrypt' || !/^[a-f0-9]{32}$/.test(parts[1]) || !/^[a-f0-9]{128}$/.test(parts[2])) return false;
+  const secret = pepper();
   try {
-    const derived = await scrypt(pin + ':' + pepper(), parts[1], 64);
+    const derived = await scrypt(pin + ':' + secret, parts[1], 64);
     return crypto.timingSafeEqual(derived, Buffer.from(parts[2], 'hex'));
   } catch {
     return false;
