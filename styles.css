@@ -1029,7 +1029,7 @@
 .assessment-question-head { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:18px; }
 .assessment-prompt { font-size:16px; line-height:1.75; font-weight:650; white-space:pre-wrap; color:var(--text); margin:16px 0 20px; }
 .assessment-stimulus { padding:16px 18px; border:1px solid var(--border); border-left:4px solid var(--gold); border-radius:10px; background:var(--surface-muted); margin-bottom:18px; }
-.assessment-stimulus-label { font-size:11px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--primary); margin-bottom:8px; }
+.assessment-stimulus-label { font-size:11px; font-weight:800; letter-spacing:.06em; color:var(--primary); margin-bottom:8px; }
 .assessment-stimulus-content { white-space:pre-wrap; line-height:1.75; font-size:14px; color:var(--text); overflow-wrap:anywhere; }
 .assessment-answer { display:flex; flex-direction:column; gap:9px; }
 .assessment-category-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(180px,240px); gap:14px; align-items:center; border:1px solid var(--border); padding:12px; border-radius:9px; margin-bottom:9px; }
@@ -1076,14 +1076,22 @@
 .portal-header-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .role-portal-layout { display:grid; grid-template-columns:250px minmax(0,1fr); flex:1 1 auto; min-height:0; }
 .role-portal-sidebar { background:var(--surface, #fff); border-right:1px solid var(--border); padding:16px 12px; display:flex; flex-direction:column; gap:5px; }
-.role-portal-nav-label { padding:5px 10px 10px; color:var(--text-muted); font-size:10px; font-weight:800; letter-spacing:1px; }
 .role-portal-nav { display:flex; align-items:center; gap:11px; width:100%; min-height:42px; padding:9px 11px; border:0; border-radius:9px; background:transparent; color:var(--text); font:inherit; font-size:13px; font-weight:600; text-align:left; cursor:pointer; }
-.role-portal-nav > span { width:22px; flex:0 0 22px; display:inline-flex; justify-content:center; color:var(--primary); font-size:18px; }
+.role-portal-nav > span { width:22px; flex:0 0 22px; display:inline-flex; justify-content:center; color:var(--primary); }
 .role-portal-nav:hover { background:var(--surface-muted); }
 .role-portal-nav.active { color:var(--primary-deep); background:var(--primary-soft, rgba(5,150,105,.10)); }
 .role-portal-content { width:100%; max-width:none; min-width:0; padding:24px clamp(14px,2.5vw,32px) 36px; }
 .role-portal-section { width:100%; min-width:0; }
-.portal-welcome { margin-bottom:16px; border-left:4px solid var(--primary); }
+.portal-todo { margin-bottom:16px; }
+.portal-todo-list { display:flex; flex-direction:column; gap:8px; margin-top:12px; }
+.portal-todo-item { display:flex; align-items:center; gap:12px; min-height:44px; padding:8px 12px; border:1px solid var(--border); border-radius:9px; background:transparent; color:var(--text); font:inherit; text-align:left; cursor:pointer; }
+.portal-todo-item:hover { background:var(--surface-muted); }
+.portal-todo-item strong { min-width:28px; font-size:18px; color:var(--primary-deep); text-align:right; }
+.role-portal, .assessment-view { font-variant-numeric:tabular-nums; }
+.role-portal th { text-transform:none; letter-spacing:normal; }
+.teacher-classes-list { display:flex; flex-direction:column; gap:14px; margin-top:14px; }
+.teacher-classes-list .table-wrap table { width:100%; min-width:0; }
+.teacher-classes-list th:first-child, .teacher-classes-list td:first-child { width:72px; text-align:center; }
 .portal-profile-details p { margin:8px 0; overflow-wrap:anywhere; }
 .teacher-attendance-form { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; align-items:end; margin-top:14px; }
 .teacher-attendance-form .form-group { margin:0; min-width:0; }
@@ -1098,9 +1106,8 @@
 .attendance-session-actions,.attendance-student-actions { display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
 .attendance-student-actions { margin-top:9px; }
 @media(max-width:900px) {
-  .role-portal-layout { grid-template-columns:minmax(0,1fr); }
-  .role-portal-sidebar { border-right:0; border-bottom:1px solid var(--border); padding:9px 12px; display:flex; flex-direction:row; flex-wrap:nowrap; gap:5px; overflow-x:auto; }
-  .role-portal-nav-label { display:none; }
+  .role-portal-layout { grid-template-columns:minmax(0,1fr); grid-template-rows:auto 1fr; }
+  .role-portal-sidebar { border-right:0; border-bottom:1px solid var(--border); padding:9px 12px; display:flex; flex-direction:row; flex-wrap:wrap; align-content:flex-start; gap:5px; }
   .role-portal-nav { flex:0 0 auto; width:auto; min-height:38px; white-space:nowrap; padding:8px 10px; font-size:12px; }
   .role-portal-content { padding:16px 14px 28px; }
   .teacher-attendance-layout { grid-template-columns:minmax(0,1fr); }
@@ -1110,8 +1117,8 @@
   .role-portal-header > div:first-child { min-width:0; }
   .portal-header-actions { width:100%; }
   .portal-header-actions .btn { flex:1 1 auto; }
-  .role-portal-sidebar { padding:8px; }
-  .role-portal-nav { min-height:36px; }
+  .role-portal-sidebar { padding:8px; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .role-portal-nav { width:100%; min-height:56px; flex-direction:column; justify-content:center; gap:3px; padding:6px 4px; white-space:normal; text-align:center; font-size:11px; line-height:1.25; }
   .role-portal-content { padding:13px 10px 24px; }
   .teacher-attendance-form { grid-template-columns:minmax(0,1fr); }
   .teacher-attendance-form > button { grid-column:auto; width:100%; }

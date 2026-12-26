@@ -842,6 +842,7 @@
             name: user.name || '',
             className: user.className || '',
             classId: user.classId,
+            studentId: user.studentId,
             number: user.number
           };
           switchView('student');
@@ -870,6 +871,8 @@
         APP.studentProfile = null;
         APP.teacherProfile = null;
         APP.teacherAssessments = [];
+        APP.selectedTeacherAttendanceId = null;
+        $('teacher-attendance-detail').innerHTML = '';
         APP.data = { classes: [], students: [], sessions: [], grades: [], quizzes: [] };
         APP.selectedClassId = null;
         APP.selectedSessionId = null;
@@ -880,6 +883,8 @@
 
       if (APP.role === 'admin' && APP.isDirty) {
         confirmAction('Keluar Tanpa Menyimpan?', 'Ada perubahan yang belum disimpan ke server. Jika keluar sekarang, perubahan tersebut akan hilang.', performLogout, 'Tetap Keluar');
+      } else if (APP.role === 'teacher' && hasUnsavedAttendance()) {
+        confirmAction('Keluar Tanpa Menyimpan?', 'Ada kehadiran yang belum disimpan.', performLogout, 'Tetap Keluar');
       } else {
         await performLogout();
       }
@@ -2870,6 +2875,35 @@
     /* =========================================================
        16. PORTAL KUIS MURID (LOGIN MURID)
        ========================================================= */
+    function showLoadError(listId, emptyId) {
+      $(listId).insertAdjacentHTML('afterbegin', '<div class="alert alert-danger">Data gagal dimuat. Tekan Muat Ulang.</div>');
+      $(emptyId).classList.add('hidden');
+    }
+
+    function renderTodo(role, items) {
+      $(`${role}-todo`).innerHTML = items.filter(([count]) => count > 0).map(([count, label, section]) =>
+        `<button type="button" class="portal-todo-item" data-portal-role="${role}" data-portal-section="${section}"><strong>${count}</strong><span>${label}</span></button>`
+      ).join('') || '<p class="card-subtitle">Tidak ada yang perlu dikerjakan sekarang.</p>';
+    }
+
+    function renderTeacherTodo() {
+      const sessions = APP.teacherAttendanceSessions || [];
+      renderTodo('teacher', [
+        [sessions.reduce((sum, s) => sum + s.students.filter((st) => st.attendance?.status === 'pending').length, 0), 'check-in menunggu verifikasi', 'attendance'],
+        [sessions.filter((s) => s.checkInOpen).length, 'sesi check-in masih dibuka', 'attendance'],
+        [(APP.teacherAssessments || []).filter((a) => a.status !== 'published').length, 'asesmen masih draf', 'quizzes']
+      ]);
+    }
+
+    function renderStudentTodo() {
+      const open = (APP.studentAttendanceSessions || []).filter((s) => s.checkInOpen && ['not_checked_in', 'not_open'].includes(s.status));
+      const unfinished = [...(APP.studentQuizzes || []), ...(APP.studentAssessments || [])].filter((q) => !q.submitted);
+      renderTodo('student', [
+        [open.length, 'kehadiran belum check-in', 'attendance'],
+        [unfinished.length, 'kuis atau asesmen belum dikerjakan', 'quizzes']
+      ]);
+    }
+
     async function loadStudentPortal() {
       const btn = $('btn-student-refresh');
       setButtonLoading(btn, true, 'Memuat...');
@@ -2898,6 +2932,17 @@
         renderStudentPortal();
         renderStudentAttendance();
         renderStudentResults();
+        renderStudentTodo();
+        const quizFailed = quizResult.status === 'rejected'
+          || (assessmentResult.status === 'rejected' && assessmentResult.reason?.status !== 404);
+        if (quizFailed) {
+          showLoadError('student-quizzes-grid', 'student-quizzes-empty');
+          showLoadError('student-results-list', 'student-results-empty');
+        }
+        if (attendanceResult.status === 'rejected') showLoadError('student-attendance-list', 'student-attendance-empty');
+        if (quizFailed || attendanceResult.status === 'rejected') {
+          $('student-todo').textContent = 'Sebagian data gagal dimuat. Tekan Muat Ulang.';
+        }
       } catch (err) {
         if (err.status === 401) {
           APP.role = null;
@@ -3022,7 +3067,7 @@
         }
         if (APP.assessmentRunner.timer) clearInterval(APP.assessmentRunner.timer);
         APP.assessmentRunner = {
-          active: true, assessment, answers: {}, currentIndex: 0,
+          active: true, assessment, answers: loadDraft(draftKey('asm', assessment.id), Number(res.deadline)), currentIndex: 0,
           deadline: Number(res.deadline), timer: null, submitting: false, submitted: false
         };
         $('assessment-runner-title').textContent = assessment.title || 'Asesmen MINOVA';
@@ -3131,6 +3176,7 @@
         const result = await ApiClient.submitStudentAssessment(state.assessment.id, state.answers);
         state.submitted = true;
         state.active = false;
+        clearDraft(draftKey('asm', state.assessment.id));
         $('assessment-runner-content').classList.add('hidden');
         $('assessment-runner-result').classList.remove('hidden');
         $('assessment-result-score').textContent = result.result?.score ?? '—';
@@ -3145,7 +3191,7 @@
 
     function exitAssessmentRunner() {
       const state = APP.assessmentRunner;
-      if (state.active && !state.submitted && !window.confirm('Keluar dari asesmen? Jawaban yang belum dikumpulkan tidak akan tersimpan.')) return;
+      if (state.active && !state.submitted && !window.confirm('Keluar dari asesmen? Jawaban belum dikumpulkan dan waktu tetap berjalan.')) return;
       if (state.timer) clearInterval(state.timer);
       state.active = false;
       switchView('student');
@@ -3212,6 +3258,9 @@
         graceTimeout: null,
         autosaveTimeout: null
       };
+
+      APP.runner.draftKey = cfg.source === 'token' ? draftKey('token', cfg.tokenValue) : draftKey('quiz', cfg.quiz.id);
+      Object.assign(APP.runner.answers, loadDraft(APP.runner.draftKey, APP.runner.expiresAtMs));
 
       $('runner-quiz-title').textContent = cfg.quiz.title || 'Kuis';
       const participantText = cfg.participantLabel
@@ -3384,8 +3433,29 @@
       $('btn-runner-submit').classList.toggle('hidden', !isLast);
     }
 
+    // Draf jawaban disimpan di perangkat agar muat ulang tidak menghapusnya.
+    // Tenggat dari server menandai sesi pengerjaan: tenggat beda berarti draf lama diabaikan.
+    function draftKey(kind, id) {
+      return `tka-draft:${APP.studentProfile?.studentId || 'tamu'}:${kind}:${id}`;
+    }
+
+    function saveDraft(key, deadline, answers) {
+      try { localStorage.setItem(key, JSON.stringify({ deadline, answers })); } catch { /* penyimpanan diblokir */ }
+    }
+
+    function loadDraft(key, deadline) {
+      try {
+        const draft = JSON.parse(localStorage.getItem(key));
+        return draft?.deadline === deadline ? draft.answers || {} : {};
+      } catch { return {}; }
+    }
+
+    function clearDraft(key) {
+      try { localStorage.removeItem(key); } catch { /* penyimpanan diblokir */ }
+    }
+
     function scheduleRunnerAutosave() {
-      // Draf jawaban tidak disimpan server; jawaban dikirim saat kumpul.
+      saveDraft(APP.runner.draftKey, APP.runner.expiresAtMs, APP.runner.answers);
     }
 
     async function submitRunnerQuiz(isAutoSubmit = false, extra = {}) {
@@ -3431,6 +3501,7 @@
 
         APP.runner.submitted = true;
         APP.runner.active = false;
+        clearDraft(APP.runner.draftKey);
         showRunnerResult(res, isAutoSubmit);
         showToast(isAutoSubmit ? 'Waktu habis! Jawaban dikumpulkan otomatis.' : 'Kuis berhasil dikumpulkan.', 'success');
       } catch (err) {
@@ -3800,7 +3871,7 @@
     async function loadTeacherPortal() {
       $('teacher-portal-identity').textContent = APP.teacherProfile?.name || 'Guru Mapel';
       $('teacher-assessments-grid').innerHTML = '<div class="alert alert-info">Memuat asesmen yang ditugaskan...</div>';
-      $('teacher-results-panel').classList.add('hidden');
+      $('teacher-results-content').innerHTML = '<div class="empty-state">Pilih asesmen dari menu Manajemen Kuis untuk melihat analisis.</div>';
       const [assessmentResult, classResult, attendanceResult] = await Promise.allSettled([
         ApiClient.listHtmlAssessments(), ApiClient.getTeacherClasses(), ApiClient.getTeacherAttendanceSessions()
       ]);
@@ -3813,6 +3884,16 @@
       renderTeacherAssessments();
       renderTeacherClasses();
       renderTeacherAttendance();
+      renderTeacherTodo();
+      if (assessmentResult.status === 'rejected') {
+        showLoadError('teacher-assessments-grid', 'teacher-assessments-empty');
+        showLoadError('teacher-monitoring-grid', 'teacher-monitoring-empty');
+      }
+      if (classResult.status === 'rejected') showLoadError('teacher-classes-grid', 'teacher-classes-empty');
+      if (attendanceResult.status === 'rejected') showLoadError('teacher-attendance-list', 'teacher-attendance-empty');
+      if ([assessmentResult, classResult, attendanceResult].some((r) => r.status === 'rejected')) {
+        $('teacher-todo').textContent = 'Sebagian data gagal dimuat. Tekan Muat Ulang.';
+      }
       $('teacher-stat-assignments').textContent = APP.teacherClasses.length;
       $('teacher-stat-assessments').textContent = APP.teacherAssessments.length;
       $('teacher-stat-attendance').textContent = APP.teacherAttendanceSessions.length;
@@ -3862,6 +3943,7 @@
         const response = await ApiClient.getTeacherAttendanceSessions();
         APP.teacherAttendanceSessions = response.sessions || [];
         renderTeacherAttendance();
+        renderTeacherTodo();
         $('teacher-stat-attendance').textContent = APP.teacherAttendanceSessions.length;
       } catch (err) {
         $('teacher-attendance-list').innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;
@@ -3890,6 +3972,12 @@
 
     function renderTeacherAttendanceDetail(session) {
       $('teacher-attendance-detail-title').textContent = session.topic;
+      const box = $('teacher-attendance-detail');
+      // Isian yang belum disimpan tidak boleh hilang saat tabel digambar ulang.
+      const drafts = box.dataset.sessionId === session.id
+        ? $$('tr[data-dirty]', box).map((tr) => [tr.dataset.student, tr.querySelector('select').value, tr.querySelector('input').value])
+        : [];
+      box.dataset.sessionId = session.id;
       const options = [
         ['present','Hadir'],['late','Terlambat'],['sick','Sakit'],['excused','Izin'],['absent','Tidak Hadir']
       ];
@@ -3897,19 +3985,29 @@
         const status = ['present','late','sick','excused','absent'].includes(student.attendance?.status) ? student.attendance.status : '';
         const note = student.attendance?.note || '';
         const statusOptions = [['','Pilih status'], ...options];
-        return `<tr><td>${esc(student.number)}</td><td>${esc(student.name)}</td><td><span class="badge ${student.attendance?.status === 'pending' ? 'badge-warning' : student.attendance?.status === 'present' ? 'badge-success' : 'badge-muted'}">${attendanceStatusLabel(student.attendance?.status || 'not_checked_in')}</span></td>
+        return `<tr data-student="${esc(student.studentId)}"><td>${esc(student.number)}</td><td>${esc(student.name)}</td><td><span class="badge ${student.attendance?.status === 'pending' ? 'badge-warning' : student.attendance?.status === 'present' ? 'badge-success' : 'badge-muted'}">${attendanceStatusLabel(student.attendance?.status || 'not_checked_in')}</span></td>
           <td><select class="form-control" data-attendance-status="${esc(student.studentId)}">${statusOptions.map(([value,label]) => `<option value="${value}" ${status === value ? 'selected' : ''}>${label}</option>`).join('')}</select></td>
           <td><input class="form-control" type="text" maxlength="300" value="${esc(note)}" placeholder="Catatan" data-attendance-note="${esc(student.studentId)}"></td>
           <td><button type="button" class="btn btn-outline btn-sm" data-attendance-verify="${esc(student.studentId)}">Simpan</button></td></tr>`;
       }).join('');
-      $('teacher-attendance-detail').innerHTML = `
+      box.innerHTML = `
         <div class="attendance-session-actions"><span class="badge ${session.checkInOpen ? 'badge-success' : 'badge-muted'}">${session.checkInOpen ? 'Check-in Dibuka' : 'Check-in Ditutup'}</span>
-        <button type="button" class="btn ${session.checkInOpen ? 'btn-outline' : 'btn-primary'} btn-sm" data-attendance-toggle="${session.checkInOpen ? 'close' : 'open'}" data-session-id="${esc(session.id)}">${session.checkInOpen ? 'Tutup Check-in' : 'Buka Check-in'}</button></div>
+        <button type="button" class="btn ${session.checkInOpen ? 'btn-outline' : 'btn-primary'} btn-sm" data-attendance-toggle="${session.checkInOpen ? 'close' : 'open'}" data-session-id="${esc(session.id)}">${session.checkInOpen ? 'Tutup Check-in' : 'Buka Check-in'}</button>
+        <button type="button" class="btn btn-outline btn-sm" data-attendance-all-present>Tandai semua hadir</button>
+        <button type="button" class="btn btn-primary btn-sm" data-attendance-save-all>Simpan semua</button></div>
         <div class="table-wrap"><table><thead><tr><th>Absen</th><th>Nama Murid</th><th>Pengajuan</th><th>Status Final</th><th>Catatan</th><th>Aksi</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+      drafts.forEach(([studentId, status, note]) => {
+        const tr = box.querySelector(`tr[data-student="${CSS.escape(studentId)}"]`);
+        if (!tr) return;
+        tr.dataset.dirty = '1';
+        tr.querySelector('select').value = status;
+        tr.querySelector('input').value = note;
+      });
     }
 
     async function createTeacherAttendance(e) {
       e.preventDefault();
+      if (hasUnsavedAttendance() && !window.confirm('Ada kehadiran yang belum disimpan. Buat sesi baru dan buang perubahan?')) return;
       const [classId, subject] = $('teacher-attendance-class').value.split('|');
       const payload = { classId, subject, date: $('teacher-attendance-date').value, topic: $('teacher-attendance-topic').value.trim() };
       try {
@@ -3930,16 +4028,47 @@
       } catch (err) { showToast(err.message, 'error'); }
     }
 
-    async function verifyTeacherAttendanceRecord(sessionId, studentId) {
-      const status = $(`[data-attendance-status="${CSS.escape(studentId)}"]`)?.value;
-      const note = $(`[data-attendance-note="${CSS.escape(studentId)}"]`)?.value || '';
-      if (!status) return;
-      try {
-        await ApiClient.verifyTeacherAttendance(sessionId, studentId, { status, note });
-        APP.selectedTeacherAttendanceId = sessionId;
-        await loadTeacherAttendance();
-        showToast('Kehadiran murid berhasil diverifikasi.', 'success');
-      } catch (err) { showToast(err.message, 'error'); }
+    function hasUnsavedAttendance() {
+      return Boolean(document.querySelector('#teacher-attendance-detail tr[data-dirty]'));
+    }
+
+    function markAllPresent() {
+      let marked = 0;
+      $$('#teacher-attendance-detail tr[data-student]').forEach((tr) => {
+        const select = tr.querySelector('select');
+        if (select.value) return;
+        select.value = 'present';
+        tr.dataset.dirty = '1';
+        marked += 1;
+      });
+      showToast(marked ? `${marked} murid ditandai hadir. Periksa, lalu tekan Simpan semua.` : 'Semua murid sudah punya status.', 'info');
+    }
+
+    async function saveTeacherAttendanceRows(sessionId, rows, button) {
+      const ready = rows.filter((tr) => tr.querySelector('select').value);
+      if (!ready.length) {
+        showToast(rows.length ? 'Pilih status kehadiran dulu.' : 'Tidak ada perubahan untuk disimpan.', 'warning');
+        return;
+      }
+      setButtonLoading(button, true, 'Menyimpan...');
+      let saved = 0;
+      let failure = '';
+      for (const tr of ready) {
+        const status = tr.querySelector('select').value;
+        const note = tr.querySelector('input').value;
+        try {
+          await ApiClient.verifyTeacherAttendance(sessionId, tr.dataset.student, { status, note });
+          // Diubah lagi saat sedang dikirim: tetap tandai belum disimpan.
+          if (tr.querySelector('select').value === status && tr.querySelector('input').value === note) delete tr.dataset.dirty;
+          saved += 1;
+        } catch (err) { failure = err.message; }
+      }
+      setButtonLoading(button, false);
+      APP.selectedTeacherAttendanceId = sessionId;
+      await loadTeacherAttendance();
+      const skipped = rows.length - ready.length;
+      if (failure) showToast(`${saved} tersimpan, ${ready.length - saved} gagal: ${failure}`, 'error', 5000);
+      else showToast(`Kehadiran ${saved} murid tersimpan.${skipped ? ` ${skipped} belum punya status.` : ''}`, 'success');
     }
 
     async function loadStudentAttendance() {
@@ -3947,6 +4076,7 @@
         const response = await ApiClient.getStudentAttendance();
         APP.studentAttendanceSessions = response.sessions || [];
         renderStudentAttendance();
+        renderStudentTodo();
       } catch (err) { $('student-attendance-list').innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`; }
     }
 
@@ -4013,7 +4143,7 @@
       $('teacher-monitoring-empty').classList.toggle('hidden', APP.teacherAssessments.length > 0);
     }
     async function loadTeacherResults(id) {
-      $('teacher-results-panel').classList.remove('hidden'); $('teacher-results-content').innerHTML = '<div class="alert alert-info">Memuat hasil asesmen...</div>';
+      $('teacher-results-content').innerHTML = '<div class="alert alert-info">Memuat hasil asesmen...</div>';
       try {
         const result = await ApiClient.getHtmlAssessmentResults(id), a = result.analysis, s = a.summary;
         const stats = [['Peserta', s.total], ['Mengumpulkan', s.submitted], ['Belum mengumpulkan', s.notSubmitted], ['Partisipasi', s.participationRate + '%'], ['Rata-rata', s.averageScore ?? '—']];
@@ -4452,12 +4582,14 @@
           catch (err) { showToast(err.message, 'error'); }
         }
       });
-      $('btn-teacher-results-close').addEventListener('click', () => $('teacher-results-panel').classList.add('hidden'));
       $('form-teacher-attendance').addEventListener('submit', createTeacherAttendance);
       $('teacher-attendance-date').value = todayISO();
       $('teacher-attendance-list').addEventListener('click', (e) => {
         const button = e.target.closest('[data-teacher-attendance-select]');
         if (!button) return;
+        if (button.dataset.teacherAttendanceSelect !== APP.selectedTeacherAttendanceId
+          && hasUnsavedAttendance()
+          && !window.confirm('Ada kehadiran yang belum disimpan. Pindah sesi dan buang perubahan?')) return;
         APP.selectedTeacherAttendanceId = button.dataset.teacherAttendanceSelect;
         renderTeacherAttendance();
       });
@@ -4465,8 +4597,15 @@
         const toggle = e.target.closest('[data-attendance-toggle]');
         if (toggle) { toggleTeacherAttendanceSession(toggle.dataset.sessionId, toggle.dataset.attendanceToggle); return; }
         const verify = e.target.closest('[data-attendance-verify]');
-        if (verify) verifyTeacherAttendanceRecord(APP.selectedTeacherAttendanceId, verify.dataset.attendanceVerify);
+        if (verify) { saveTeacherAttendanceRows(APP.selectedTeacherAttendanceId, [verify.closest('tr')], verify); return; }
+        if (e.target.closest('[data-attendance-all-present]')) { markAllPresent(); return; }
+        const saveAll = e.target.closest('[data-attendance-save-all]');
+        if (saveAll) saveTeacherAttendanceRows(APP.selectedTeacherAttendanceId, $$('#teacher-attendance-detail tr[data-dirty]'), saveAll);
       });
+      ['input', 'change'].forEach((type) => $('teacher-attendance-detail').addEventListener(type, (e) => {
+        const row = e.target.closest('tr[data-student]');
+        if (row) row.dataset.dirty = '1';
+      }));
 
       // Hasil dan analisis asesmen MINOVA
       $('assessment-results-select').addEventListener('change', (e) => loadAssessmentResults(e.target.value));
@@ -4530,9 +4669,11 @@
             const picked = [...$('assessment-runner-answer').querySelectorAll('[data-assessment-choice]:checked')].map((el) => el.value);
             state.answers[q.id] = picked;
           } else state.answers[q.id] = e.target.value;
+          saveDraft(draftKey('asm', state.assessment.id), state.deadline, state.answers);
           renderAssessmentQuestion();
         } else if (e.target.matches('[data-assessment-category]')) {
           state.answers[q.id] = { ...(state.answers[q.id] || {}), [e.target.dataset.assessmentCategory]: e.target.value };
+          saveDraft(draftKey('asm', state.assessment.id), state.deadline, state.answers);
           renderAssessmentQuestion();
         }
       });
@@ -4661,7 +4802,9 @@
 
       // Peringatan sebelum menutup tab jika ada perubahan belum disimpan / kuis aktif
       window.addEventListener('beforeunload', (e) => {
-        if ((APP.role === 'admin' && APP.isDirty) || (APP.runner.active && !APP.runner.submitted)) {
+        if ((APP.role === 'admin' && APP.isDirty) || (APP.runner.active && !APP.runner.submitted)
+          || (APP.assessmentRunner.active && !APP.assessmentRunner.submitted)
+          || (APP.role === 'teacher' && hasUnsavedAttendance())) {
           e.preventDefault();
           e.returnValue = '';
         }

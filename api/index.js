@@ -291,7 +291,7 @@ async function handleStudentQuizzes(req, res, me) {
     if (await db.get(quizAttemptPath(me.classId, quiz.id, me.studentId))) submitted.add(quiz.id);
   }
   return reply(res, 200, {
-    student: { name: me.name, number: me.number },
+    student: { name: me.name, number: me.number, className: data.classes.find((c) => c.id === me.classId)?.name || '' },
     quizzes: data.quizzes
       .filter((q) => q.classId === me.classId && q.published && available(q))
       .map((q) => ({ id: q.id, title: q.title, duration: q.duration, date: q.date, submitted: submitted.has(q.id) })),
