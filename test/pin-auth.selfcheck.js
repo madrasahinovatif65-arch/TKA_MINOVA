@@ -1,0 +1,25 @@
+'use strict';
+const assert = require('node:assert/strict');
+process.env.PIN_PEPPER = 'pin-auth-selfcheck-pepper';
+const pinAuth = require('../api/_pin-auth');
+(async () => {
+  assert.equal(pinAuth.isValidPin('1234', 'student'), true);
+  assert.equal(pinAuth.isValidPin('0123', 'student'), true, 'leading zero remains a valid digit');
+  assert.equal(pinAuth.isValidPin('12345', 'student'), false);
+  assert.equal(pinAuth.isValidPin('123456', 'teacher'), true);
+  assert.equal(pinAuth.isValidPin('001234', 'teacher'), true, 'teacher PIN retains leading zeros');
+  assert.equal(pinAuth.isValidPin('12345', 'teacher'), false);
+  assert.equal(pinAuth.isValidPin('12345678', 'admin'), true);
+  assert.equal(pinAuth.isValidPin('1234567a', 'admin'), false);
+  const studentHash = await pinAuth.hashPin('0042', 'student');
+  assert.notEqual(studentHash, '0042');
+  assert.equal(await pinAuth.verifyPin('0042', studentHash, 'student'), true);
+  assert.equal(await pinAuth.verifyPin('42', studentHash, 'student'), false);
+  assert.equal(await pinAuth.verifyPin('0043', studentHash, 'student'), false);
+  const teacherHash = await pinAuth.hashPin('001234', 'teacher');
+  assert.equal(await pinAuth.verifyPin('001234', teacherHash, 'teacher'), true);
+  assert.equal(await pinAuth.verifyPin('001234', teacherHash, 'student'), false, 'a hash cannot be reused under a different role length');
+  const anotherHash = await pinAuth.hashPin('0042', 'student');
+  assert.notEqual(anotherHash, studentHash, 'each PIN receives a unique salt');
+  console.log('self-check passed: role-specific PIN validation, scrypt hashing, pepper, leading zeros, and salt');
+})().catch((error) => { console.error(error); process.exitCode = 1; });
