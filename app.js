@@ -1490,17 +1490,6 @@
       );
     }
 
-    function togglePinReveal(studentId) {
-      if (APP.revealedPinIds.has(studentId)) APP.revealedPinIds.delete(studentId);
-      else APP.revealedPinIds.add(studentId);
-      renderStudents();
-    }
-
-    function toggleAllPins() {
-      APP.revealAllPins = !APP.revealAllPins;
-      $('btn-toggle-all-pins').textContent = APP.revealAllPins ? 'Sembunyikan Semua PIN' : 'Lihat Semua PIN';
-      renderStudents();
-    }
 
     /* =========================================================
        10. MODUL ABSENSI PERTEMUAN (H / S / I / A)
