@@ -94,6 +94,7 @@ const assessmentPath = (assessmentId) => `assessments/${assessmentId}`;
 const teacherPath = (teacherId) => `teachers/${teacherId}`;
 const studentCredentialPath = (classId, studentId) => 'userCredentials/student_' + crypto.createHash('sha256').update(String(classId) + ':' + String(studentId)).digest('hex').slice(0, 40);
 const adminCredentialPath = () => 'userCredentials/admin';
+const nextAuthVersion = () => crypto.randomUUID();
 const assessmentStudentKey = (assessmentId, studentId) => crypto.createHash('sha256').update(`${assessmentId}:${studentId}`).digest('hex');
 const assessmentAttemptPath = (assessmentId, studentId) => `assessmentAttempts/${assessmentStudentKey(assessmentId, studentId)}`;
 const assessmentStartPath = (assessmentId, studentId) => `assessmentStarts/${assessmentStudentKey(assessmentId, studentId)}`;
@@ -149,7 +150,7 @@ async function htmlOf(quiz) {
 const session = (req) => auth.verify(auth.readCookie(req, COOKIE));
 async function currentSession(req) {
   const me = session(req);
-  if (!me || !Number.isInteger(me.authVersion)) return null;
+  if (!me || typeof me.authVersion !== 'string' || !me.authVersion) return null;
   let credential = null;
   if (me.role === 'admin') credential = await db.get(adminCredentialPath());
   else if (me.role === 'teacher') credential = await db.get(teacherPath(me.teacherId));
@@ -232,7 +233,7 @@ async function migrateStudentCredentials() {
       const existing = await db.get(path);
       const legacyPin = String(student.pin ?? '');
       if (!existing?.pinHash && pinAuth.isValidPin(legacyPin, 'student')) {
-        const record = { role: 'student', classId: klass.id, studentId: student.id, pinHash: await pinAuth.hashPin(legacyPin, 'student'), authVersion: 1, active: true, migratedAt: Date.now() };
+        const record = { role: 'student', classId: klass.id, studentId: student.id, pinHash: await pinAuth.hashPin(legacyPin, 'student'), authVersion: nextAuthVersion(), active: true, migratedAt: Date.now() };
         if (!existing) await db.create(path, record);
         else await db.set(path, record);
       }
@@ -276,7 +277,7 @@ async function handleState(req, res) {
       const suppliedPin = typeof student.pin === 'string' ? student.pin : '';
       if (suppliedPin) {
         if (!pinAuth.isValidPin(suppliedPin, 'student')) return reply(res, 400, { error: 'PIN murid harus tepat 4 digit angka.' });
-        credentialUpdates.push({ path, record: { role: 'student', classId: klass.id, studentId: student.id, pinHash: await pinAuth.hashPin(suppliedPin, 'student'), authVersion: (existing?.authVersion || 0) + 1, active: true, updatedAt: Date.now() } });
+        credentialUpdates.push({ path, record: { role: 'student', classId: klass.id, studentId: student.id, pinHash: await pinAuth.hashPin(suppliedPin, 'student'), authVersion: nextAuthVersion(), active: true, updatedAt: Date.now() } });
       } else if (!existing?.pinHash) {
         const existedBefore = (previous.classes || []).some((oldClass) => oldClass.id === klass.id &&
           (oldClass.students || []).some((oldStudent) => oldStudent.id === student.id));
@@ -315,7 +316,7 @@ async function handleAdminPinInitialize(req, res) {
   const reservation = await reserveLoginAttempt(req, 'admin-pin-bootstrap');
   if (!reservation) return loginReply(res, 429, null, 'Terlalu banyak percobaan aktivasi. Silakan coba lagi setelah 15 menit.', { 'Retry-After': '900' });
   if (!auth.equals(currentCredential, adminPassword())) return loginReply(res, 401, null, 'Kredensial admin lama tidak sesuai.');
-  const record = { role: 'admin', pinHash: await pinAuth.hashPin(pin, 'admin'), authVersion: 1, active: true, createdAt: Date.now(), updatedAt: Date.now() };
+  const record = { role: 'admin', pinHash: await pinAuth.hashPin(pin, 'admin'), authVersion: nextAuthVersion(), active: true, createdAt: Date.now(), updatedAt: Date.now() };
   if (!await db.create(adminCredentialPath(), record)) return loginReply(res, 409, null, 'PIN admin sudah diaktifkan. Gunakan PIN admin untuk masuk.');
   await reservation.release();
   return loginReply(res, 200, { role: 'admin', name: 'Admin' }, 'PIN admin berhasil diaktifkan. Silakan masuk menggunakan PIN baru.');
@@ -504,7 +505,7 @@ async function handler(req, res) {
       if (!record?.pinHash || !(await pinAuth.verifyPin(currentPin, record.pinHash, 'admin'))) return reply(res, 401, { error: 'PIN admin saat ini tidak sesuai.' });
       if (!pinAuth.isValidPin(newPin, 'admin')) return reply(res, 400, { error: 'PIN admin baru harus tepat 8 digit angka.' });
       record.pinHash = await pinAuth.hashPin(newPin, 'admin');
-      record.authVersion = (record.authVersion || 0) + 1;
+      record.authVersion = nextAuthVersion();
       record.updatedAt = Date.now();
       await db.set(adminCredentialPath(), record);
       await reservation.release();
@@ -567,10 +568,10 @@ async function handler(req, res) {
         catch (error) { return reply(res, 400, { error: error.message }); }
       }
       if (body.pin !== undefined && body.pin !== '') {
-        try { teacher.pinHash = await teacherAuth.hashPin(String(body.pin)); delete teacher.passwordHash; teacher.authVersion = (teacher.authVersion || 0) + 1; }
+        try { teacher.pinHash = await teacherAuth.hashPin(String(body.pin)); delete teacher.passwordHash; teacher.authVersion = nextAuthVersion(); }
         catch (error) { return reply(res, 400, { error: error.message }); }
       }
-      if (body.active !== undefined && wasActive !== teacher.active) teacher.authVersion = (teacher.authVersion || 0) + 1;
+      if (body.active !== undefined && wasActive !== teacher.active) teacher.authVersion = nextAuthVersion();
       teacher.updatedAt = Date.now();
       await db.set(teacherPath(teacher.id), teacher);
       return reply(res, 200, { teacher: { id: teacher.id, username: teacher.username, name: teacher.name, active: teacher.active !== false, assignments: teacher.assignments || [] } });
