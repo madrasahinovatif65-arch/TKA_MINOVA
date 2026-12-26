@@ -828,6 +828,9 @@
       const length = role === 'admin' ? 8 : role === 'teacher' ? 6 : 4;
       const input = $('login-credential');
       if (clearValue) input.value = '';
+      input.type = 'password';
+      const eyeButton = input.parentElement?.querySelector('.eye-toggle-btn');
+      if (eyeButton) { eyeButton.innerHTML = ICONS.eye; eyeButton.setAttribute('aria-label', 'Lihat PIN'); eyeButton.title = 'Lihat PIN'; }
       input.inputMode = 'numeric';
       input.maxLength = length;
       input.pattern = '[0-9]{' + length + '}';
