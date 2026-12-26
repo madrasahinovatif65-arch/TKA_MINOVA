@@ -538,7 +538,7 @@ async function handler(req, res) {
       }
       try {
         assignments = teacherAuth.normalizeAssignments(body.assignments, data.classes);
-        pinHash = await teacherAuth.hashPin(String(body.pin || ''));
+        pinHash = await teacherAuth.hashPin(typeof body.pin === 'string' ? body.pin : '');
       } catch (error) { return reply(res, 400, { error: error.message }); }
       const teacher = { id: username, username, name, pinHash, authVersion: nextAuthVersion(), assignments, active: true, createdAt: Date.now(), updatedAt: Date.now() };
       if (!await db.create(teacherPath(username), teacher)) return reply(res, 409, { error: 'Username guru sudah digunakan.' });
@@ -568,7 +568,7 @@ async function handler(req, res) {
         catch (error) { return reply(res, 400, { error: error.message }); }
       }
       if (body.pin !== undefined && body.pin !== '') {
-        try { teacher.pinHash = await teacherAuth.hashPin(String(body.pin)); delete teacher.passwordHash; teacher.authVersion = nextAuthVersion(); }
+        try { teacher.pinHash = await teacherAuth.hashPin(body.pin); delete teacher.passwordHash; teacher.authVersion = nextAuthVersion(); }
         catch (error) { return reply(res, 400, { error: error.message }); }
       }
       if (body.active !== undefined && wasActive !== teacher.active) teacher.authVersion = nextAuthVersion();
