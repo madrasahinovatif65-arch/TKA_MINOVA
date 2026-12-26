@@ -15,6 +15,9 @@ const COOKIE = 'tka_session';
 
 // Firestore when credentials exist, in-memory otherwise (local dev without creds).
 const hasDb = () => Boolean(process.env.FIREBASE_SERVICE_ACCOUNT || process.env.FIREBASE_PROJECT_ID);
+function ensurePersistentAuthStore() {
+  if (process.env.VERCEL && !hasDb()) throw new Error('Firebase/Firestore wajib dikonfigurasi di production agar kredensial tersimpan permanen.');
+}
 const memory = new Map();
 const db = {
   async get(key) {
@@ -275,7 +278,9 @@ async function handleState(req, res) {
         if (!pinAuth.isValidPin(suppliedPin, 'student')) return reply(res, 400, { error: 'PIN murid harus tepat 4 digit angka.' });
         credentialUpdates.push({ path, record: { role: 'student', classId: klass.id, studentId: student.id, pinHash: await pinAuth.hashPin(suppliedPin, 'student'), authVersion: (existing?.authVersion || 0) + 1, active: true, updatedAt: Date.now() } });
       } else if (!existing?.pinHash) {
-        return reply(res, 400, { error: 'PIN 4 digit wajib ditetapkan untuk murid baru atau murid yang belum memiliki PIN.' });
+        const existedBefore = (previous.classes || []).some((oldClass) => oldClass.id === klass.id &&
+          (oldClass.students || []).some((oldStudent) => oldStudent.id === student.id));
+        if (!existedBefore) return reply(res, 400, { error: 'PIN 4 digit wajib ditetapkan untuk murid baru.' });
       }
       delete student.pin;
     }
@@ -299,6 +304,7 @@ async function handleState(req, res) {
 }
 
 async function handleAdminPinInitialize(req, res) {
+  ensurePersistentAuthStore();
   if (req.method !== 'POST') return loginReply(res, 405, null, 'Metode tidak diizinkan.');
   if (await db.get(adminCredentialPath())) return loginReply(res, 409, null, 'PIN admin sudah diaktifkan. Gunakan PIN admin untuk masuk.');
   const body = await readJson(req);
@@ -315,6 +321,7 @@ async function handleAdminPinInitialize(req, res) {
 }
 
 async function handleLogin(req, res) {
+  ensurePersistentAuthStore();
   if (req.method !== 'POST') return loginReply(res, 405, null, 'Metode tidak diizinkan.');
   const body = await readJson(req);
   const identifier = typeof body?.identifier === 'string' ? body.identifier.trim() : '';
@@ -484,6 +491,7 @@ async function handler(req, res) {
 
     const me = await currentSession(req);
     if (pathname === '/api/admin/pin') {
+      ensurePersistentAuthStore();
       if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
       if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
       const body = await readJson(req);
