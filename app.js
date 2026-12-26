@@ -364,6 +364,7 @@
         return result.data;
       },
       getMe() { return this.request('/me'); },
+      getAdminPinStatus() { return this.request('/admin/pin/status'); },
       logout() { return this.request('/logout', { method: 'POST' }); },
       initializeAdminPin(currentCredential, pin) { return this.request('/admin/pin/initialize', { method: 'POST', body: { currentCredential, pin } }); },
       updateAdminPin(currentPin, newPin) { return this.request('/admin/pin', { method: 'POST', body: { currentPin, newPin } }); },
@@ -825,6 +826,22 @@
        ========================================================= */
     function filterNumericInput(input, maxLength) {
       if (input) input.value = input.value.replace(/[^0-9]/g, '').slice(0, maxLength);
+    }
+
+    async function updateAdminPinSetupVisibility() {
+      const toggle = $('btn-toggle-admin-pin-setup');
+      const panel = $('admin-pin-setup');
+      // Fail closed: the one-time setup stays hidden unless the server confirms it is needed.
+      toggle.classList.add('hidden');
+      panel.classList.add('hidden');
+      try {
+        const status = await ApiClient.getAdminPinStatus();
+        const initialized = status?.initialized === true;
+        toggle.classList.toggle('hidden', initialized);
+        if (initialized) toggle.setAttribute('aria-expanded', 'false');
+      } catch {
+        // Keep the bootstrap controls hidden when activation status cannot be verified.
+      }
     }
 
     async function handleAdminPinChange(event) {
@@ -4905,5 +4922,6 @@
 
     document.addEventListener('DOMContentLoaded', () => {
       bindAllEvents();
+      updateAdminPinSetupVisibility();
       restoreSessionOnBoot();
     });
