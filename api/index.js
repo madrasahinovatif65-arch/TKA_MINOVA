@@ -540,7 +540,7 @@ async function handler(req, res) {
         assignments = teacherAuth.normalizeAssignments(body.assignments, data.classes);
         pinHash = await teacherAuth.hashPin(String(body.pin || ''));
       } catch (error) { return reply(res, 400, { error: error.message }); }
-      const teacher = { id: username, username, name, pinHash, authVersion: 1, assignments, active: true, createdAt: Date.now(), updatedAt: Date.now() };
+      const teacher = { id: username, username, name, pinHash, authVersion: nextAuthVersion(), assignments, active: true, createdAt: Date.now(), updatedAt: Date.now() };
       if (!await db.create(teacherPath(username), teacher)) return reply(res, 409, { error: 'Username guru sudah digunakan.' });
       return reply(res, 201, { teacher: { id: username, username, name, active: true, assignments } });
     }
