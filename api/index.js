@@ -283,6 +283,7 @@ async function handleState(req, res) {
         if (!existedBefore) return reply(res, 400, { error: 'PIN 4 digit wajib ditetapkan untuk murid baru.' });
       }
       delete student.pin;
+      delete student.pinConfigured;
     }
   }
   for (const update of credentialUpdates) await db.set(update.path, update.record);
