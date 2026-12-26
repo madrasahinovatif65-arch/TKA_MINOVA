@@ -33,8 +33,15 @@ function assessmentHtml(subject, key) {
 }
 
 (async () => {
+  const bootstrapBefore = await call('GET', '/api/admin/pin/status');
+  assert.equal(bootstrapBefore.status, 200);
+  assert.deepEqual(bootstrapBefore.data, { initialized: false }, 'bootstrap status exposes only a boolean before activation');
+
   const adminBootstrap = await call('POST', '/api/admin/pin/initialize', { currentCredential: 'admin-test-password', pin: '87654321' }, null, '192.0.2.1');
   assert.equal(adminBootstrap.status, 200, 'admin can initialize an eight-digit PIN with the old secret');
+  const bootstrapAfter = await call('GET', '/api/admin/pin/status');
+  assert.equal(bootstrapAfter.status, 200);
+  assert.deepEqual(bootstrapAfter.data, { initialized: true }, 'bootstrap status confirms activation without exposing credential data');
   const adminLogin = await call('POST', '/api/login', { identifier: 'admin', credential: '87654321' }, null, '192.0.2.1');
   assert.equal(adminLogin.status, 200);
   const adminCookie = cookieOf(adminLogin);
