@@ -3,6 +3,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const app = fs.readFileSync(require('node:path').join(__dirname, '..', 'app.js'), 'utf8');
+const html = fs.readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
+assert.ok(!html.includes('id="login-role"'), 'login no longer asks users to select their role');
+assert.ok(!app.includes('login-role') && !app.includes('syncLoginPinMode'), 'login role is resolved by the backend, not a client selector');
+assert.ok(html.includes('inputmode="numeric" pattern="[0-9]{4,8}" minlength="4" maxlength="8"'), 'single login PIN field accepts the role-specific 4–8 digit range');
+assert.ok(app.includes(String.raw`!/^\d{4,8}$/.test(credential)`), 'client accepts digit-only PINs in the role-specific length range');
+assert.ok(html.includes('id="btn-toggle-admin-pin-setup"') && html.includes('id="admin-pin-setup"'), 'one-time admin PIN activation stays outside the everyday login form');
 const context = {
   console,
   AbortController,
