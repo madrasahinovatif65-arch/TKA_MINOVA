@@ -32,7 +32,7 @@ vm.createContext(context);
 vm.runInContext(app, context, { filename: 'app.js' });
 
 const raw = {
-  classes: [{ id: 'c1', name: 'Kelas 7A', subject: 'IPA', year: '2026/2027', students: [{ id: 's1', name: 'Siswa Satu', number: 1, pin: '0042' }] }],
+  classes: [{ id: 'c1', name: 'Kelas 7A', subject: 'IPA', year: '2026/2027', students: [{ id: 's1', name: 'Siswa Satu', number: 1, pinConfigured: true }] }],
   sessions: [{ id: 'ss1', classId: 'c1', date: '2026-12-23', topic: 'Bab 1', records: { s1: { status: 'H', note: 'hadir' } } }],
   quizzes: [{
     id: 'q1', classId: 'c1', title: 'Kuis', description: 'Uji', duration: 20, published: true, mode: 'structured',
@@ -47,7 +47,8 @@ const raw = {
 };
 const normalized = context.normalizeAdminData(raw);
 assert.equal(normalized.students.length, 1);
-assert.equal(normalized.students[0].pin, '0042');
+assert.equal(normalized.students[0].pin, '', 'PIN plaintext is not returned by the backend');
+assert.equal(normalized.students[0].pinConfigured, true, 'frontend receives only a PIN configured status');
 assert.equal(normalized.quizzes[0].status, 'published');
 assert.equal(normalized.quizzes[0].durationMinutes, 20);
 assert.equal(normalized.quizzes[0].questions[0].options[1], '4');
@@ -56,7 +57,10 @@ assert.deepEqual(Array.from(normalized.quizzes[0].questions[1].correctIndices), 
 assert.equal(normalized.quizzes[0].questions[2].acceptedAnswers[0], 'Jakarta');
 
 const serialized = context.serializeAdminData(normalized);
-assert.equal(serialized.classes[0].students[0].pin, '0042');
+assert.equal(serialized.classes[0].students[0].pin, undefined, 'ordinary data saves do not send PIN material');
+normalized.students[0].pin = '0042';
+assert.equal(context.serializeAdminData(normalized).classes[0].students[0].pin, '0042', 'an explicitly entered PIN is sent only for a reset');
+delete normalized.students[0].pin;
 assert.equal(serialized.quizzes[0].published, true);
 assert.deepEqual(Array.from(serialized.quizzes[0].questions[0].correct), ['o2']);
 assert.deepEqual(Array.from(serialized.quizzes[0].questions[1].correct), ['o1', 'o2']);
