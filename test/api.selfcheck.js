@@ -4,6 +4,7 @@
 process.env.ADMIN_PASSWORD = 'rahasia-admin';
 process.env.ADMIN_USERNAME = 'kepala';
 process.env.SESSION_SECRET = 'selfcheck-secret';
+process.env.PIN_PEPPER = 'selfcheck-pin-pepper';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
 delete process.env.FIREBASE_PROJECT_ID;
 
@@ -39,10 +40,14 @@ async function call(path, { method = 'GET', body, as } = {}) {
   assert.strictEqual(badLogin.status, 401);
   assert.strictEqual(badLogin.data.success, false);
 
-  const admin = await call('/api/login', { method: 'POST', body: { identifier: 'KEPALA', credential: 'rahasia-admin' }, as: 'admin' });
+  const bootstrap = await call('/api/admin/pin/initialize', { method: 'POST', body: { currentCredential: 'rahasia-admin', pin: '87654321' } });
+  assert.strictEqual(bootstrap.status, 200, 'legacy admin credential can initialize an eight-digit PIN once');
+  assert.strictEqual((await call('/api/admin/pin/initialize', { method: 'POST', body: { currentCredential: 'rahasia-admin', pin: '87654321' } })).status, 409, 'admin PIN initialization is one-time');
+  const admin = await call('/api/login', { method: 'POST', body: { identifier: 'KEPALA', credential: '87654321' }, as: 'admin' });
   assert.strictEqual(admin.status, 200);
   assert.strictEqual(admin.data.success, true);
   assert.strictEqual(admin.data.data.role, 'admin');
+  assert.strictEqual((await call('/api/login', { method: 'POST', body: { identifier: 'KEPALA', credential: 'rahasia-admin' } })).status, 401, 'legacy admin password is rejected after PIN activation');
   assert.strictEqual((await call('/api/me', { as: 'admin' })).data.role, 'admin');
 
   const appState = {
@@ -60,6 +65,7 @@ async function call(path, { method = 'GET', body, as } = {}) {
   const savedState = await call('/api/data', { as: 'admin' });
   assert.strictEqual(savedState.data.quizzes[0].html, undefined, 'quiz html is not stored inside app state');
   assert.strictEqual(savedState.data.quizzes[0].hasHtml, true, 'html presence flag kept');
+  assert.strictEqual(Object.hasOwn(savedState.data.classes[0].students[0], 'pin'), false, 'student PIN is never returned in app state');
   const adminHtml = await call('/api/quiz/q1/html', { as: 'admin' });
   assert.strictEqual(adminHtml.status, 200);
   assert.ok(adminHtml.data.html.includes('pecahan'));
@@ -72,6 +78,8 @@ async function call(path, { method = 'GET', body, as } = {}) {
   assert.strictEqual(studentLogin.status, 200);
   assert.strictEqual(studentLogin.data.data.role, 'student');
   assert.strictEqual(studentLogin.data.data.className, 'Kelas 6A');
+  assert.strictEqual((await call('/api/login', { method: 'POST', body: { identifier: 's1', credential: '12x4' } })).status, 401, 'non-numeric student PIN is rejected');
+  assert.strictEqual((await call('/api/me', { as: 'ani' })).status, 200, 'student session remains valid against its credential version');
 
   const studentState = await call('/api/data', { as: 'ani' });
   assert.strictEqual(studentState.status, 403, 'student cannot read app state');
