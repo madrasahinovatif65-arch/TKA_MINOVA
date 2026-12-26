@@ -145,7 +145,7 @@ async function htmlOf(quiz) {
 
 const session = (req) => auth.verify(auth.readCookie(req, COOKIE));
 async function currentSession(req) {
-  const me = await currentSession(req);
+  const me = session(req);
   if (!me || !Number.isInteger(me.authVersion)) return null;
   let credential = null;
   if (me.role === 'admin') credential = await db.get(adminCredentialPath());
