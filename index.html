@@ -28,19 +28,41 @@
 
         <form id="form-login">
           <div class="form-group">
-            <label for="login-identifier">ID Pengguna</label>
-            <input id="login-identifier" type="text" class="form-control" autocomplete="username" placeholder="Username admin/guru atau ID murid" required />
-            <div class="form-hint">Admin/guru menggunakan username dan kata sandi. Murid menggunakan ID login dan PIN.</div>
+            <label for="login-role">Jenis Akun</label>
+            <select id="login-role" class="form-control">
+              <option value="student">Murid</option>
+              <option value="teacher">Guru</option>
+              <option value="admin">Admin</option>
+            </select>
           </div>
           <div class="form-group">
-            <label for="login-credential">PIN / Kata Sandi</label>
+            <label for="login-identifier">ID Pengguna</label>
+            <input id="login-identifier" type="text" class="form-control" autocomplete="username" placeholder="Masukkan ID Login Murid" required />
+          </div>
+          <div class="form-group">
+            <label for="login-credential">PIN 4 Digit</label>
             <div class="password-wrapper">
-              <input id="login-credential" type="password" class="form-control" autocomplete="current-password" placeholder="Masukkan PIN atau kata sandi" required />
-              <button type="button" class="eye-toggle-btn" data-toggle-password="login-credential" aria-label="Lihat kata sandi" title="Lihat kata sandi"></button>
+              <input id="login-credential" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" class="form-control mono" autocomplete="current-password" placeholder="Masukkan PIN 4 digit" required />
+              <button type="button" class="eye-toggle-btn" data-toggle-password="login-credential" aria-label="Lihat PIN" title="Lihat PIN"></button>
             </div>
+            <div id="login-pin-hint" class="form-hint">Gunakan PIN numerik 4 digit.</div>
           </div>
           <button type="submit" class="btn btn-primary btn-full">Masuk</button>
         </form>
+
+        <div id="admin-pin-setup" class="card hidden" style="margin-top:16px;">
+          <div class="card-title">Aktivasi PIN Admin Pertama Kali</div>
+          <p class="form-hint">Hanya diperlukan sekali setelah pembaruan. Gunakan kredensial admin lama untuk menetapkan PIN admin 8 digit.</p>
+          <div class="form-group">
+            <label for="admin-bootstrap-credential">Kredensial Admin Lama</label>
+            <input id="admin-bootstrap-credential" type="password" class="form-control" autocomplete="current-password" />
+          </div>
+          <div class="form-group">
+            <label for="admin-bootstrap-pin">PIN Admin Baru (8 Digit)</label>
+            <input id="admin-bootstrap-pin" type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" class="form-control mono" autocomplete="new-password" />
+          </div>
+          <button id="btn-initialize-admin-pin" type="button" class="btn btn-outline btn-full">Aktifkan PIN Admin</button>
+        </div>
 
       </div>
     </div>
@@ -234,7 +256,7 @@
 
               <div class="toolbar">
                 <input id="students-search" type="search" class="form-control search-input" placeholder="Cari nama, ID, atau nomor absen murid..." />
-                <button id="btn-toggle-all-pins" class="btn btn-outline btn-sm">Lihat Semua PIN</button>
+                <span class="form-hint">PIN tidak dapat ditampilkan kembali. Gunakan Edit untuk mengatur PIN baru.</span>
               </div>
 
               <div class="table-wrap student-table-wrap">
@@ -244,7 +266,7 @@
                       <th style="width:76px;">Absen</th>
                       <th>Nama Murid</th>
                       <th>ID Login</th>
-                      <th style="width:140px;">PIN (4 Digit)</th>
+                      <th style="width:150px;">Status PIN</th>
                       <th style="width:104px; text-align:right;">Aksi</th>
                     </tr>
                   </thead>
@@ -519,26 +541,26 @@
                 <div class="form-group"><label for="teacher-form-name">Nama Guru</label><input id="teacher-form-name" class="form-control" required maxlength="100"></div>
                 <div class="form-group"><label for="teacher-form-username">Username</label><input id="teacher-form-username" class="form-control" required minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]+" autocomplete="off"></div>
                 <div class="form-group">
-                  <label for="teacher-form-password">Kata Sandi Awal</label>
+                  <label for="teacher-form-pin">PIN Guru (6 Digit)</label>
                   <div class="password-wrapper">
-                    <input id="teacher-form-password" type="password" class="form-control" required minlength="8" autocomplete="new-password">
-                    <button type="button" class="eye-toggle-btn" data-toggle-password="teacher-form-password" aria-label="Lihat kata sandi" title="Lihat kata sandi"></button>
+                    <input id="teacher-form-pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" class="form-control mono" required autocomplete="new-password">
+                    <button type="button" class="eye-toggle-btn" data-toggle-password="teacher-form-pin" aria-label="Lihat PIN" title="Lihat PIN"></button>
                   </div>
-                  <div class="form-hint">Minimal 8 karakter; disimpan sebagai hash scrypt.</div>
+                  <div class="form-hint">PIN guru harus tepat 6 digit angka.</div>
                 </div>
                 <div class="form-group"><label>Penugasan Kelas dan Mata Pelajaran</label><div id="teacher-assignment-options" class="teacher-assignment-options"></div></div>
                 <button id="btn-create-teacher" type="submit" class="btn btn-primary">Buat Akun Guru</button>
               </form>
             </div>
             <div class="card teacher-list-card">
-              <div class="card-header"><div><div class="card-title">Daftar Akun Guru</div><div class="card-subtitle">Klik status untuk mengaktifkan/menonaktifkan, atau ubah kata sandi melalui tombol Edit.</div></div></div>
+              <div class="card-header"><div><div class="card-title">Daftar Akun Guru</div><div class="card-subtitle">Klik status untuk mengaktifkan/menonaktifkan, atau atur ulang PIN melalui tombol Edit.</div></div></div>
               <div class="table-wrap teacher-table-wrap">
                 <table class="teacher-data-table">
                   <thead>
                     <tr>
                       <th>Nama</th>
                       <th>Username</th>
-                      <th>Kata Sandi</th>
+                      <th>Status PIN</th>
                       <th>Penugasan</th>
                       <th>Status</th>
                       <th style="text-align:right;">Aksi</th>
@@ -1017,11 +1039,12 @@
               <input id="student-form-number" type="number" min="1" max="999" class="form-control" required />
             </div>
             <div class="form-group">
-              <label for="student-form-pin">PIN Login (4 Digit)</label>
+              <label for="student-form-pin">PIN Baru (4 Digit)</label>
               <div class="password-wrapper">
-                <input id="student-form-pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" class="form-control mono" placeholder="0000" required />
+                <input id="student-form-pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" class="form-control mono" placeholder="Kosongkan jika tidak diubah" />
                 <button type="button" class="eye-toggle-btn" data-toggle-password="student-form-pin" aria-label="Lihat PIN"></button>
               </div>
+              <div id="student-form-pin-hint" class="form-hint">PIN lama tidak dapat ditampilkan. Masukkan PIN baru untuk mengatur ulang.</div>
             </div>
           </div>
           <div class="form-group">
@@ -1061,12 +1084,12 @@
             </div>
           </div>
           <div class="form-group">
-            <label for="teacher-edit-password">Kata Sandi Baru (Opsional)</label>
+            <label for="teacher-edit-pin">PIN Guru Baru (6 Digit, Opsional)</label>
             <div class="password-wrapper">
-              <input id="teacher-edit-password" type="password" class="form-control" minlength="8" maxlength="200" autocomplete="new-password" placeholder="Kosongkan jika tidak diubah" />
-              <button type="button" class="eye-toggle-btn" data-toggle-password="teacher-edit-password" aria-label="Lihat kata sandi baru" title="Lihat kata sandi baru"></button>
+              <input id="teacher-edit-pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" class="form-control mono" autocomplete="new-password" placeholder="Kosongkan jika tidak diubah" />
+              <button type="button" class="eye-toggle-btn" data-toggle-password="teacher-edit-pin" aria-label="Lihat PIN baru" title="Lihat PIN baru"></button>
             </div>
-            <div class="form-hint">Kata sandi tersimpan sebagai hash scrypt dan tidak dapat ditampilkan kembali. Isi kolom ini (minimal 8 karakter) untuk mengatur ulang kata sandi.</div>
+            <div class="form-hint">PIN lama tidak dapat ditampilkan kembali. Isi 6 digit untuk mengatur ulang PIN guru.</div>
           </div>
           <div class="form-group">
             <label>Penugasan Kelas dan Mata Pelajaran</label>
