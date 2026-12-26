@@ -704,7 +704,7 @@
           .sort((a, b) => a.number - b.number)
           .map((st) => {
             const row = { id: st.id, name: st.name, number: st.number };
-            if (typeof st.pin === 'string' && /^\\d{4}$/.test(st.pin)) row.pin = st.pin;
+            if (typeof st.pin === 'string' && /^\d{4}$/.test(st.pin)) row.pin = st.pin;
             return row;
           })
       }));
@@ -850,7 +850,7 @@
       event.preventDefault();
       const currentPin = $('admin-current-pin').value;
       const newPin = $('admin-new-pin').value;
-      if (!/^\\d{8}$/.test(currentPin) || !/^\\d{8}$/.test(newPin)) { showToast('PIN admin harus tepat 8 digit angka.', 'warning'); return; }
+      if (!/^\d{8}$/.test(currentPin) || !/^\d{8}$/.test(newPin)) { showToast('PIN admin harus tepat 8 digit angka.', 'warning'); return; }
       const button = $('btn-change-admin-pin');
       setButtonLoading(button, true, 'Mengubah...');
       try {
@@ -865,7 +865,7 @@
     async function initializeAdminPin() {
       const currentCredential = $('admin-bootstrap-credential').value;
       const pin = $('admin-bootstrap-pin').value;
-      if (!currentCredential || !/^\\d{8}$/.test(pin)) { showToast('Masukkan kredensial admin lama dan PIN baru tepat 8 digit.', 'warning'); return; }
+      if (!currentCredential || !/^\d{8}$/.test(pin)) { showToast('Masukkan kredensial admin lama dan PIN baru tepat 8 digit.', 'warning'); return; }
       const button = $('btn-initialize-admin-pin');
       setButtonLoading(button, true, 'Mengaktifkan...');
       try {
