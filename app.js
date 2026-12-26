@@ -365,6 +365,8 @@
       },
       getMe() { return this.request('/me'); },
       logout() { return this.request('/logout', { method: 'POST' }); },
+      initializeAdminPin(currentCredential, pin) { return this.request('/admin/pin/initialize', { method: 'POST', body: { currentCredential, pin } }); },
+      updateAdminPin(currentPin, newPin) { return this.request('/admin/pin', { method: 'POST', body: { currentPin, newPin } }); },
 
       // --- State Admin ---
       getData() { return this.request('/data'); },
@@ -644,7 +646,8 @@
             classId: c.id,
             number: Number(st.number ?? st.studentNumber ?? 0),
             name: String(st.name || ''),
-            pin: String(st.pin ?? '').padStart(4, '0').slice(-4)
+            pin: String(st.pin ?? ''),
+            pinConfigured: st.pinConfigured === true
           });
         });
       });
@@ -699,7 +702,11 @@
         students: data.students
           .filter((st) => st.classId === c.id)
           .sort((a, b) => a.number - b.number)
-          .map((st) => ({ id: st.id, name: st.name, number: st.number, pin: st.pin }))
+          .map((st) => {
+            const row = { id: st.id, name: st.name, number: st.number };
+            if (typeof st.pin === 'string' && /^\d{4}$/.test(st.pin)) row.pin = st.pin;
+            return row;
+          })
       }));
 
       const quizzes = data.quizzes.map((q) => {
@@ -794,6 +801,8 @@
       setButtonLoading(btn, true, 'Menyimpan...');
       try {
         await ApiClient.putData(payload);
+        APP.data.students.forEach((student) => { if (student.pin) student.pinConfigured = true; delete student.pin; });
+        renderStudents();
         markClean();
         if (!silent) showToast('Seluruh perubahan berhasil disimpan ke server.', 'success');
         return true;
@@ -814,12 +823,50 @@
     /* =========================================================
        7. AUTENTIKASI (LOGIN, LOGOUT, CEK SESI)
        ========================================================= */
+    function filterNumericInput(input, maxLength) {
+      if (input) input.value = input.value.replace(/[^0-9]/g, '').slice(0, maxLength);
+    }
+
+    async function handleAdminPinChange(event) {
+      event.preventDefault();
+      const currentPin = $('admin-current-pin').value;
+      const newPin = $('admin-new-pin').value;
+      if (!/^\d{8}$/.test(currentPin) || !/^\d{8}$/.test(newPin)) { showToast('PIN admin harus tepat 8 digit angka.', 'warning'); return; }
+      const button = $('btn-change-admin-pin');
+      setButtonLoading(button, true, 'Mengubah...');
+      try {
+        await ApiClient.updateAdminPin(currentPin, newPin);
+        $('admin-current-pin').value = '';
+        $('admin-new-pin').value = '';
+        showToast('PIN admin berhasil diganti. Sesi di perangkat lain telah dicabut.', 'success');
+      } catch (err) { showToast('Gagal mengganti PIN admin: ' + err.message, 'error'); }
+      finally { setButtonLoading(button, false); }
+    }
+
+    async function initializeAdminPin() {
+      const currentCredential = $('admin-bootstrap-credential').value;
+      const pin = $('admin-bootstrap-pin').value;
+      if (!currentCredential || !/^\d{8}$/.test(pin)) { showToast('Masukkan kredensial admin lama dan PIN baru tepat 8 digit.', 'warning'); return; }
+      const button = $('btn-initialize-admin-pin');
+      setButtonLoading(button, true, 'Mengaktifkan...');
+      try {
+        await ApiClient.initializeAdminPin(currentCredential, pin);
+        $('admin-bootstrap-credential').value = '';
+        $('admin-bootstrap-pin').value = '';
+        $('login-credential').value = '';
+        $('admin-pin-setup').classList.add('hidden');
+        $('btn-toggle-admin-pin-setup').classList.add('hidden');
+        $('btn-toggle-admin-pin-setup').setAttribute('aria-expanded', 'false');
+        showToast('PIN admin berhasil diaktifkan. Silakan masuk menggunakan PIN baru.', 'success', 4500);
+      } catch (err) { showToast('Aktivasi PIN admin gagal: ' + err.message, 'error'); }
+      finally { setButtonLoading(button, false); }
+    }
+
     async function handleLogin(e) {
       e.preventDefault();
       const identifier = $('login-identifier').value.trim();
       const credential = $('login-credential').value;
-      if (!identifier || !credential) return;
-
+      if (!identifier || !/^\d{4,8}$/.test(credential)) { showToast('Masukkan ID pengguna dan PIN numerik 4–8 digit.', 'warning'); return; }
       const submitBtn = e.target.querySelector('button[type="submit"]');
       setButtonLoading(submitBtn, true, 'Memverifikasi...');
       try {
@@ -827,36 +874,19 @@
         $('login-credential').value = '';
         APP.role = user.role;
         if (user.role === 'admin') {
-          switchView('admin');
-          switchAdminSection('overview');
-          await loadAdminState(true);
+          switchView('admin'); switchAdminSection('overview'); await loadAdminState(true);
           showToast('Berhasil masuk sebagai Admin.', 'success');
         } else if (user.role === 'teacher') {
           APP.teacherProfile = { name: user.name || '', teacherId: user.teacherId };
-          switchView('teacher');
-          await loadTeacherPortal();
-          switchPortalSection('teacher', 'dashboard');
+          switchView('teacher'); await loadTeacherPortal(); switchPortalSection('teacher', 'dashboard');
           showToast('Berhasil masuk sebagai Guru Mapel.', 'success');
         } else if (user.role === 'student') {
-          APP.studentProfile = {
-            name: user.name || '',
-            className: user.className || '',
-            classId: user.classId,
-            studentId: user.studentId,
-            number: user.number
-          };
-          switchView('student');
-          await loadStudentPortal();
-          switchPortalSection('student', 'dashboard');
+          APP.studentProfile = { name: user.name || '', className: user.className || '', classId: user.classId, studentId: user.studentId, number: user.number };
+          switchView('student'); await loadStudentPortal(); switchPortalSection('student', 'dashboard');
           showToast('Selamat datang di Portal Murid.', 'success');
-        } else {
-          throw new Error('Peran pengguna tidak dikenali.');
-        }
-      } catch (err) {
-        showToast(`Login gagal: ${err.message}`, 'error');
-      } finally {
-        setButtonLoading(submitBtn, false);
-      }
+        } else throw new Error('Peran pengguna tidak dikenali.');
+      } catch (err) { showToast('Login gagal: ' + err.message, 'error'); }
+      finally { setButtonLoading(submitBtn, false); }
     }
 
     async function handleLogout() {
@@ -1212,11 +1242,11 @@
       if (!cls) return showToast('Pilih kelas terlebih dahulu.', 'warning');
       const roster = getStudentsByClass(cls.id);
       if (!roster.length) return showToast('Belum ada data murid untuk diekspor.', 'warning');
-      const rows = [['nomor_absen', 'nama_murid', 'id_login', 'pin']];
-      roster.forEach((m) => rows.push([Number(m.number), m.name, m.id, String(m.pin)]));
+      const rows = [['nomor_absen', 'nama_murid', 'id_login']];
+      roster.forEach((m) => rows.push([Number(m.number), m.name, m.id]));
       try {
         downloadClassWorkbook(`data-murid-${String(cls.name).trim().replace(/[^a-z0-9_-]+/gi, '-').toLowerCase()}-${todayISO()}.xlsx`, rows);
-        showToast('Data murid berhasil diekspor ke Excel. Simpan file dengan aman karena memuat PIN.', 'success');
+        showToast('Data murid berhasil diekspor. File ini tidak memuat PIN.', 'success');
       } catch (err) {
         showToast(err.message || 'Gagal mengekspor data Excel.', 'error');
       }
@@ -1322,7 +1352,6 @@
 
       emptyEl.classList.add('hidden');
       tbody.innerHTML = list.map((s) => {
-        const revealed = APP.revealAllPins || APP.revealedPinIds.has(s.id);
         return `
           <tr>
             <td><strong>${esc(s.number)}</strong></td>
@@ -1333,14 +1362,7 @@
                 <button class="btn-icon" title="Salin ID Login" aria-label="Salin ID Login" data-copy-login-id="${esc(s.id)}">${ICONS.copy}</button>
               </div>
             </td>
-            <td>
-              <div class="pin-cell">
-                <span class="pin-value">${revealed ? esc(s.pin) : '••••'}</span>
-                <button class="btn-icon" title="${revealed ? 'Sembunyikan PIN' : 'Lihat PIN'}" data-toggle-pin="${esc(s.id)}">
-                  ${revealed ? ICONS.eyeOff : ICONS.eye}
-                </button>
-              </div>
-            </td>
+            <td><span class="pin-value">${s.pinConfigured ? 'Tersimpan aman' : 'Belum diatur'}</span></td>
             <td style="text-align:right;">
               <button class="btn-icon" title="Edit Murid" aria-label="Edit Murid" data-edit-student="${esc(s.id)}">${ICONS.edit}</button>
               <button class="btn-icon danger" title="Hapus Murid" aria-label="Hapus Murid" data-delete-student="${esc(s.id)}">${ICONS.trash}</button>
@@ -1364,7 +1386,10 @@
       $('student-form-number').value = editing ? editing.number : nextNum;
       $('student-form-name').value = editing ? editing.name : '';
       const pinInput = $('student-form-pin');
-      pinInput.value = editing ? editing.pin : '';
+      pinInput.value = '';
+      pinInput.required = !editing;
+      document.querySelector('label[for="student-form-pin"]').textContent = editing ? 'PIN Baru (4 Digit, Opsional)' : 'PIN Login (4 Digit)';
+      $('student-form-pin-hint').textContent = editing ? 'PIN lama tidak dapat ditampilkan. Kosongkan jika tidak ingin mengubah PIN.' : 'Tetapkan PIN awal tepat 4 digit angka.';
       pinInput.type = 'password';
       const toggleBtn = pinInput.parentElement?.querySelector('.eye-toggle-btn');
       if (toggleBtn) toggleBtn.innerHTML = ICONS.eye;
@@ -1389,8 +1414,8 @@
         showToast('Nama lengkap murid wajib diisi.', 'warning');
         return;
       }
-      if (!/^\d{4}$/.test(pin)) {
-        showToast('PIN harus tepat 4 digit angka (0–9).', 'warning');
+      if ((!editId && !/^\d{4}$/.test(pin)) || (pin && !/^\d{4}$/.test(pin))) {
+        showToast('PIN baru harus tepat 4 digit angka (0–9).', 'warning');
         return;
       }
 
@@ -1407,8 +1432,10 @@
         if (stu) {
           stu.number = number;
           stu.name = name;
-          stu.pin = pin;
-          showToast('Data murid diperbarui.', 'success');
+          if (pin) stu.pin = pin;
+          else delete stu.pin;
+          stu.pinConfigured = Boolean(pin) || stu.pinConfigured === true;
+          showToast(pin ? 'Data murid dan PIN diperbarui.' : 'Data murid diperbarui.', 'success');
         }
       } else {
         APP.data.students.push({
@@ -1416,7 +1443,8 @@
           classId: APP.selectedClassId,
           number,
           name,
-          pin
+          pin,
+          pinConfigured: Boolean(pin)
         });
         showToast('Murid berhasil ditambahkan.', 'success');
       }
@@ -1447,17 +1475,6 @@
       );
     }
 
-    function togglePinReveal(studentId) {
-      if (APP.revealedPinIds.has(studentId)) APP.revealedPinIds.delete(studentId);
-      else APP.revealedPinIds.add(studentId);
-      renderStudents();
-    }
-
-    function toggleAllPins() {
-      APP.revealAllPins = !APP.revealAllPins;
-      $('btn-toggle-all-pins').textContent = APP.revealAllPins ? 'Sembunyikan Semua PIN' : 'Lihat Semua PIN';
-      renderStudents();
-    }
 
     /* =========================================================
        10. MODUL ABSENSI PERTEMUAN (H / S / I / A)
@@ -3858,7 +3875,7 @@
         return `<tr>
           <td>${esc(teacher.name)}</td>
           <td><code>${esc(teacher.username)}</code></td>
-          <td><span class="pin-value teacher-password-mask" title="Tersimpan sebagai hash scrypt; ubah kata sandi melalui tombol Edit">••••••••</span></td>
+          <td><span class="pin-value" title="PIN tidak dapat ditampilkan">${teacher.pinConfigured ? 'Tersimpan aman' : 'Belum diatur'}</span></td>
           <td>${assignments}</td>
           <td>${statusBadge}</td>
           <td style="text-align:right;">
@@ -3877,11 +3894,11 @@
       $('teacher-edit-id').value = teacher.id;
       $('teacher-edit-name').value = teacher.name || '';
       $('teacher-edit-username').value = teacher.username || '';
-      const passInput = $('teacher-edit-password');
-      passInput.value = '';
-      passInput.type = 'password';
-      const eyeBtn = passInput.parentElement?.querySelector('.eye-toggle-btn');
-      if (eyeBtn) { eyeBtn.innerHTML = ICONS.eye; eyeBtn.setAttribute('aria-label', 'Lihat kata sandi baru'); eyeBtn.title = 'Lihat kata sandi baru'; }
+      const pinInput = $('teacher-edit-pin');
+      pinInput.value = '';
+      pinInput.type = 'password';
+      const eyeBtn = pinInput.parentElement?.querySelector('.eye-toggle-btn');
+      if (eyeBtn) { eyeBtn.innerHTML = ICONS.eye; eyeBtn.setAttribute('aria-label', 'Lihat PIN baru'); eyeBtn.title = 'Lihat PIN baru'; }
       $('teacher-edit-active').checked = teacher.active !== false;
       renderTeacherAssignmentCheckboxes($('teacher-edit-assignments'), teacher.assignments || []);
       openModal('modal-teacher');
@@ -3890,20 +3907,20 @@
       event.preventDefault();
       const id = $('teacher-edit-id').value;
       const name = $('teacher-edit-name').value.trim();
-      const password = $('teacher-edit-password').value;
+      const pin = $('teacher-edit-pin').value;
       const assignments = [...$('teacher-edit-assignments').querySelectorAll('[data-teacher-class]:checked')]
         .map((el) => ({ classId: el.dataset.teacherClass, subject: el.dataset.teacherSubject }));
       if (!name) { showToast('Nama guru wajib diisi.', 'warning'); return; }
       if (assignments.length === 0) { showToast('Pilih minimal satu penugasan kelas dan mata pelajaran.', 'warning'); return; }
-      if (password && password.length < 8) { showToast('Kata sandi baru minimal 8 karakter.', 'warning'); return; }
+      if (pin && !/^\d{6}$/.test(pin)) { showToast('PIN guru baru harus tepat 6 digit angka.', 'warning'); return; }
       const payload = { name, assignments, active: $('teacher-edit-active').checked };
-      if (password) payload.password = password;
+      if (pin) payload.pin = pin;
       const button = $('btn-save-teacher'); setButtonLoading(button, true, 'Menyimpan...');
       try {
         await ApiClient.updateTeacher(id, payload);
         closeModal('modal-teacher');
         await initTeacherManagementSection();
-        showToast(password ? 'Akun guru dan kata sandi diperbarui.' : 'Akun guru berhasil diperbarui.', 'success');
+        showToast(pin ? 'Akun guru dan PIN diperbarui.' : 'Akun guru berhasil diperbarui.', 'success');
       } catch (err) {
         showToast(`Gagal memperbarui akun guru: ${err.message}`, 'error');
       } finally {
@@ -3914,7 +3931,9 @@
       event.preventDefault();
       const assignments = [...$('teacher-assignment-options').querySelectorAll('[data-teacher-class]:checked')]
         .map((el) => ({ classId: el.dataset.teacherClass, subject: el.dataset.teacherSubject }));
-      const payload = { name: $('teacher-form-name').value.trim(), username: $('teacher-form-username').value.trim(), password: $('teacher-form-password').value, assignments };
+      const pin = $('teacher-form-pin').value;
+      if (!/^\d{6}$/.test(pin)) { showToast('PIN guru harus tepat 6 digit angka.', 'warning'); return; }
+      const payload = { name: $('teacher-form-name').value.trim(), username: $('teacher-form-username').value.trim(), pin, assignments };
       const button = $('btn-create-teacher'); setButtonLoading(button, true, 'Menyimpan...');
       try { await ApiClient.createTeacher(payload); $('form-create-teacher').reset(); await initTeacherManagementSection(); showToast('Akun guru berhasil dibuat.', 'success'); }
       catch (err) { showToast(`Gagal membuat akun guru: ${err.message}`, 'error'); }
@@ -4220,6 +4239,18 @@
       initEyeButtons(document);
 
       $('form-login').addEventListener('submit', handleLogin);
+      $('login-credential').addEventListener('input', () => filterNumericInput($('login-credential'), 8));
+      $('btn-toggle-admin-pin-setup').addEventListener('click', () => {
+        const panel = $('admin-pin-setup');
+        const expanded = panel.classList.toggle('hidden') === false;
+        $('btn-toggle-admin-pin-setup').setAttribute('aria-expanded', String(expanded));
+        if (expanded) $('admin-bootstrap-credential').focus();
+      });
+      $('admin-bootstrap-pin').addEventListener('input', () => filterNumericInput($('admin-bootstrap-pin'), 8));
+      $('admin-current-pin').addEventListener('input', () => filterNumericInput($('admin-current-pin'), 8));
+      $('admin-new-pin').addEventListener('input', () => filterNumericInput($('admin-new-pin'), 8));
+      $('form-admin-pin-change').addEventListener('submit', handleAdminPinChange);
+      $('btn-initialize-admin-pin').addEventListener('click', initializeAdminPin);
 
       // Toggle password visibility (delegated)
       document.addEventListener('click', (e) => {
@@ -4358,20 +4389,22 @@
       $('file-import-class-students').addEventListener('change', (e) => importClassRosterFile(e.target.files?.[0]));
       $('btn-add-student').addEventListener('click', () => openStudentModal(null));
       $('form-student').addEventListener('submit', saveStudent);
+      $('student-form-pin').addEventListener('input', () => filterNumericInput($('student-form-pin'), 4));
+      $('teacher-form-pin').addEventListener('input', () => filterNumericInput($('teacher-form-pin'), 6));
+      $('teacher-edit-pin').addEventListener('input', () => filterNumericInput($('teacher-edit-pin'), 6));
       $('btn-generate-pin').addEventListener('click', () => {
-        const randPin = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
+        const values = new Uint32Array(1);
+        crypto.getRandomValues(values);
+        const randPin = String(values[0] % 10000).padStart(4, '0');
         $('student-form-pin').value = randPin;
         $('student-form-pin').type = 'text';
         const eye = $('student-form-pin').parentElement?.querySelector('.eye-toggle-btn');
         if (eye) eye.innerHTML = ICONS.eyeOff;
       });
       $('students-search').addEventListener('input', renderStudents);
-      $('btn-toggle-all-pins').addEventListener('click', toggleAllPins);
       $('students-table-body').addEventListener('click', (e) => {
         const copyBtn = e.target.closest('[data-copy-login-id]');
         if (copyBtn) { copyText(copyBtn.dataset.copyLoginId, 'ID Login Murid'); return; }
-        const pinBtn = e.target.closest('[data-toggle-pin]');
-        if (pinBtn) { togglePinReveal(pinBtn.dataset.togglePin); return; }
         const editBtn = e.target.closest('[data-edit-student]');
         if (editBtn) { openStudentModal(editBtn.dataset.editStudent); return; }
         const delBtn = e.target.closest('[data-delete-student]');

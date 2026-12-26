@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 process.env.SESSION_SECRET = 'security-api-test-session-secret';
 process.env.ADMIN_PASSWORD = 'admin-test-password';
 process.env.ADMIN_USERNAME = 'admin';
+process.env.PIN_PEPPER = 'security-test-pin-pepper';
 const handler = require('../api/index');
 
 async function call(method, url, body, cookie, ip = '192.0.2.20') {
@@ -32,7 +33,9 @@ function assessmentHtml(subject, key) {
 }
 
 (async () => {
-  const adminLogin = await call('POST', '/api/login', { identifier: 'admin', credential: 'admin-test-password' }, null, '192.0.2.1');
+  const adminBootstrap = await call('POST', '/api/admin/pin/initialize', { currentCredential: 'admin-test-password', pin: '87654321' }, null, '192.0.2.1');
+  assert.equal(adminBootstrap.status, 200, 'admin can initialize an eight-digit PIN with the old secret');
+  const adminLogin = await call('POST', '/api/login', { identifier: 'admin', credential: '87654321' }, null, '192.0.2.1');
   assert.equal(adminLogin.status, 200);
   const adminCookie = cookieOf(adminLogin);
 
@@ -43,11 +46,11 @@ function assessmentHtml(subject, key) {
   assert.equal(state.status, 200);
 
   const teacherCreate = await call('POST', '/api/teachers', {
-    username: 'guru.mat', name: 'Guru Matematika', password: 'password-guru-2026',
+    username: 'guru.mat', name: 'Guru Matematika', pin: '123456',
     assignments: [{ classId: 'kelas-6a', subject: 'MAT' }],
   }, adminCookie);
   assert.equal(teacherCreate.status, 201);
-  assert.equal(teacherCreate.data.teacher.passwordHash, undefined, 'teacher password hash is never returned');
+  assert.equal(teacherCreate.data.teacher.pinHash, undefined, 'teacher PIN hash is never returned');
 
   const matImport = await call('POST', '/api/assessments/import', {
     classId: 'kelas-6a', reviewed: true, html: assessmentHtml('MAT', 'B'),
@@ -59,19 +62,20 @@ function assessmentHtml(subject, key) {
   assert.equal(indImport.status, 201);
   const matId = matImport.data.assessment.id, indId = indImport.data.assessment.id;
 
-  const teacherLogin = await call('POST', '/api/login', { identifier: 'guru.mat', credential: 'password-guru-2026' }, null, '192.0.2.2');
+  const teacherLogin = await call('POST', '/api/login', { identifier: 'guru.mat', credential: '123456' }, null, '192.0.2.2');
   assert.equal(teacherLogin.status, 200);
+  assert.equal((await call('POST', '/api/login', { identifier: 'guru.mat', credential: 'password-guru-2026' }, null, '192.0.2.2')).status, 401, 'teacher password is no longer accepted');
   const teacherCookie = cookieOf(teacherLogin);
   const teacherClasses = await call('GET', '/api/teacher/classes', null, teacherCookie);
   assert.equal(teacherClasses.status, 200, 'teacher can view assigned classes');
   assert.equal(teacherClasses.data.classes.length, 1);
   assert.equal(teacherClasses.data.classes[0].students[0].pin, undefined, 'teacher roster never exposes student PINs');
   const secondTeacherCreate = await call('POST', '/api/teachers', {
-    username: 'guru.ind', name: 'Guru Bahasa Indonesia', password: 'password-guru-2026',
+    username: 'guru.ind', name: 'Guru Bahasa Indonesia', pin: '654321',
     assignments: [{ classId: 'kelas-6a', subject: 'IND' }],
   }, adminCookie);
   assert.equal(secondTeacherCreate.status, 201);
-  const secondTeacherLogin = await call('POST', '/api/login', { identifier: 'guru.ind', credential: 'password-guru-2026' }, null, '192.0.2.22');
+  const secondTeacherLogin = await call('POST', '/api/login', { identifier: 'guru.ind', credential: '654321' }, null, '192.0.2.22');
   assert.equal(secondTeacherLogin.status, 200);
   const secondTeacherCookie = cookieOf(secondTeacherLogin);
   assert.equal((await call('GET', '/api/data', null, teacherCookie)).status, 403);

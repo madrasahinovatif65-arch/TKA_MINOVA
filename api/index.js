@@ -7,6 +7,7 @@ const htmlAssessment = require('./_html-assessment');
 const assessmentRecords = require('./_assessment-record');
 const assessmentRuntime = require('./_assessment-runtime');
 const teacherAuth = require('./_teacher-auth');
+const pinAuth = require('./_pin-auth');
 const loginRateLimit = require('./_login-rate-limit');
 const limit = 1024 * 1024;
 const STATE = 'app/state';
@@ -14,6 +15,9 @@ const COOKIE = 'tka_session';
 
 // Firestore when credentials exist, in-memory otherwise (local dev without creds).
 const hasDb = () => Boolean(process.env.FIREBASE_SERVICE_ACCOUNT || process.env.FIREBASE_PROJECT_ID);
+function ensurePersistentAuthStore() {
+  if (process.env.VERCEL && !hasDb()) throw new Error('Firebase/Firestore wajib dikonfigurasi di production agar kredensial tersimpan permanen.');
+}
 const memory = new Map();
 const db = {
   async get(key) {
@@ -88,6 +92,9 @@ const quizTokenPath = (digest) => `quizTokens/${digest}`;
 const quizHtmlPath = (quizId) => `quizHtml/${quizId}`;
 const assessmentPath = (assessmentId) => `assessments/${assessmentId}`;
 const teacherPath = (teacherId) => `teachers/${teacherId}`;
+const studentCredentialPath = (classId, studentId) => 'userCredentials/student_' + crypto.createHash('sha256').update(String(classId) + ':' + String(studentId)).digest('hex').slice(0, 40);
+const adminCredentialPath = () => 'userCredentials/admin';
+const nextAuthVersion = () => crypto.randomUUID();
 const assessmentStudentKey = (assessmentId, studentId) => crypto.createHash('sha256').update(`${assessmentId}:${studentId}`).digest('hex');
 const assessmentAttemptPath = (assessmentId, studentId) => `assessmentAttempts/${assessmentStudentKey(assessmentId, studentId)}`;
 const assessmentStartPath = (assessmentId, studentId) => `assessmentStarts/${assessmentStudentKey(assessmentId, studentId)}`;
@@ -141,6 +148,16 @@ async function htmlOf(quiz) {
 }
 
 const session = (req) => auth.verify(auth.readCookie(req, COOKIE));
+async function currentSession(req) {
+  const me = session(req);
+  if (!me || typeof me.authVersion !== 'string' || !me.authVersion) return null;
+  let credential = null;
+  if (me.role === 'admin') credential = await db.get(adminCredentialPath());
+  else if (me.role === 'teacher') credential = await db.get(teacherPath(me.teacherId));
+  else if (me.role === 'student') credential = await db.get(studentCredentialPath(me.classId, me.studentId));
+  if (!credential || credential.active === false || credential.authVersion !== me.authVersion) return null;
+  return me;
+}
 const setSession = (token, maxAge) => `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(maxAge / 1000)}${process.env.VERCEL ? '; Secure' : ''}`;
 const clearSession = () => `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${process.env.VERCEL ? '; Secure' : ''}`;
 
@@ -149,7 +166,7 @@ const adminPassword = () => {
   if (!pwd) {
     if (process.env.VERCEL) throw Error('ADMIN_PASSWORD wajib diset di production.');
     // ponytail: dev-only fallback
-    console.warn('⚠️  DEV MODE: admin password="admin" | Set ADMIN_PASSWORD untuk deployment.');
+    console.warn('⚠️  DEV MODE: legacy admin bootstrap credential is enabled. Configure ADMIN_PASSWORD before deployment.');
     return 'admin';
   }
   return pwd;
@@ -207,80 +224,148 @@ async function attemptsOf(code) {
 }
 
 // Admin-only: the full app state is the teacher's data, never sent to students.
+async function migrateStudentCredentials() {
+  const data = (await db.get(STATE)) || { classes: [], sessions: [], quizzes: [], grades: [] };
+  let changed = false;
+  for (const klass of (Array.isArray(data.classes) ? data.classes : [])) {
+    for (const student of (Array.isArray(klass.students) ? klass.students : [])) {
+      const path = studentCredentialPath(klass.id, student.id);
+      const existing = await db.get(path);
+      const legacyPin = String(student.pin ?? '');
+      if (!existing?.pinHash && pinAuth.isValidPin(legacyPin, 'student')) {
+        const record = { role: 'student', classId: klass.id, studentId: student.id, pinHash: await pinAuth.hashPin(legacyPin, 'student'), authVersion: nextAuthVersion(), active: true, migratedAt: Date.now() };
+        if (!existing) await db.create(path, record);
+        else await db.set(path, record);
+      }
+      if (Object.prototype.hasOwnProperty.call(student, 'pin')) { delete student.pin; changed = true; }
+    }
+  }
+  if (changed) await db.set(STATE, data);
+  return data;
+}
+
 async function handleState(req, res) {
-  if (req.method === 'GET') return reply(res, 200, (await db.get(STATE)) || {});
+  if (req.method === 'GET') {
+    const data = await migrateStudentCredentials();
+    const projection = JSON.parse(JSON.stringify(data));
+    for (const klass of (projection.classes || [])) for (const student of (klass.students || [])) {
+      const credential = await db.get(studentCredentialPath(klass.id, student.id));
+      student.pinConfigured = Boolean(credential?.pinHash);
+    }
+    return reply(res, 200, projection);
+  }
   if (req.method !== 'PUT') return reply(res, 405, { error: 'Method not allowed' });
-  const body = await readJson(req);
-  if (!body || typeof body !== 'object' || JSON.stringify(body).length > limit) return reply(res, 400, { error: 'Invalid app state' });
-  // Quiz HTML lives in its own document so app/state stays far below Firestore's 1 MiB doc limit.
+  const previous = await migrateStudentCredentials();
+  const input = await readJson(req);
+  if (!input || typeof input !== 'object' || JSON.stringify(input).length > limit) return reply(res, 400, { error: 'Invalid app state' });
+  const body = JSON.parse(JSON.stringify(input));
+  const classes = Array.isArray(body.classes) ? body.classes : [];
+  const teachers = await db.listAll('teachers');
+  const teacherIds = new Set(teachers.map((item) => String(item.value?.username || item.value?.id || '').toLowerCase()));
+  const adminId = adminUsername().toLowerCase();
+  const credentialUpdates = [];
+  const retainedStudentKeys = new Set();
+  for (const klass of classes) {
+    if (!klass || typeof klass.id !== 'string' || !Array.isArray(klass.students || [])) return reply(res, 400, { error: 'Struktur kelas atau daftar murid tidak valid.' });
+    for (const student of (klass.students || [])) {
+      if (!student || typeof student.id !== 'string' || !/^[a-zA-Z0-9._-]{1,100}$/.test(student.id)) return reply(res, 400, { error: 'Setiap murid harus memiliki ID login yang valid.' });
+      const idLower = student.id.toLowerCase();
+      if (idLower === adminId || teacherIds.has(idLower)) return reply(res, 409, { error: 'ID login murid bertabrakan dengan akun admin atau guru: ' + student.id });
+      const path = studentCredentialPath(klass.id, student.id);
+      retainedStudentKeys.add(path);
+      const existing = await db.get(path);
+      const suppliedPin = typeof student.pin === 'string' ? student.pin : '';
+      if (suppliedPin) {
+        if (!pinAuth.isValidPin(suppliedPin, 'student')) return reply(res, 400, { error: 'PIN murid harus tepat 4 digit angka.' });
+        credentialUpdates.push({ path, record: { role: 'student', classId: klass.id, studentId: student.id, pinHash: await pinAuth.hashPin(suppliedPin, 'student'), authVersion: nextAuthVersion(), active: true, updatedAt: Date.now() } });
+      } else if (!existing?.pinHash) {
+        const existedBefore = (previous.classes || []).some((oldClass) => oldClass.id === klass.id &&
+          (oldClass.students || []).some((oldStudent) => oldStudent.id === student.id));
+        if (!existedBefore) return reply(res, 400, { error: 'PIN 4 digit wajib ditetapkan untuk murid baru.' });
+      }
+      delete student.pin;
+      delete student.pinConfigured;
+    }
+  }
+  for (const update of credentialUpdates) await db.set(update.path, update.record);
   if (Array.isArray(body.quizzes)) {
-    const previous = (await db.get(STATE))?.quizzes || [];
+    const previousQuizzes = previous.quizzes || [];
     const kept = new Set(body.quizzes.filter((q) => q && typeof q.id === 'string').map((q) => q.id));
-    for (const old of previous) if (old?.id && !kept.has(old.id)) await db.delete(quizHtmlPath(old.id));
+    for (const old of previousQuizzes) if (old?.id && !kept.has(old.id)) await db.delete(quizHtmlPath(old.id));
     for (const quiz of body.quizzes) {
       if (!quiz || typeof quiz.id !== 'string') continue;
-      if (typeof quiz.html === 'string' && quiz.html) {
-        await db.set(quizHtmlPath(quiz.id), { html: quiz.html, updatedAt: Date.now() });
-        delete quiz.html;
-        quiz.hasHtml = true;
-      }
+      if (typeof quiz.html === 'string' && quiz.html) { await db.set(quizHtmlPath(quiz.id), { html: quiz.html, updatedAt: Date.now() }); delete quiz.html; quiz.hasHtml = true; }
     }
   }
   await db.set(STATE, body);
+  for (const klass of (previous.classes || [])) for (const student of (klass.students || [])) {
+    const path = studentCredentialPath(klass.id, student.id);
+    if (!retainedStudentKeys.has(path)) await db.delete(path);
+  }
   return reply(res, 200, { ok: true });
 }
 
+async function handleAdminPinInitialize(req, res) {
+  ensurePersistentAuthStore();
+  if (req.method !== 'POST') return loginReply(res, 405, null, 'Metode tidak diizinkan.');
+  if (await db.get(adminCredentialPath())) return loginReply(res, 409, null, 'PIN admin sudah diaktifkan. Gunakan PIN admin untuk masuk.');
+  const body = await readJson(req);
+  const currentCredential = typeof body?.currentCredential === 'string' ? body.currentCredential : '';
+  const pin = typeof body?.pin === 'string' ? body.pin : '';
+  if (!currentCredential || !pinAuth.isValidPin(pin, 'admin')) return loginReply(res, 400, null, 'Kredensial admin lama dan PIN baru 8 digit wajib diisi.');
+  const reservation = await reserveLoginAttempt(req, 'admin-pin-bootstrap');
+  if (!reservation) return loginReply(res, 429, null, 'Terlalu banyak percobaan aktivasi. Silakan coba lagi setelah 15 menit.', { 'Retry-After': '900' });
+  if (!auth.equals(currentCredential, adminPassword())) return loginReply(res, 401, null, 'Kredensial admin lama tidak sesuai.');
+  const authVersion = nextAuthVersion();
+  // Validate session signing configuration before persisting the one-time admin credential.
+  auth.sign({ role: 'admin', authVersion });
+  const record = { role: 'admin', pinHash: await pinAuth.hashPin(pin, 'admin'), authVersion, active: true, createdAt: Date.now(), updatedAt: Date.now() };
+  if (!await db.create(adminCredentialPath(), record)) return loginReply(res, 409, null, 'PIN admin sudah diaktifkan. Gunakan PIN admin untuk masuk.');
+  await reservation.release();
+  return loginReply(res, 200, { role: 'admin', name: 'Admin' }, 'PIN admin berhasil diaktifkan. Silakan masuk menggunakan PIN baru.');
+}
+
 async function handleLogin(req, res) {
+  ensurePersistentAuthStore();
   if (req.method !== 'POST') return loginReply(res, 405, null, 'Metode tidak diizinkan.');
   const body = await readJson(req);
   const identifier = typeof body?.identifier === 'string' ? body.identifier.trim() : '';
   const credential = typeof body?.credential === 'string' ? body.credential : '';
-  if (!identifier || !credential) {
-    return loginReply(res, 400, null, 'ID pengguna dan PIN/kata sandi wajib diisi.');
-  }
-
+  if (!identifier || !credential) return loginReply(res, 400, null, 'ID pengguna dan PIN wajib diisi.');
   const reservation = await reserveLoginAttempt(req, identifier);
-  if (!reservation) {
-    return loginReply(res, 429, null, 'Terlalu banyak percobaan login. Silakan coba lagi setelah 15 menit.', { 'Retry-After': '900' });
-  }
-
+  if (!reservation) return loginReply(res, 429, null, 'Terlalu banyak percobaan login. Silakan coba lagi setelah 15 menit.', { 'Retry-After': '900' });
   if (auth.equals(identifier.toLowerCase(), adminUsername().toLowerCase())) {
-    const expected = adminPassword();
-    if (auth.equals(credential, expected)) {
+    const admin = await db.get(adminCredentialPath());
+    if (admin?.pinHash && await pinAuth.verifyPin(credential, admin.pinHash, 'admin')) {
       await reservation.release();
-      return loginReply(res, 200, { role: 'admin', name: 'Admin' }, 'Login berhasil.',
-        { 'Set-Cookie': setSession(auth.sign({ role: 'admin' }), auth.TTL) });
+      const payload = { role: 'admin', name: 'Admin', authVersion: admin.authVersion };
+      return loginReply(res, 200, { role: 'admin', name: 'Admin' }, 'Login berhasil.', { 'Set-Cookie': setSession(auth.sign(payload), auth.TTL) });
     }
+    return loginReply(res, 401, null, admin ? 'ID atau PIN admin salah.' : 'PIN admin belum diaktifkan. Gunakan proses aktivasi PIN admin satu kali.');
   }
-
   const data = await state();
-  const matches = data.classes.flatMap((klass) =>
-    (klass.students || [])
-      .filter((item) => item?.id && auth.equals(String(item.id).toLowerCase(), identifier.toLowerCase()))
-      .map((student) => ({ klass, student }))
-  );
+  const matches = data.classes.flatMap((klass) => (klass.students || [])
+    .filter((item) => item?.id && auth.equals(String(item.id).toLowerCase(), identifier.toLowerCase()))
+    .map((student) => ({ klass, student })));
   if (matches.length === 1) {
     const { klass, student } = matches[0];
-    if (auth.equals(credential, String(student.pin ?? ''))) {
+    const credentialRecord = await db.get(studentCredentialPath(klass.id, student.id));
+    if (credentialRecord?.pinHash && credentialRecord.active !== false && await pinAuth.verifyPin(credential, credentialRecord.pinHash, 'student')) {
       await reservation.release();
-      const payload = { role: 'student', classId: klass.id, studentId: student.id, name: student.name, number: student.number };
-      return loginReply(res, 200, {
-        role: 'student', name: student.name, className: klass.name,
-        classId: klass.id, studentId: student.id, number: student.number
-      }, 'Login berhasil.', { 'Set-Cookie': setSession(auth.sign(payload), auth.TTL) });
+      const payload = { role: 'student', classId: klass.id, studentId: student.id, name: student.name, number: student.number, authVersion: credentialRecord.authVersion };
+      return loginReply(res, 200, { role: 'student', name: student.name, className: klass.name, classId: klass.id, studentId: student.id, number: student.number }, 'Login berhasil.', { 'Set-Cookie': setSession(auth.sign(payload), auth.TTL) });
     }
   }
-
   const teacherId = identifier.toLowerCase();
   if (/^[a-z0-9._-]{3,40}$/.test(teacherId)) {
     const teacher = await db.get(teacherPath(teacherId));
-    if (teacher && teacher.active !== false && await teacherAuth.verifyPassword(credential, teacher.passwordHash)) {
+    if (teacher && teacher.active !== false && teacher.pinHash && await teacherAuth.verifyPin(credential, teacher.pinHash)) {
       await reservation.release();
-      return loginReply(res, 200, { role: 'teacher', name: teacher.name, teacherId },
-        'Login berhasil.', { 'Set-Cookie': setSession(auth.sign({ role: 'teacher', teacherId, name: teacher.name }), auth.TTL) });
+      const payload = { role: 'teacher', teacherId, name: teacher.name, authVersion: teacher.authVersion };
+      return loginReply(res, 200, { role: 'teacher', name: teacher.name, teacherId }, 'Login berhasil.', { 'Set-Cookie': setSession(auth.sign(payload), auth.TTL) });
     }
   }
-  return loginReply(res, 401, null, 'ID atau PIN/kata sandi salah.');
+  return loginReply(res, 401, null, 'ID atau PIN salah.');
 }
 
 // Quizzes a student may work on: published, and belonging to their class.
@@ -402,13 +487,33 @@ async function handler(req, res) {
   const url = new URL(req.url, 'http://localhost');
   const pathname = url.searchParams.has('path') ? '/api/' + url.searchParams.get('path') : url.pathname;
   try {
+    if (pathname === '/api/admin/pin/initialize') return await handleAdminPinInitialize(req, res);
     if (pathname === '/api/login') return await handleLogin(req, res);
 
     if (pathname === '/api/logout') {
       return reply(res, 200, { ok: true }, { 'Set-Cookie': clearSession() });
     }
 
-    const me = session(req);
+    const me = await currentSession(req);
+    if (pathname === '/api/admin/pin') {
+      ensurePersistentAuthStore();
+      if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
+      if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
+      const body = await readJson(req);
+      const currentPin = typeof body?.currentPin === 'string' ? body.currentPin : '';
+      const newPin = typeof body?.newPin === 'string' ? body.newPin : '';
+      const reservation = await reserveLoginAttempt(req, 'admin-pin-change');
+      if (!reservation) return reply(res, 429, { error: 'Terlalu banyak percobaan perubahan PIN. Coba lagi setelah 15 menit.', retryAfter: 900 }, { 'Retry-After': '900' });
+      const record = await db.get(adminCredentialPath());
+      if (!record?.pinHash || !(await pinAuth.verifyPin(currentPin, record.pinHash, 'admin'))) return reply(res, 401, { error: 'PIN admin saat ini tidak sesuai.' });
+      if (!pinAuth.isValidPin(newPin, 'admin')) return reply(res, 400, { error: 'PIN admin baru harus tepat 8 digit angka.' });
+      record.pinHash = await pinAuth.hashPin(newPin, 'admin');
+      record.authVersion = nextAuthVersion();
+      record.updatedAt = Date.now();
+      await db.set(adminCredentialPath(), record);
+      await reservation.release();
+      return reply(res, 200, { ok: true }, { 'Set-Cookie': setSession(auth.sign({ ...me, authVersion: record.authVersion }), auth.TTL) });
+    }
     if (pathname === '/api/me') {
       return me ? reply(res, 200, me) : reply(res, 401, { error: 'Belum masuk.' });
     }
@@ -421,7 +526,7 @@ async function handler(req, res) {
         const items = await db.listAll('teachers');
         return reply(res, 200, { teachers: items.map(({ value }) => ({
           id: value.id, username: value.username, name: value.name, active: value.active !== false,
-          assignments: value.assignments || [], createdAt: value.createdAt || null,
+          assignments: value.assignments || [], pinConfigured: Boolean(value.pinHash), createdAt: value.createdAt || null,
         })) });
       }
       if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
@@ -429,16 +534,16 @@ async function handler(req, res) {
       const name = String(body.name || '').trim().slice(0, 100);
       if (!/^[a-z0-9._-]{3,40}$/.test(username)) return reply(res, 400, { error: 'Username 3–40 karakter: huruf, angka, titik, garis bawah, atau strip.' });
       if (!name) return reply(res, 400, { error: 'Nama guru wajib diisi.' });
-      let assignments, passwordHash;
+      let assignments, pinHash;
       const data = await state();
       if (username === adminUsername().toLowerCase() || data.classes.some((klass) => (klass.students || []).some((student) => String(student.id).toLowerCase() === username))) {
         return reply(res, 409, { error: 'Username bertabrakan dengan akun admin atau ID login siswa.' });
       }
       try {
         assignments = teacherAuth.normalizeAssignments(body.assignments, data.classes);
-        passwordHash = await teacherAuth.hashPassword(body.password);
+        pinHash = await teacherAuth.hashPin(typeof body.pin === 'string' ? body.pin : '');
       } catch (error) { return reply(res, 400, { error: error.message }); }
-      const teacher = { id: username, username, name, passwordHash, assignments, active: true, createdAt: Date.now(), updatedAt: Date.now() };
+      const teacher = { id: username, username, name, pinHash, authVersion: nextAuthVersion(), assignments, active: true, createdAt: Date.now(), updatedAt: Date.now() };
       if (!await db.create(teacherPath(username), teacher)) return reply(res, 409, { error: 'Username guru sudah digunakan.' });
       return reply(res, 201, { teacher: { id: username, username, name, active: true, assignments } });
     }
@@ -454,6 +559,7 @@ async function handler(req, res) {
         return reply(res, 200, { deleted: true, id: teacher.id });
       }
       const body = await readJson(req);
+      const wasActive = teacher.active !== false;
       if (body.active !== undefined) teacher.active = body.active === true;
       if (body.name !== undefined) {
         const name = String(body.name).trim().slice(0, 100);
@@ -464,10 +570,11 @@ async function handler(req, res) {
         try { teacher.assignments = teacherAuth.normalizeAssignments(body.assignments, (await state()).classes); }
         catch (error) { return reply(res, 400, { error: error.message }); }
       }
-      if (body.password) {
-        try { teacher.passwordHash = await teacherAuth.hashPassword(body.password); }
+      if (body.pin !== undefined && body.pin !== '') {
+        try { teacher.pinHash = await teacherAuth.hashPin(body.pin); delete teacher.passwordHash; teacher.authVersion = nextAuthVersion(); }
         catch (error) { return reply(res, 400, { error: error.message }); }
       }
+      if (body.active !== undefined && wasActive !== teacher.active) teacher.authVersion = nextAuthVersion();
       teacher.updatedAt = Date.now();
       await db.set(teacherPath(teacher.id), teacher);
       return reply(res, 200, { teacher: { id: teacher.id, username: teacher.username, name: teacher.name, active: teacher.active !== false, assignments: teacher.assignments || [] } });
@@ -954,7 +1061,7 @@ async function handler(req, res) {
 
     return reply(res, 404, { error: 'API route not found' });
   } catch (e) {
-    const known = ['Payload too large', 'Invalid JSON', 'ADMIN_PASSWORD', 'Firebase', 'Session', 'Token', 'Kuis', 'Kelas'];
+    const known = ['Payload too large', 'Invalid JSON', 'ADMIN_PASSWORD', 'PIN_PEPPER', 'SESSION_SECRET', 'Firebase', 'Session', 'Token', 'Kuis', 'Kelas'];
     const safe = known.some(msg => e.message?.includes(msg));
     const status = e.message === 'Payload too large' ? 413 : e.message === 'Invalid JSON' ? 400 : 500;
     if (pathname === '/api/login') {

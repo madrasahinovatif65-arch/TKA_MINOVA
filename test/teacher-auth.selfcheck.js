@@ -1,11 +1,12 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { hashPassword, verifyPassword, normalizeAssignments, canAccess } = require('../api/_teacher-auth');
+const { hashPin, verifyPin, normalizeAssignments, canAccess } = require('../api/_teacher-auth');
 (async () => {
-  const hash = await hashPassword('minova-guru-2026');
-  assert.notEqual(hash, 'minova-guru-2026');
-  assert.equal(await verifyPassword('minova-guru-2026', hash), true);
-  assert.equal(await verifyPassword('password-salah', hash), false);
+  const hash = await hashPin('001234');
+  assert.notEqual(hash, '001234');
+  assert.equal(await verifyPin('001234', hash), true, 'leading zero is preserved in teacher PIN');
+  assert.equal(await verifyPin('654321', hash), false);
+  assert.equal(await verifyPin('1234', hash), false, 'teacher PIN must have six digits');
   const assignments = normalizeAssignments([{ classId: 'kelas-6a', subject: 'IND' }, { classId: 'kelas-6b', subject: 'MAT' }],
     [{ id: 'kelas-6a' }, { id: 'kelas-6b' }]);
   const teacher = { active: true, assignments };

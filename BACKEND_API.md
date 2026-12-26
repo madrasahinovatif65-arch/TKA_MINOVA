@@ -48,77 +48,86 @@
 
 **Cookie Name:** `tka_session`  
 **TTL:** 8 hours  
-**Signing:** HMAC-SHA256 with `SESSION_SECRET` or `ADMIN_PASSWORD`
+**Signing:** HMAC-SHA256 with `SESSION_SECRET` only. This secret is independent of account PINs and `PIN_PEPPER`.
 
-**Payload:**
-```json
-{
-  "role": "admin" | "student",
-  "classId": "uuid",
-  "studentId": "uuid",
-  "name": "string",
-  "number": 1,
-  "exp": 1234567890
-}
-```
+Payload sesi memuat role, identitas akun, token versi kredensial acak (`authVersion`), dan waktu kedaluwarsa. Pada setiap request terproteksi, server memeriksa tanda tangan, kedaluwarsa, status akun, dan kecocokan token versi kredensial terhadap record terkini.
 
 **Security:**
-- Timing-safe MAC comparison (`crypto.timingSafeEqual`)
-- HttpOnly cookie (not accessible via JavaScript)
-- Expiry checked on every request
+- Cookie `HttpOnly`, `SameSite=Lax`, dan `Secure` pada deployment Vercel.
+- Perbandingan MAC menggunakan `crypto.timingSafeEqual`.
+- Perubahan PIN menaikkan `authVersion`; sesi lama ditolak pada request berikutnya.
 
-### Authentication Flow
+### PIN policy
 
-#### Login Admin dan Siswa
+| Role | Panjang |
+|---|---:|
+| `student` (murid) | 4 digit numerik |
+| `teacher` (guru) | 6 digit numerik |
+| `admin` | 8 digit numerik |
+
+PIN diperlakukan sebagai string agar nol di depan tidak hilang. Server menentukan role berdasarkan identitas akun; nilai role yang dipilih pada UI tidak menjadi dasar otorisasi.
+
+PIN di-hash dengan scrypt, salt acak unik per kredensial, dan rahasia server `PIN_PEPPER`. PIN mentah tidak dikembalikan oleh API data, tidak dimasukkan ke `app/state`, dan tidak diekspor pada daftar murid.
+
+### Login
+
 ```http
 POST /api/login
 Content-Type: application/json
 
 {
-  "identifier": "admin",
-  "credential": "admin_password"
+  "identifier": "username-atau-id-login",
+  "credential": "PIN-numerik"
 }
 ```
 
-Untuk admin, `identifier` adalah `ADMIN_USERNAME` (default `admin`) dan `credential` adalah `ADMIN_PASSWORD`. Untuk siswa, `identifier` adalah ID Login unik pada daftar siswa dan `credential` adalah PIN 4 digit. Server menentukan role dari kredensial; klien tidak mengirim role.
+Server mencari akun dan memeriksa PIN menurut role akun tersebut. Respons berhasil menggunakan envelope `{ "success": true, "data": ..., "message": "Login berhasil." }`. Respons gagal menggunakan `{ "success": false, "data": null, "message": "..." }`.
 
-**Response berhasil:**
-```json
-{
-  "success": true,
-  "data": {
-    "role": "admin",
-    "name": "Admin"
-  },
-  "message": "Login berhasil."
-}
-```
+### Aktivasi PIN admin satu kali
 
-Respons login siswa memakai envelope yang sama dan menyertakan `classId`, `studentId`, `className`, dan `number` di `data`. Login gagal mengembalikan `{ "success": false, "data": null, "message": "..." }`. Keduanya membuat cookie sesi:
-```json
-{
-  "success": true,
-  "data": {
-    "role": "student",
-    "name": "Nama Siswa",
-    "className": "Kelas 10A",
-    "classId": "uuid",
-    "studentId": "uuid",
-    "number": 5
-  },
-  "message": "Login berhasil."
-}
-```
-**Cookie:** `tka_session=<signed_token>; HttpOnly; Path=/; Max-Age=28800`
+Untuk migrasi dari admin password lama, admin PIN pertama diaktifkan melalui:
 
-#### Logout
 ```http
-POST /api/auth/logout
+POST /api/admin/pin/initialize
+Content-Type: application/json
+
+{
+  "currentCredential": "nilai-ADMIN_PASSWORD-lama",
+  "pin": "PIN-admin-8-digit"
+}
 ```
 
-**Response:** Cookie cleared with `Max-Age=0`
+Endpoint hanya aktif jika record PIN admin belum tersedia. Permintaan dibatasi oleh login rate limiter. Setelah PIN berhasil diaktifkan dan diuji untuk login, hapus `ADMIN_PASSWORD` dari environment deployment. Endpoint bootstrap tidak dapat dipakai untuk mengganti PIN yang sudah aktif.
 
----
+### Mengganti PIN admin
+
+```http
+POST /api/admin/pin
+Content-Type: application/json
+Cookie: tka_session=<admin_session>
+
+{
+  "currentPin": "PIN-admin-saat-ini",
+  "newPin": "PIN-admin-baru-8-digit"
+}
+```
+
+Pergantian PIN memverifikasi PIN saat ini, memperbarui hash dan `authVersion`, lalu menerbitkan sesi baru untuk perangkat yang sedang digunakan. Sesi admin lain menjadi tidak berlaku.
+
+### Pengelolaan PIN murid dan guru
+
+- Murid: PIN baru dikirim bersama operasi penyimpanan data admin. Server menyimpan hash di koleksi `userCredentials`, terpisah dari `app/state`.
+- Guru: `POST /api/teachers` menerima properti `pin` enam digit; `PATCH /api/teachers/{teacherId}` dapat menerima `pin` untuk reset. Hash tidak pernah dikembalikan.
+- PIN lama tidak dapat dibaca kembali. Kosongkan kolom PIN saat mengedit akun agar PIN yang sudah aktif tidak berubah.
+- Reset PIN menaikkan `authVersion`, sehingga sesi yang dibuat dengan kredensial lama ditolak.
+
+### Logout
+
+```http
+POST /api/logout
+```
+
+Respons menghapus cookie sesi dengan `Max-Age=0`.
 
 ## 💾 Data Storage
 
@@ -126,7 +135,14 @@ POST /api/auth/logout
 
 ```
 app/
-  state                       # Main app state (classes, sessions, quizzes, grades)
+  state                       # Main app state; student PIN is excluded
+
+userCredentials/
+  admin                       # Admin PIN hash + unique authVersion
+  student_{digest}            # Student PIN hash, keyed by classId/studentId digest
+
+teachers/
+  {teacherId}                 # Teacher profile, PIN hash, assignments, active, authVersion
 
 sessions/
   {code}/                     # Live quiz sessions (6-digit code)
@@ -164,7 +180,7 @@ quizStarts/
       id: string;
       name: string;
       number: number;
-      pin: string;  // 4-digit plain text (local only)
+      // No PIN or PIN hash in app/state; credentials are stored separately.
     }>;
   }>;
   
@@ -719,7 +735,7 @@ interface QuizToken {
 ### Error Message Whitelist
 
 Safe errors (exposed to client):
-- Messages containing: `ADMIN_PASSWORD`, `Firebase`, `Token`, `Kuis`, `Kelas`, `Session`
+- Messages containing: `ADMIN_PASSWORD`, `PIN_PEPPER`, `SESSION_SECRET`, `Firebase`, `Token`, `Kuis`, `Kelas`, `Session`
 
 Unsafe errors (masked):
 - Database connection errors
@@ -738,41 +754,50 @@ Unsafe errors (masked):
 ## 🔒 Security
 
 ### Authentication
-- ✅ HMAC-SHA256 signed cookies
+- ✅ HMAC-SHA256 signed cookies menggunakan `SESSION_SECRET` independen
 - ✅ Timing-safe MAC comparison
-- ✅ 8-hour session expiry
-- ✅ HttpOnly cookies (XSS protection)
+- ✅ Session expiry 8 jam dan pemeriksaan `authVersion` pada setiap request terlindungi
+- ✅ HttpOnly/SameSite cookies; Secure pada Vercel
+- ✅ PIN numerik sesuai role: murid 4 digit, guru 6 digit, admin 8 digit
+- ✅ Hash PIN menggunakan scrypt, salt acak per akun, dan `PIN_PEPPER` server
+- ✅ Pergantian PIN membatalkan sesi lama melalui token versi kredensial baru
 
 ### Authorization
-- ✅ Role-based access control (admin/student)
-- ✅ Student can only access own class quizzes
-- ✅ Student cannot access other students' attempts
-- ✅ Admin endpoints require admin role
+- ✅ Role-based access control (admin, teacher, student)
+- ✅ Murid hanya dapat mengakses asesmen/kuis kelasnya
+- ✅ Murid tidak dapat mengakses hasil atau data murid lain
+- ✅ Guru dibatasi menurut penugasan kelas dan mata pelajaran
+- ✅ Endpoint admin memerlukan role admin
 
 ### Input Validation
 - ✅ JSON payload size limit: 1MB
 - ✅ Answer length limit: 20KB
 - ✅ Session attempt limit: 200 per session
-- ✅ PIN validation: 4-digit numeric only
+- ✅ Validasi panjang dan format PIN dilakukan di backend sesuai role
 - ✅ Student number: 1-999 range
 
 ### Secrets Management
-- ✅ Admin password from `ADMIN_PASSWORD` env var
-- ✅ Session secret from `SESSION_SECRET` or fallback to `ADMIN_PASSWORD`
-- ✅ Firebase credentials from env (never hardcoded)
-- ✅ Production enforces `ADMIN_PASSWORD` (throws if missing on Vercel)
+- ✅ `SESSION_SECRET` wajib di production, minimal 32 karakter acak, dan terpisah dari PIN
+- ✅ `PIN_PEPPER` wajib di production, minimal 32 karakter acak, dan berbeda dari `SESSION_SECRET`
+- ✅ `ADMIN_PASSWORD` hanya digunakan untuk aktivasi PIN admin pertama, lalu dihapus dari environment
+- ✅ Firebase credentials berasal dari environment (tidak di-hardcode)
+- ✅ Firestore wajib dikonfigurasi pada production agar kredensial tersimpan permanen
 
 ### Data Protection
-- ⚠️ Student PINs stored plain text (local storage only warning in UI)
+- ✅ PIN murid disimpan di `userCredentials`, bukan di `app/state`
+- ✅ Hash PIN tidak dikembalikan oleh API data/admin/guru
+- ✅ PIN tidak ditampilkan kembali; admin hanya dapat menetapkan PIN baru
+- ✅ Ekspor daftar murid tidak menyertakan PIN
 - ✅ Session cookies HttpOnly
-- ✅ No sensitive data in localStorage
 - ✅ Quiz tokens hashed (SHA256) before storage
 - ✅ Token digest never exposed to client
 
 ### Rate Limiting
+- ✅ Login dibatasi per akun dan per IP melalui reservasi slot Firestore dalam jendela 15 menit
+- ✅ Aktivasi dan perubahan PIN admin juga memakai pembatasan percobaan
 - ✅ Session collision retry: 20 attempts
 - ✅ Live session attempts: 200 max
-- ⚠️ No global rate limiting (relying on Vercel limits)
+- ⚠️ Mode lokal tanpa Firestore menggunakan memori proses, bukan pembatas global
 
 ### Audit Trail
 - ✅ Quiz token creation timestamp
@@ -780,24 +805,21 @@ Unsafe errors (masked):
 - ✅ Quiz submission timestamp
 - ✅ Quiz start timestamp (deadline tracking)
 
----
-
 ## 🚀 Deployment
 
 ### Environment Variables
 
 **Required (Production):**
 ```bash
-ADMIN_PASSWORD=<strong_password>
+ADMIN_USERNAME=<admin_username>
+SESSION_SECRET=<long_random_secret_at_least_32_chars>
+PIN_PEPPER=<different_long_random_secret_at_least_32_chars>
+FIREBASE_SERVICE_ACCOUNT=<service_account_json>
 ```
 
-**Optional:**
-```bash
-ADMIN_USERNAME=<admin_username>  # Defaults to admin
-SESSION_SECRET=<different_secret>  # Defaults to ADMIN_PASSWORD
-```
+`ADMIN_PASSWORD` hanya diperlukan sementara untuk aktivasi PIN admin pertama. Setelah PIN 8 digit berhasil diaktifkan dan diuji untuk login, hapus `ADMIN_PASSWORD` dari environment deployment. `SESSION_SECRET` dan `PIN_PEPPER` harus berbeda dan dijaga tetap stabil. Jangan mengganti `PIN_PEPPER` tanpa rencana migrasi seluruh hash PIN.
 
-**Firebase (Optional - for persistent storage):**
+Firebase/Firestore wajib tersedia di production. Pilih salah satu format kredensial berikut:
 
 Option 1: Full service account JSON
 ```bash
@@ -812,9 +834,9 @@ FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY----
 ```
 
 **Without Firebase:**
-- Data stored in-memory (lost on function cold start)
-- localStorage persists client-side data
-- Suitable for local development only
+- Penyimpanan menggunakan memori proses dan hilang saat proses berhenti/cold start.
+- Tidak didukung untuk login production atau penyimpanan kredensial persisten.
+- Hanya untuk pengembangan lokal dan pengujian terisolasi.
 
 ### Vercel Configuration
 
@@ -852,7 +874,7 @@ FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY----
 
 **Limitations Accepted:**
 - No request logging (add middleware if needed)
-- No rate limiting beyond Vercel defaults
+- Login limiting uses Firestore-backed reservation slots; memory-only local mode is process-scoped
 - No request validation library (manual validation)
 - No ORM (direct Firestore REST)
 
@@ -876,7 +898,7 @@ When traffic/complexity grows:
 - ✅ Quiz deadline enforcement with grace period
 - ✅ Session collision retry increased to 20x
 - ✅ Safe error message filtering
-- ✅ Admin password validation in production
+- ✅ Role-based numeric PIN authentication and credential migration
 
 **2026-12-21:**
 - ✅ Separated large quiz HTML to dedicated storage

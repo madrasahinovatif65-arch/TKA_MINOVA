@@ -2,6 +2,7 @@
 // Structured quiz mode: validation, grading, key secrecy, token flow, essay grading.
 process.env.ADMIN_PASSWORD = 'rahasia-admin';
 process.env.SESSION_SECRET = 'selfcheck-secret';
+process.env.PIN_PEPPER = 'structured-selfcheck-pin-pepper';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
 delete process.env.FIREBASE_PROJECT_ID;
 
@@ -47,7 +48,10 @@ async function call(path, { method = 'GET', body, as } = {}) {
 
 (async () => {
   await new Promise((resolve) => server.listen(0, resolve));
-  await call('/api/login', { method: 'POST', body: { identifier: 'admin', credential: 'rahasia-admin' }, as: 'admin' });
+  const adminBootstrap = await call('/api/admin/pin/initialize', { method: 'POST', body: { currentCredential: 'rahasia-admin', pin: '87654321' } });
+  assert.strictEqual(adminBootstrap.status, 200, 'admin PIN is initialized before structured quiz tests');
+  const adminLogin = await call('/api/login', { method: 'POST', body: { identifier: 'admin', credential: '87654321' }, as: 'admin' });
+  assert.strictEqual(adminLogin.status, 200, 'admin logs in with numeric PIN');
   const appState = {
     classes: [{ id: 'c1', name: 'Kelas 6A', subject: 'Matematika', students: [{ id: 's1', name: 'Ani', number: 1, pin: '1234' }] }],
     quizzes: [

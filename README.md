@@ -1,29 +1,70 @@
-# TKA MINOVa
+# TKA MINOVA
 
-Versi lokal untuk manajemen kelas, daftar siswa, presensi, kuis, dan riwayat nilai.
+Aplikasi manajemen kelas, murid, presensi pertemuan, kuis, asesmen, dan riwayat nilai.
 
-## Setup
+## Persyaratan
 
-Butuh Node.js 18 atau lebih baru.
+- Node.js 22
+- Firebase/Firestore untuk penyimpanan persisten pada production
+- `SESSION_SECRET` dan `PIN_PEPPER` sebagai rahasia server yang berbeda
 
-### 1. Environment Variables
+## Konfigurasi
 
-Salin `.env.example` ke `.env.local`:
+Salin `.env.example` menjadi `.env.local` untuk pengembangan lokal:
 
 ```bash
 cp .env.example .env.local
 ```
 
-Konfigurasi login:
-- `ADMIN_PASSWORD`: Password admin (wajib di production)
-- `ADMIN_USERNAME`: Username admin (opsional, default `admin`)
-- `FIREBASE_SERVICE_ACCOUNT` atau `FIREBASE_PROJECT_ID` + credential lain (optional, untuk persistent storage)
+Variabel server:
 
-Tanpa Firebase, data tersimpan di memory + localStorage browser.
+| Variabel | Kegunaan |
+|---|---|
+| `ADMIN_USERNAME` | ID admin; default `admin` |
+| `ADMIN_PASSWORD` | Kredensial admin lama untuk aktivasi PIN satu kali. Hapus dari environment setelah PIN admin berhasil diaktifkan. |
+| `SESSION_SECRET` | Kunci acak yang kuat untuk menandatangani cookie sesi. Wajib dan terpisah dari PIN serta `PIN_PEPPER`. |
+| `PIN_PEPPER` | Rahasia acak server untuk memperkuat hash PIN. Harus stabil dan disimpan aman. |
+| `FIREBASE_SERVICE_ACCOUNT` atau tiga variabel Firebase terpisah | Koneksi Firestore. Wajib untuk production. |
 
-Login menggunakan satu formulir: admin memasukkan `ADMIN_USERNAME` dan `ADMIN_PASSWORD`; siswa memasukkan **ID Login** yang terlihat pada daftar siswa di dashboard admin dan PIN 4 digitnya.
+Gunakan nilai acak yang kuat dan berbeda untuk `SESSION_SECRET` serta `PIN_PEPPER`. Jangan memasukkannya ke frontend, repositori, log, atau file yang dibagikan. Kehilangan atau mengganti `PIN_PEPPER` tanpa migrasi akan membuat hash PIN yang sudah ada tidak dapat diverifikasi.
 
-### 2. Jalankan Server
+Tanpa Firestore, penyimpanan lokal menggunakan memori dan akan hilang ketika proses server berhenti. Mode tersebut hanya untuk pengembangan atau data uji, bukan production.
+
+## Kebijakan PIN
+
+Semua akun menggunakan PIN numerik. Angka nol di depan tetap menjadi bagian PIN.
+
+| Akun | Panjang PIN |
+|---|---:|
+| Murid | 4 digit |
+| Guru | 6 digit |
+| Admin | 8 digit |
+
+Backend menentukan peran berdasarkan akun yang ditemukan, bukan berdasarkan pilihan jenis akun pada halaman login. Pilihan jenis akun hanya mengatur panjang input dan keyboard numerik.
+
+PIN di-hash dengan scrypt, salt acak per akun, dan rahasia server `PIN_PEPPER`. PIN mentah tidak disimpan di `app/state`, tidak dikirim kembali pada respons data profil, dan tidak disertakan pada file ekspor daftar murid.
+
+### Aktivasi awal admin
+
+Setelah pembaruan PIN diterapkan:
+
+1. Pilih jenis akun **Admin** pada halaman login.
+2. Pada bagian **Aktivasi PIN Admin Pertama Kali**, masukkan kredensial admin lama dari `ADMIN_PASSWORD`.
+3. Tetapkan PIN admin baru tepat 8 digit.
+4. Setelah aktivasi berhasil, masuk menggunakan `ADMIN_USERNAME` dan PIN baru.
+5. Hapus `ADMIN_PASSWORD` dari environment deployment setelah memastikan PIN baru dapat digunakan.
+
+Aktivasi hanya dapat dilakukan satu kali. PIN admin berikutnya dapat diganti melalui kartu **Keamanan Akun Admin** di halaman ringkasan admin. Pergantian PIN membatalkan sesi admin pada perangkat lain.
+
+### Migrasi akun lama
+
+- **Murid:** ketika admin pertama kali membuka data setelah pembaruan, PIN lama yang valid di-hash dan kolom teksnya dihapus dari `app/state`. PIN murid tetap sama. Jika PIN lama tidak valid atau kosong, admin perlu menetapkan PIN baru melalui Edit Murid.
+- **Guru:** kata sandi lama tidak dapat dipulihkan dari hash. Admin perlu membuka Manajemen Guru, memilih Edit, lalu menetapkan PIN baru tepat 6 digit. Hash kata sandi lama dihapus ketika PIN baru disimpan.
+- **Admin:** gunakan aktivasi satu kali di atas untuk mengganti kredensial lama dengan PIN 8 digit.
+
+Admin tidak dapat melihat PIN lama. Fitur Edit hanya menerima PIN baru; kosongkan kolom PIN saat mengedit murid atau guru untuk mempertahankan PIN yang sudah aktif.
+
+## Menjalankan aplikasi
 
 ```bash
 npm start
@@ -31,32 +72,44 @@ npm start
 
 Buka http://localhost:3000.
 
+Jalankan pemeriksaan otomatis:
+
+```bash
+npm test
+```
+
+## Impor dan ekspor murid
+
+Pada detail kelas, pilih **Download Template Excel** untuk memperoleh template dengan kolom:
+
+- `nomor_absen`
+- `nama_murid`
+- `id_login`
+- `pin` (tepat 4 digit untuk akun murid)
+
+Impor menerima Excel/CSV dan memvalidasi nomor absen, ID login, serta PIN. Ekspor daftar murid tidak menyertakan PIN. Gunakan template impor hanya ketika menambahkan murid atau menetapkan PIN baru.
+
 ## Kuis dan riwayat nilai
 
-Pilih **Dashboard kuis** di sidebar untuk membuat daftar kuis kelas dengan judul, tanggal, dan durasi. Pilih **Catat nilai** pada kuis atau buka **Riwayat nilai** untuk mencatat nilai manual/per kuis, melihat rata-rata, dan memfilter kelas. Pembuatan kuis di versi lokal ini belum menjalankan asesmen interaktif untuk siswa; nilai dimasukkan oleh guru.
+Pilih **Dashboard Kuis** di sidebar untuk membuat daftar kuis kelas. Hasil dapat dicatat melalui **Catat Nilai** atau **Riwayat Nilai**. Kuis HTML dan asesmen terstruktur mengikuti batas waktu serta aturan pengumpulan yang ditangani server.
 
-## Jawaban kuis HTML saat halaman dimuat ulang
+## Jawaban kuis HTML
 
-Pada kuis kelas dan tautan token, isian `input`, `select`, dan `textarea` yang sudah ada saat halaman kuis dimuat otomatis tersimpan di perangkat murid sampai dikumpulkan. File kuis tidak perlu diubah.
+Pada kuis kelas dan tautan token, isian `input`, `select`, dan `textarea` yang sudah ada saat halaman kuis dimuat otomatis tersimpan di perangkat murid sampai dikumpulkan.
 
-Jika jawaban disimpan lewat tombol, atau soal digambar satu per satu dengan JavaScript, simpan keadaannya sendiri:
+Jika jawaban disimpan lewat tombol atau soal dibuat satu per satu dengan JavaScript:
 
 ```js
-const jawaban = window.tkaDraft?.load() || {};   // saat kuis mulai, lalu tampilkan kembali
-window.tkaDraft?.save(jawaban);                  // setiap kali jawaban berubah
+const jawaban = window.tkaDraft?.load() || {};
+window.tkaDraft?.save(jawaban);
 ```
 
 Live Session (kode 6 digit) belum menyimpan draf.
 
-## Impor siswa
+## Berbagi kuis pada jaringan lokal
 
-Di detail kelas, pilih **Unduh template Excel (.xlsx)**. Kolom: 
-omor_absen, 
-ama, pin (PIN harus 4 digit). Isi satu siswa per baris, simpan CSV UTF-8 atau Excel .xlsx, lalu pilih **Impor Excel / CSV**. Aplikasi memvalidasi nomor absen dan PIN duplikat, menampilkan pratinjau, lalu menambahkan semua baris sekaligus. CSV bisa dipakai tanpa internet; .xlsx memerlukan internet untuk memuat parser Excel dari CDN.
+Jalankan `npm start`, unggah file HTML pada Dashboard Kuis, lalu pilih **Bagikan ke Murid** dan **Buat Kode & Tautan**. Untuk perangkat lain pada Wi-Fi yang sama, gunakan alamat IPv4 komputer guru, misalnya:
 
-## Bagikan kuis di jaringan lokal
+`http://192.168.1.10:3000/join/123456`
 
-Jalankan 
-pm start, unggah file HTML pada Dashboard kuis, lalu tekan **Bagikan ke murid** dan **Buat kode & tautan**. Murid membuka tautan /join/KODE atau memasukkan kode sesi pada halaman join. Untuk perangkat lain, cari alamat IPv4 komputer guru dengan ipconfig dan gunakan http://IP-KOMPUTER:3000/join/KODE; keduanya harus pada Wi-Fi sama dan Windows Firewall perlu mengizinkan Node.js/port 3000. Sesi dan kiriman jawaban tersimpan dalam memori server; restart server menghapusnya. Jawaban yang dicatat adalah teks konten kuis (atau penanda selesai), bukan jawaban terstruktur kecuali HTML kuis mengirim protokol khusus. Gunakan hanya data demo di jaringan lokal tepercaya; server belum punya login guru atau perlindungan PIN.
-
-Alamat IPv4 komputer guru didapat dari ipconfig → Wireless LAN adapter Wi-Fi → IPv4 Address. Contoh: http://192.168.1.10:3000/join/123456; atau buka http://192.168.1.10:3000 lalu masukkan kode.
+Sesi Live Session lokal tersimpan di memori server dan akan hilang ketika proses server dimulai ulang. Gunakan hanya untuk kegiatan uji pada jaringan tepercaya.
