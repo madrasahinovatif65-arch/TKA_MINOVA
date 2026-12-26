@@ -823,25 +823,6 @@
     /* =========================================================
        7. AUTENTIKASI (LOGIN, LOGOUT, CEK SESI)
        ========================================================= */
-    function syncLoginPinMode(clearValue = true) {
-      const role = $('login-role').value;
-      const length = role === 'admin' ? 8 : role === 'teacher' ? 6 : 4;
-      const input = $('login-credential');
-      if (clearValue) input.value = '';
-      input.type = 'password';
-      const eyeButton = input.parentElement?.querySelector('.eye-toggle-btn');
-      if (eyeButton) { eyeButton.innerHTML = ICONS.eye; eyeButton.setAttribute('aria-label', 'Lihat PIN'); eyeButton.title = 'Lihat PIN'; }
-      input.inputMode = 'numeric';
-      input.maxLength = length;
-      input.pattern = '[0-9]{' + length + '}';
-      input.setAttribute('aria-label', 'PIN ' + length + ' digit');
-      input.placeholder = 'Masukkan PIN ' + length + ' digit';
-      document.querySelector('label[for="login-credential"]').textContent = 'PIN ' + length + ' Digit';
-      $('login-pin-hint').textContent = 'Gunakan PIN numerik tepat ' + length + ' digit.';
-      $('login-identifier').placeholder = role === 'student' ? 'Masukkan ID Login Murid' : role === 'teacher' ? 'Masukkan username guru' : 'Masukkan username admin';
-      $('admin-pin-setup').classList.toggle('hidden', role !== 'admin');
-    }
-
     function filterNumericInput(input, maxLength) {
       if (input) input.value = input.value.replace(/[^0-9]/g, '').slice(0, maxLength);
     }
@@ -873,6 +854,9 @@
         $('admin-bootstrap-credential').value = '';
         $('admin-bootstrap-pin').value = '';
         $('login-credential').value = '';
+        $('admin-pin-setup').classList.add('hidden');
+        $('btn-toggle-admin-pin-setup').classList.add('hidden');
+        $('btn-toggle-admin-pin-setup').setAttribute('aria-expanded', 'false');
         showToast('PIN admin berhasil diaktifkan. Silakan masuk menggunakan PIN baru.', 'success', 4500);
       } catch (err) { showToast('Aktivasi PIN admin gagal: ' + err.message, 'error'); }
       finally { setButtonLoading(button, false); }
@@ -882,9 +866,7 @@
       e.preventDefault();
       const identifier = $('login-identifier').value.trim();
       const credential = $('login-credential').value;
-      const role = $('login-role').value;
-      const requiredLength = role === 'admin' ? 8 : role === 'teacher' ? 6 : 4;
-      if (!identifier || !new RegExp('^[0-9]{' + requiredLength + '}$').test(credential)) { showToast('PIN harus tepat ' + requiredLength + ' digit angka.', 'warning'); return; }
+      if (!identifier || !/^\d{4,8}$/.test(credential)) { showToast('Masukkan ID pengguna dan PIN numerik 4–8 digit.', 'warning'); return; }
       const submitBtn = e.target.querySelector('button[type="submit"]');
       setButtonLoading(submitBtn, true, 'Memverifikasi...');
       try {
@@ -4257,14 +4239,18 @@
       initEyeButtons(document);
 
       $('form-login').addEventListener('submit', handleLogin);
-      $('login-role').addEventListener('change', () => syncLoginPinMode(true));
-      $('login-credential').addEventListener('input', () => filterNumericInput($('login-credential'), Number($('login-credential').maxLength)));
+      $('login-credential').addEventListener('input', () => filterNumericInput($('login-credential'), 8));
+      $('btn-toggle-admin-pin-setup').addEventListener('click', () => {
+        const panel = $('admin-pin-setup');
+        const expanded = panel.classList.toggle('hidden') === false;
+        $('btn-toggle-admin-pin-setup').setAttribute('aria-expanded', String(expanded));
+        if (expanded) $('admin-bootstrap-credential').focus();
+      });
       $('admin-bootstrap-pin').addEventListener('input', () => filterNumericInput($('admin-bootstrap-pin'), 8));
       $('admin-current-pin').addEventListener('input', () => filterNumericInput($('admin-current-pin'), 8));
       $('admin-new-pin').addEventListener('input', () => filterNumericInput($('admin-new-pin'), 8));
       $('form-admin-pin-change').addEventListener('submit', handleAdminPinChange);
       $('btn-initialize-admin-pin').addEventListener('click', initializeAdminPin);
-      syncLoginPinMode(false);
 
       // Toggle password visibility (delegated)
       document.addEventListener('click', (e) => {
