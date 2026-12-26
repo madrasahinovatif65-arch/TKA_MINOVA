@@ -316,7 +316,10 @@ async function handleAdminPinInitialize(req, res) {
   const reservation = await reserveLoginAttempt(req, 'admin-pin-bootstrap');
   if (!reservation) return loginReply(res, 429, null, 'Terlalu banyak percobaan aktivasi. Silakan coba lagi setelah 15 menit.', { 'Retry-After': '900' });
   if (!auth.equals(currentCredential, adminPassword())) return loginReply(res, 401, null, 'Kredensial admin lama tidak sesuai.');
-  const record = { role: 'admin', pinHash: await pinAuth.hashPin(pin, 'admin'), authVersion: nextAuthVersion(), active: true, createdAt: Date.now(), updatedAt: Date.now() };
+  const authVersion = nextAuthVersion();
+  // Validate session signing configuration before persisting the one-time admin credential.
+  auth.sign({ role: 'admin', authVersion });
+  const record = { role: 'admin', pinHash: await pinAuth.hashPin(pin, 'admin'), authVersion, active: true, createdAt: Date.now(), updatedAt: Date.now() };
   if (!await db.create(adminCredentialPath(), record)) return loginReply(res, 409, null, 'PIN admin sudah diaktifkan. Gunakan PIN admin untuk masuk.');
   await reservation.release();
   return loginReply(res, 200, { role: 'admin', name: 'Admin' }, 'PIN admin berhasil diaktifkan. Silakan masuk menggunakan PIN baru.');
