@@ -818,7 +818,13 @@
       e.preventDefault();
       const identifier = $('login-identifier').value.trim();
       const credential = $('login-credential').value;
+      const isStudentLogin = $('login-mode').value === 'student';
       if (!identifier || !credential) return;
+      if (isStudentLogin && !/^[0-9]{4}$/.test(credential)) {
+        showToast('PIN murid harus tepat 4 digit angka.', 'error');
+        $('login-credential').focus();
+        return;
+      }
 
       const submitBtn = e.target.querySelector('button[type="submit"]');
       setButtonLoading(submitBtn, true, 'Memverifikasi...');
@@ -4219,6 +4225,54 @@
     function bindAllEvents() {
       initEyeButtons(document);
 
+      const loginMode = $('login-mode');
+      const loginIdentifier = $('login-identifier');
+      const loginIdentifierLabel = $('login-identifier-label');
+      const loginIdentifierHint = $('login-identifier-hint');
+      const loginCredential = $('login-credential');
+      const loginCredentialLabel = $('login-credential-label');
+
+      const syncLoginMode = () => {
+        const isStudent = loginMode.value === 'student';
+        loginIdentifierLabel.textContent = isStudent ? 'ID Login Murid' : 'Username Admin/Guru';
+        loginIdentifier.placeholder = isStudent ? 'Masukkan ID login murid' : 'Masukkan username admin/guru';
+        loginIdentifierHint.textContent = isStudent
+          ? 'Masukkan ID login murid dan PIN 4 digit.'
+          : 'Admin/Guru menggunakan username dan kata sandi.';
+        loginCredentialLabel.textContent = isStudent ? 'PIN Murid (4 digit)' : 'Kata Sandi';
+        loginCredential.placeholder = isStudent ? 'Masukkan PIN 4 digit' : 'Masukkan kata sandi';
+        loginCredential.setAttribute('aria-label', isStudent ? 'PIN murid 4 digit' : 'Kata sandi');
+        loginCredential.inputMode = isStudent ? 'numeric' : 'text';
+
+        if (isStudent) {
+          loginCredential.setAttribute('pattern', '[0-9]{4}');
+          loginCredential.minLength = 4;
+          loginCredential.maxLength = 4;
+        } else {
+          loginCredential.removeAttribute('pattern');
+          loginCredential.removeAttribute('minlength');
+          loginCredential.removeAttribute('maxlength');
+        }
+      };
+
+      loginMode.addEventListener('change', () => {
+        loginCredential.value = '';
+        syncLoginMode();
+      });
+
+      loginCredential.addEventListener('input', () => {
+        if (loginMode.value !== 'student') return;
+        const raw = loginCredential.value;
+        const caret = loginCredential.selectionStart ?? raw.length;
+        const sanitized = raw.replace(/[^0-9]/g, '').slice(0, 4);
+        if (raw === sanitized) return;
+        const digitsBeforeCaret = raw.slice(0, caret).replace(/[^0-9]/g, '').length;
+        loginCredential.value = sanitized;
+        const nextCaret = Math.min(digitsBeforeCaret, sanitized.length);
+        loginCredential.setSelectionRange(nextCaret, nextCaret);
+      });
+
+      syncLoginMode();
       $('form-login').addEventListener('submit', handleLogin);
 
       // Toggle password visibility (delegated)
