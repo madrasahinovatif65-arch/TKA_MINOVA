@@ -477,7 +477,22 @@ async function handler(req, res) {
       return reply(res, 200, { ok: true }, { 'Set-Cookie': clearSession() });
     }
 
-    const me = session(req);
+    const me = await currentSession(req);
+    if (pathname === '/api/admin/pin') {
+      if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
+      if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
+      const body = await readJson(req);
+      const currentPin = typeof body?.currentPin === 'string' ? body.currentPin : '';
+      const newPin = typeof body?.newPin === 'string' ? body.newPin : '';
+      const record = await db.get(adminCredentialPath());
+      if (!record?.pinHash || !(await pinAuth.verifyPin(currentPin, record.pinHash, 'admin'))) return reply(res, 401, { error: 'PIN admin saat ini tidak sesuai.' });
+      if (!pinAuth.isValidPin(newPin, 'admin')) return reply(res, 400, { error: 'PIN admin baru harus tepat 8 digit angka.' });
+      record.pinHash = await pinAuth.hashPin(newPin, 'admin');
+      record.authVersion = (record.authVersion || 0) + 1;
+      record.updatedAt = Date.now();
+      await db.set(adminCredentialPath(), record);
+      return reply(res, 200, { ok: true }, { 'Set-Cookie': setSession(auth.sign({ ...me, authVersion: record.authVersion }), auth.TTL) });
+    }
     if (pathname === '/api/me') {
       return me ? reply(res, 200, me) : reply(res, 401, { error: 'Belum masuk.' });
     }
@@ -523,6 +538,7 @@ async function handler(req, res) {
         return reply(res, 200, { deleted: true, id: teacher.id });
       }
       const body = await readJson(req);
+      const wasActive = teacher.active !== false;
       if (body.active !== undefined) teacher.active = body.active === true;
       if (body.name !== undefined) {
         const name = String(body.name).trim().slice(0, 100);
@@ -537,7 +553,7 @@ async function handler(req, res) {
         try { teacher.pinHash = await teacherAuth.hashPin(String(body.pin)); teacher.authVersion = (teacher.authVersion || 0) + 1; }
         catch (error) { return reply(res, 400, { error: error.message }); }
       }
-      if (body.active !== undefined && teacher.active !== (body.active === true)) teacher.authVersion = (teacher.authVersion || 0) + 1;
+      if (body.active !== undefined && wasActive !== teacher.active) teacher.authVersion = (teacher.authVersion || 0) + 1;
       teacher.updatedAt = Date.now();
       await db.set(teacherPath(teacher.id), teacher);
       return reply(res, 200, { teacher: { id: teacher.id, username: teacher.username, name: teacher.name, active: teacher.active !== false, assignments: teacher.assignments || [] } });
