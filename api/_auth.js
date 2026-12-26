@@ -8,7 +8,11 @@ const TTL = 8 * 60 * 60 * 1000;
 
 function secret() {
   const value = process.env.SESSION_SECRET;
-  if (value) return value;
+  if (value) {
+    if (process.env.VERCEL && value.length < 32) throw Error('SESSION_SECRET harus memiliki minimal 32 karakter acak di production.');
+    if (process.env.PIN_PEPPER && value === process.env.PIN_PEPPER) throw Error('SESSION_SECRET dan PIN_PEPPER harus berbeda.');
+    return value;
+  }
   // Local dev only; a deployed function must configure a real secret.
   if (!process.env.VERCEL) return 'tka-minova-local-dev-secret';
   throw Error('SESSION_SECRET must be set independently of account PINs.');
