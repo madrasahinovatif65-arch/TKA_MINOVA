@@ -42,7 +42,7 @@
           <button type="submit" class="btn btn-primary btn-full">Masuk</button>
         </form>
 
-        <button id="btn-toggle-admin-pin-setup" type="button" class="btn btn-soft btn-sm btn-full" aria-expanded="false" aria-controls="admin-pin-setup" style="margin-top:12px;">Aktivasi PIN Admin Pertama Kali</button>
+        <button id="btn-toggle-admin-pin-setup" type="button" class="btn btn-soft btn-sm btn-full hidden" aria-expanded="false" aria-controls="admin-pin-setup" style="margin-top:12px;">Aktivasi PIN Admin Pertama Kali</button>
         <div id="admin-pin-setup" class="card hidden" style="margin-top:12px;">
           <div class="card-title">Aktivasi PIN Admin Pertama Kali</div>
           <p class="form-hint">Hanya diperlukan sekali setelah pembaruan. Gunakan kredensial admin lama untuk menetapkan PIN admin 8 digit.</p>
@@ -186,26 +186,6 @@
             </div>
           </div>
 
-          <div class="card" style="margin-top:16px; max-width:560px;">
-            <div class="card-header">
-              <div>
-                <div class="card-title">Keamanan Akun Admin</div>
-                <div class="card-subtitle">Ganti PIN admin 8 digit. Perangkat lain akan diminta login kembali.</div>
-              </div>
-            </div>
-            <form id="form-admin-pin-change">
-              <div class="form-group">
-                <label for="admin-current-pin">PIN Admin Saat Ini</label>
-                <input id="admin-current-pin" type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" class="form-control mono" required autocomplete="current-password" />
-              </div>
-              <div class="form-group">
-                <label for="admin-new-pin">PIN Admin Baru</label>
-                <input id="admin-new-pin" type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" class="form-control mono" required autocomplete="new-password" />
-              </div>
-              <button type="submit" id="btn-change-admin-pin" class="btn btn-outline">Ganti PIN Admin</button>
-            </form>
-          </div>
-
           <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap:16px;">
             <div class="card">
               <div class="card-header">
@@ -231,6 +211,26 @@
                 Belum memuat data.
               </p>
             </div>
+          </div>
+
+          <div class="card admin-security-card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Keamanan Akun Admin</div>
+                <div class="card-subtitle">Ganti PIN admin 8 digit. Perangkat lain akan diminta login kembali.</div>
+              </div>
+            </div>
+            <form id="form-admin-pin-change">
+              <div class="form-group">
+                <label for="admin-current-pin">PIN Admin Saat Ini</label>
+                <input id="admin-current-pin" type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" class="form-control mono" required autocomplete="current-password" />
+              </div>
+              <div class="form-group">
+                <label for="admin-new-pin">PIN Admin Baru</label>
+                <input id="admin-new-pin" type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" class="form-control mono" required autocomplete="new-password" />
+              </div>
+              <button type="submit" id="btn-change-admin-pin" class="btn btn-outline">Ganti PIN Admin</button>
+            </form>
           </div>
         </div>
 
