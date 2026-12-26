@@ -2,6 +2,7 @@
 // Structured quiz mode: validation, grading, key secrecy, token flow, essay grading.
 process.env.ADMIN_PASSWORD = 'rahasia-admin';
 process.env.SESSION_SECRET = 'selfcheck-secret';
+process.env.PIN_PEPPER = 'structured-selfcheck-pin-pepper';
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
 delete process.env.FIREBASE_PROJECT_ID;
 
