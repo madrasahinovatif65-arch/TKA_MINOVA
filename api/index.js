@@ -487,6 +487,12 @@ async function handler(req, res) {
   const url = new URL(req.url, 'http://localhost');
   const pathname = url.searchParams.has('path') ? '/api/' + url.searchParams.get('path') : url.pathname;
   try {
+    if (pathname === '/api/admin/pin/status') {
+      ensurePersistentAuthStore();
+      if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
+      const adminCredential = await db.get(adminCredentialPath());
+      return reply(res, 200, { initialized: Boolean(adminCredential?.pinHash) });
+    }
     if (pathname === '/api/admin/pin/initialize') return await handleAdminPinInitialize(req, res);
     if (pathname === '/api/login') return await handleLogin(req, res);
 
