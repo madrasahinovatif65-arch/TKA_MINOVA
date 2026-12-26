@@ -12,7 +12,7 @@ const status = (url) => new Promise((resolve) => {
 
 (async () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  assert.match(html, /id="btn-toggle-admin-pin-setup"[^>]*class="[^"]*\\bhidden\\b/,
+  assert.match(html, /id="btn-toggle-admin-pin-setup"[^>]*class="[^"]*\bhidden\b/,
     'one-time admin activation control is hidden until the API confirms it is needed');
   const overviewStart = html.indexOf('id="section-overview"');
   const securityCard = html.indexOf('class="card admin-security-card"');
