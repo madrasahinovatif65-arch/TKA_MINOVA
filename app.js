@@ -4231,6 +4231,7 @@
       const loginIdentifierHint = $('login-identifier-hint');
       const loginCredential = $('login-credential');
       const loginCredentialLabel = $('login-credential-label');
+      const loginCredentialToggle = document.querySelector('[data-toggle-password="login-credential"]');
 
       const syncLoginMode = () => {
         const isStudent = loginMode.value === 'student';
@@ -4243,6 +4244,12 @@
         loginCredential.placeholder = isStudent ? 'Masukkan PIN 4 digit' : 'Masukkan kata sandi';
         loginCredential.setAttribute('aria-label', isStudent ? 'PIN murid 4 digit' : 'Kata sandi');
         loginCredential.inputMode = isStudent ? 'numeric' : 'text';
+        loginCredential.type = 'password';
+        if (loginCredentialToggle) {
+          loginCredentialToggle.innerHTML = ICONS.eye;
+          loginCredentialToggle.setAttribute('aria-label', isStudent ? 'Lihat PIN' : 'Lihat kata sandi');
+          loginCredentialToggle.setAttribute('title', isStudent ? 'Lihat PIN' : 'Lihat kata sandi');
+        }
 
         if (isStudent) {
           loginCredential.setAttribute('pattern', '[0-9]{4}');
