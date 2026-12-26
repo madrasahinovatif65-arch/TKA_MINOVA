@@ -646,7 +646,8 @@
             classId: c.id,
             number: Number(st.number ?? st.studentNumber ?? 0),
             name: String(st.name || ''),
-            pin: String(st.pin ?? '')
+            pin: String(st.pin ?? ''),
+            pinConfigured: st.pinConfigured === true
           });
         });
       });
@@ -800,7 +801,7 @@
       setButtonLoading(btn, true, 'Menyimpan...');
       try {
         await ApiClient.putData(payload);
-        APP.data.students.forEach((student) => { delete student.pin; });
+        APP.data.students.forEach((student) => { if (student.pin) student.pinConfigured = true; delete student.pin; });
         renderStudents();
         markClean();
         if (!silent) showToast('Seluruh perubahan berhasil disimpan ke server.', 'success');
@@ -840,6 +841,22 @@
 
     function filterNumericInput(input, maxLength) {
       if (input) input.value = input.value.replace(/[^0-9]/g, '').slice(0, maxLength);
+    }
+
+    async function handleAdminPinChange(event) {
+      event.preventDefault();
+      const currentPin = $('admin-current-pin').value;
+      const newPin = $('admin-new-pin').value;
+      if (!/^\\d{8}$/.test(currentPin) || !/^\\d{8}$/.test(newPin)) { showToast('PIN admin harus tepat 8 digit angka.', 'warning'); return; }
+      const button = $('btn-change-admin-pin');
+      setButtonLoading(button, true, 'Mengubah...');
+      try {
+        await ApiClient.updateAdminPin(currentPin, newPin);
+        $('admin-current-pin').value = '';
+        $('admin-new-pin').value = '';
+        showToast('PIN admin berhasil diganti. Sesi di perangkat lain telah dicabut.', 'success');
+      } catch (err) { showToast('Gagal mengganti PIN admin: ' + err.message, 'error'); }
+      finally { setButtonLoading(button, false); }
     }
 
     async function initializeAdminPin() {
@@ -1360,7 +1377,7 @@
                 <button class="btn-icon" title="Salin ID Login" aria-label="Salin ID Login" data-copy-login-id="${esc(s.id)}">${ICONS.copy}</button>
               </div>
             </td>
-            <td><span class="pin-value">Tersimpan aman</span></td>
+            <td><span class="pin-value">${s.pinConfigured ? 'Tersimpan aman' : 'Belum diatur'}</span></td>
             <td style="text-align:right;">
               <button class="btn-icon" title="Edit Murid" aria-label="Edit Murid" data-edit-student="${esc(s.id)}">${ICONS.edit}</button>
               <button class="btn-icon danger" title="Hapus Murid" aria-label="Hapus Murid" data-delete-student="${esc(s.id)}">${ICONS.trash}</button>
@@ -1432,6 +1449,7 @@
           stu.name = name;
           if (pin) stu.pin = pin;
           else delete stu.pin;
+          stu.pinConfigured = Boolean(pin) || stu.pinConfigured === true;
           showToast(pin ? 'Data murid dan PIN diperbarui.' : 'Data murid diperbarui.', 'success');
         }
       } else {
@@ -1440,7 +1458,8 @@
           classId: APP.selectedClassId,
           number,
           name,
-          pin
+          pin,
+          pinConfigured: Boolean(pin)
         });
         showToast('Murid berhasil ditambahkan.', 'success');
       }
@@ -4249,6 +4268,9 @@
       $('login-role').addEventListener('change', () => syncLoginPinMode(true));
       $('login-credential').addEventListener('input', () => filterNumericInput($('login-credential'), Number($('login-credential').maxLength)));
       $('admin-bootstrap-pin').addEventListener('input', () => filterNumericInput($('admin-bootstrap-pin'), 8));
+      $('admin-current-pin').addEventListener('input', () => filterNumericInput($('admin-current-pin'), 8));
+      $('admin-new-pin').addEventListener('input', () => filterNumericInput($('admin-new-pin'), 8));
+      $('form-admin-pin-change').addEventListener('submit', handleAdminPinChange);
       $('btn-initialize-admin-pin').addEventListener('click', initializeAdminPin);
       syncLoginPinMode(false);
 
