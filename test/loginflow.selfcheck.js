@@ -3,7 +3,7 @@
 // Usage: node test/loginflow.selfcheck.js [baseUrl] [adminPassword] [adminUsername]
 const assert = require('node:assert');
 const base = process.argv[2] || 'http://127.0.0.1:3055';
-const adminPassword = process.argv[3] || 'admin';
+const adminBootstrapCredential = process.argv[3] || 'admin';
 const adminUsername = process.argv[4] || process.env.ADMIN_USERNAME || 'admin';
 
 function client() {
@@ -33,7 +33,9 @@ function client() {
   const badAdmin = await admin('/api/login', { method: 'POST', body: { identifier: adminUsername, credential: 'salah-sekali' } });
   assert.strictEqual(badAdmin.status, 401, 'wrong admin password rejected');
 
-  const okAdmin = await admin('/api/login', { method: 'POST', body: { identifier: adminUsername, credential: adminPassword } });
+  const initialized = await admin('/api/admin/pin/initialize', { method: 'POST', body: { currentCredential: adminBootstrapCredential, pin: '87654321' } });
+  assert.strictEqual(initialized.status, 200, 'admin PIN initialized');
+  const okAdmin = await admin('/api/login', { method: 'POST', body: { identifier: adminUsername, credential: '87654321' } });
   assert.strictEqual(okAdmin.status, 200, 'admin login works');
   assert.strictEqual(okAdmin.data.success, true);
   assert.strictEqual(okAdmin.data.data.role, 'admin');
