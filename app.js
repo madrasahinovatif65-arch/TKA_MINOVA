@@ -4246,6 +4246,11 @@
       initEyeButtons(document);
 
       $('form-login').addEventListener('submit', handleLogin);
+      $('login-role').addEventListener('change', () => syncLoginPinMode(true));
+      $('login-credential').addEventListener('input', () => filterNumericInput($('login-credential'), Number($('login-credential').maxLength)));
+      $('admin-bootstrap-pin').addEventListener('input', () => filterNumericInput($('admin-bootstrap-pin'), 8));
+      $('btn-initialize-admin-pin').addEventListener('click', initializeAdminPin);
+      syncLoginPinMode(false);
 
       // Toggle password visibility (delegated)
       document.addEventListener('click', (e) => {
@@ -4384,6 +4389,9 @@
       $('file-import-class-students').addEventListener('change', (e) => importClassRosterFile(e.target.files?.[0]));
       $('btn-add-student').addEventListener('click', () => openStudentModal(null));
       $('form-student').addEventListener('submit', saveStudent);
+      $('student-form-pin').addEventListener('input', () => filterNumericInput($('student-form-pin'), 4));
+      $('teacher-form-pin').addEventListener('input', () => filterNumericInput($('teacher-form-pin'), 6));
+      $('teacher-edit-pin').addEventListener('input', () => filterNumericInput($('teacher-edit-pin'), 6));
       $('btn-generate-pin').addEventListener('click', () => {
         const values = new Uint32Array(1);
         crypto.getRandomValues(values);
