@@ -193,6 +193,26 @@
             </div>
           </div>
 
+          <div class="card" style="margin-top:16px; max-width:560px;">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Keamanan Akun Admin</div>
+                <div class="card-subtitle">Ganti PIN admin 8 digit. Perangkat lain akan diminta login kembali.</div>
+              </div>
+            </div>
+            <form id="form-admin-pin-change">
+              <div class="form-group">
+                <label for="admin-current-pin">PIN Admin Saat Ini</label>
+                <input id="admin-current-pin" type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" class="form-control mono" required autocomplete="current-password" />
+              </div>
+              <div class="form-group">
+                <label for="admin-new-pin">PIN Admin Baru</label>
+                <input id="admin-new-pin" type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" class="form-control mono" required autocomplete="new-password" />
+              </div>
+              <button type="submit" id="btn-change-admin-pin" class="btn btn-outline">Ganti PIN Admin</button>
+            </form>
+          </div>
+
           <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap:16px;">
             <div class="card">
               <div class="card-header">
@@ -224,7 +244,7 @@
         <!-- ================= SECTION: CLASSES & STUDENTS ================= -->
         <div id="section-classes" class="admin-section hidden">
           <div class="alert alert-warning">
-            <strong>Peringatan PIN Lokal:</strong> Sesuai dokumentasi backend, PIN murid (4 digit) tersimpan dalam bentuk <em>plain text</em> untuk keperluan akses lokal. Jaga kerahasiaan layar saat menampilkan PIN di depan kelas.
+            <strong>Perlindungan PIN:</strong> PIN murid tidak ditampilkan atau dikirim dalam data profil. Server hanya menyimpan hash PIN; gunakan fitur Edit untuk menetapkan PIN baru.
           </div>
 
           <div class="two-col-grid">
