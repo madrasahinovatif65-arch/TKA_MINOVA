@@ -66,4 +66,9 @@ assert.equal(serialized.grades[0].quizId, 'q1');
 const html = context.normalizeAdminData({ quizzes: [{ id: 'html1', classId: 'c1', title: 'HTML', published: true, hasHtml: true }] });
 assert.equal(context.serializeAdminData(html).quizzes[0].hasHtml, true);
 assert.equal(context.serializeAdminData(html).quizzes[0].html, undefined);
+// Jembatan draf kuis HTML: posisi sisipan dan isian murid tidak bisa keluar dari tag script.
+const bridged = context.withDraftBridge('<!DOCTYPE html><html><head><title>K</title></head><body><header></header></body></html>', { state: '</script><b>' });
+assert.ok(bridged.startsWith('<!DOCTYPE html><html><head><script>'));
+assert.equal(bridged.match(/<\/script>/g).length, 1);
+assert.ok(context.withDraftBridge('<!doctype html><header>x</header>', {}).startsWith('<!doctype html><script>'));
 console.log('self-check passed: frontend adapter preserves roster, quizzes, option keys, sessions, grades, and HTML references');

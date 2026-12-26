@@ -3277,7 +3277,7 @@
       switchView('quiz-runner');
 
       if (isHtml) {
-        $('runner-html-iframe').srcdoc = cfg.quiz.htmlContent || '<p style="font-family:sans-serif; padding:24px;">Konten HTML kuis belum tersedia.</p>';
+        $('runner-html-iframe').srcdoc = withDraftBridge(cfg.quiz.htmlContent || '<p style="font-family:sans-serif; padding:24px;">Konten HTML kuis belum tersedia.</p>', APP.runner.answers);
       } else {
         renderRunnerStructured();
       }
@@ -3452,6 +3452,58 @@
 
     function clearDraft(key) {
       try { localStorage.removeItem(key); } catch { /* penyimpanan diblokir */ }
+    }
+
+    // Dijalankan DI DALAM bingkai kuis HTML, jadi tidak boleh memakai apa pun di luar fungsi ini.
+    // Bingkai terisolasi tidak punya localStorage; isian dititipkan ke halaman induk.
+    // shortcut: hanya kolom yang sudah ada saat halaman dimuat; soal yang digambar belakangan memakai window.tkaDraft.
+    function htmlDraftBridge(saved) {
+      const fields = saved.fields || {};
+      let state = saved.state ?? null;
+      let initial = [];
+      const send = () => parent.postMessage({ type: 'tka-draft', draft: { fields, state } }, '*');
+      window.tkaDraft = { load: () => state, save: (value) => { state = value; send(); } };
+      const isToggle = (el) => el.type === 'radio' || el.type === 'checkbox';
+      const read = (el) => isToggle(el) ? el.checked : el.multiple ? [...el.selectedOptions].map((o) => o.value) : el.value;
+      const record = () => {
+        if (!initial.length) return;
+        initial.forEach(([key, el]) => { if (el.isConnected) fields[key] = read(el); });
+        send();
+      };
+      document.addEventListener('input', record, true);
+      document.addEventListener('change', record, true);
+      // Setelah 'load', agar penangan milik kuis sudah terpasang saat isian dipulihkan.
+      window.addEventListener('load', () => setTimeout(() => {
+        const seen = {};
+        initial = [...document.querySelectorAll('input,select,textarea')]
+          .filter((el) => !/^(password|file|hidden|submit|button|reset|image)$/.test(el.type))
+          .map((el) => {
+            const base = [el.type, el.name || el.id, isToggle(el) ? el.value : ''].join('|');
+            seen[base] = (seen[base] || 0) + 1;
+            return [`${base}|${seen[base]}`, el];
+          });
+        const restore = initial.filter(([key]) => key in fields).map(([key, el]) => [el, fields[key]]);
+        restore.forEach(([el, value]) => {
+          if (isToggle(el)) {
+            // click() juga memicu onclick/onchange milik kuis.
+            if (el.checked !== value && (value || el.type === 'checkbox')) el.click();
+            return;
+          }
+          if (JSON.stringify(read(el)) === JSON.stringify(value)) return;
+          if (el.multiple) [...el.options].forEach((o) => { o.selected = value.includes(o.value); });
+          else el.value = value;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+      }, 0));
+    }
+
+    function withDraftBridge(html, saved) {
+      const script = `<script>(${htmlDraftBridge})(${JSON.stringify(saved).replace(/</g, '\\u003c')})</script>`;
+      // Disisipkan setelah <head> atau doctype supaya halaman tidak jatuh ke quirks mode.
+      const anchor = /<head(\s[^>]*)?>/i.exec(html) || /<!doctype[^>]*>/i.exec(html);
+      const at = anchor ? anchor.index + anchor[0].length : 0;
+      return html.slice(0, at) + script + html.slice(at);
     }
 
     function scheduleRunnerAutosave() {
@@ -4771,6 +4823,13 @@
 
         const runnerFrame = $('runner-html-iframe');
         if (APP.runner.active && APP.runner.quiz?.mode === 'html' && runnerFrame && event.source === runnerFrame.contentWindow) {
+          if (msg.type === 'tka-draft') {
+            if (msg.draft && typeof msg.draft === 'object' && JSON.stringify(msg.draft).length <= 200000) {
+              APP.runner.answers = msg.draft;
+              scheduleRunnerAutosave();
+            }
+            return;
+          }
           if (msg.type === 'TKA_QUIZ_SUBMIT' || msg.type === 'QUIZ_SUBMIT' || msg.type === 'tka-submit') {
             const extra = {};
             if (msg.result !== undefined) extra.result = msg.result;

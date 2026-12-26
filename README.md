@@ -35,6 +35,19 @@ Buka http://localhost:3000.
 
 Pilih **Dashboard kuis** di sidebar untuk membuat daftar kuis kelas dengan judul, tanggal, dan durasi. Pilih **Catat nilai** pada kuis atau buka **Riwayat nilai** untuk mencatat nilai manual/per kuis, melihat rata-rata, dan memfilter kelas. Pembuatan kuis di versi lokal ini belum menjalankan asesmen interaktif untuk siswa; nilai dimasukkan oleh guru.
 
+## Jawaban kuis HTML saat halaman dimuat ulang
+
+Pada kuis kelas dan tautan token, isian `input`, `select`, dan `textarea` yang sudah ada saat halaman kuis dimuat otomatis tersimpan di perangkat murid sampai dikumpulkan. File kuis tidak perlu diubah.
+
+Jika jawaban disimpan lewat tombol, atau soal digambar satu per satu dengan JavaScript, simpan keadaannya sendiri:
+
+```js
+const jawaban = window.tkaDraft?.load() || {};   // saat kuis mulai, lalu tampilkan kembali
+window.tkaDraft?.save(jawaban);                  // setiap kali jawaban berubah
+```
+
+Live Session (kode 6 digit) belum menyimpan draf.
+
 ## Impor siswa
 
 Di detail kelas, pilih **Unduh template Excel (.xlsx)**. Kolom: 
