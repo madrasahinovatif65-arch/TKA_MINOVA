@@ -5,7 +5,7 @@
   "description": "Aplikasi manajemen kelas lokal TKA MINOVa",
   "scripts": {
     "start": "node server.js",
-    "test": "node test/auth.selfcheck.js && node test/html-assessment.selfcheck.js && node test/assessment-runtime.selfcheck.js && node test/teacher-auth.selfcheck.js && node test/login-rate-limit.selfcheck.js && node test/security-api.selfcheck.js && node test/responsive-ui.selfcheck.js && node test/static.selfcheck.js"
+    "test": "node test/auth.selfcheck.js && node test/html-assessment.selfcheck.js && node test/assessment-runtime.selfcheck.js && node test/teacher-auth.selfcheck.js && node test/login-rate-limit.selfcheck.js && node test/security-api.selfcheck.js && node test/responsive-ui.selfcheck.js && node test/static.selfcheck.js && node test/token.selfcheck.js && node test/api.selfcheck.js && node test/firestore.selfcheck.js && node test/frontend-adapter.selfcheck.js && node test/structured.selfcheck.js"
   },
   "engines": {
     "node": "22.x"
