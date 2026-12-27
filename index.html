@@ -1264,8 +1264,10 @@
       <div class="modal-body">
         <div class="form-row">
           <div class="form-group">
-            <label for="assessment-import-class">Kelas Tujuan</label>
-            <select id="assessment-import-class" class="form-control" required></select>
+            <label id="assessment-import-class-label">Kelas Tujuan</label>
+            <p class="form-hint" style="margin:0 0 8px;">Centang satu atau beberapa kelas. Setiap kelas akan menerima Draft asesmen tersendiri.</p>
+            <div id="assessment-import-class-list" role="group" aria-labelledby="assessment-import-class-label" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:8px;"></div>
+            <div id="assessment-import-class-selection-count" class="form-hint" aria-live="polite" style="margin-top:6px;">0 kelas dipilih</div>
           </div>
           <div class="form-group">
             <label for="assessment-import-filename">Nama Berkas (opsional)</label>
