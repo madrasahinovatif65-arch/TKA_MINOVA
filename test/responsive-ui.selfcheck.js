@@ -57,6 +57,7 @@ assert.ok(app.includes('if (state.previewOnly || !state.assessment?.id) return;'
 assert.ok(app.includes("switchView(state.returnView || 'admin')"), 'closing preview must return to the admin editor');
 assert.ok(app.includes('data-start-student-assessment') && app.includes('handleStartStudentAssessment'), 'published MINOVA assessment cards must open the new runner');
 assert.ok(app.includes('<span class="badge badge-primary">Kuis</span>') && app.includes('Asesmen MINOVA'), 'quiz cards must be distinguishable from MINOVA assessment cards without an archive label');
+assert.ok(app.includes('const legacyArchived = Boolean(q.archivedAt || q.archived_at || q.archived === true || q.isArchived === true || q.status === \'archived\')') && app.includes("status: legacyArchived ? 'draft'"), 'legacy archived quiz records must normalize as ordinary drafts in the admin list');
 console.log('self-check passed: HTML import -> parsed interactive preview -> MINOVA student runner routing');
 
 assert.ok(app.includes("if (!state.active || state.previewOnly || state.submitting || state.submitted) return;"), 'admin preview must never submit answers');
