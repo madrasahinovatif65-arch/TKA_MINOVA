@@ -2513,32 +2513,6 @@
       }
     }
 
-    function previewInspectedHtmlAssessment() {
-      const config = APP.adminHtmlAssessmentPreview;
-      if (!config || !Array.isArray(config.questions) || !config.questions.length) {
-        showToast('Periksa file terlebih dahulu hingga status VALID.', 'warning');
-        return;
-      }
-      if (APP.assessmentRunner.timer) clearInterval(APP.assessmentRunner.timer);
-      const assessment = JSON.parse(JSON.stringify(config));
-      APP.assessmentRunner = {
-        active: true, previewOnly: true, showAnswerKey: true, returnView: 'admin',
-        returnModal: 'modal-assessment-import', assessment, answers: {}, markedDoubt: [],
-        currentIndex: 0, deadline: null, timer: null, submitting: false, submitted: false
-      };
-      const subject = assessment.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia';
-      $('assessment-runner-title').textContent = 'Pratinjau + Kunci — ' + (assessment.title || 'Asesmen MINOVA');
-      $('assessment-runner-meta').textContent = subject + ' • Kelas ' + (assessment.grade || 6) + ' • ' + assessment.questions.length + ' soal • Khusus admin';
-      $('assessment-runner-timer-pill').classList.add('hidden');
-      $('assessment-runner-exit').textContent = 'Kembali ke Editor HTML';
-      $('assessment-runner-result').classList.add('hidden');
-      $('assessment-runner-content').classList.remove('hidden');
-      $('assessment-runner-time-alert').classList.add('hidden');
-      closeModal('modal-assessment-import');
-      switchView('assessment-runner');
-      renderAssessmentQuestion();
-    }
-
     function renderAssessmentAnswerKeyPreview(config) {
       const questions = Array.isArray(config?.questions) ? config.questions : [];
       if (!questions.length) return '<div class="alert alert-info">Kunci jawaban tidak tersedia.</div>';
@@ -2734,7 +2708,7 @@
       if (APP.assessmentRunner.timer) clearInterval(APP.assessmentRunner.timer);
       const assessment = JSON.parse(JSON.stringify(config));
       APP.assessmentRunner = {
-        active: true, previewOnly: true, returnView: 'admin',
+        active: true, previewOnly: true, showAnswerKey: true, returnView: 'admin',
         returnModal: 'modal-assessment-import', assessment, answers: {}, markedDoubt: [],
         currentIndex: 0, deadline: null, timer: null, submitting: false, submitted: false
       };
@@ -2742,7 +2716,7 @@
       $('assessment-runner-title').textContent = 'Pratinjau + Kunci — ' + (assessment.title || 'Asesmen MINOVA');
       $('assessment-runner-meta').textContent = subject + ' • Kelas ' + (assessment.grade || 6) + ' • ' + assessment.questions.length + ' soal • Mode pratinjau';
       $('assessment-runner-timer-pill').classList.add('hidden');
-      $('assessment-runner-exit').textContent = 'Kembali ke Editor HTML';
+      $('assessment-runner-exit').textContent = 'Kembali ke Impor Asesmen';
       $('assessment-runner-result').classList.add('hidden');
       $('assessment-runner-content').classList.remove('hidden');
       $('assessment-runner-time-alert').classList.add('hidden');
