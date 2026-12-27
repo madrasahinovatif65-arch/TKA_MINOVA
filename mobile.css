@@ -176,6 +176,40 @@ textarea.form-control { min-height: 92px; }
   .assessment-footer-right { flex-direction: column; }
 }
 
+/* Matriks soal CATEGORY: gulir di dalam pembungkus, bukan di halaman. */
+.category-matrix-wrap { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+.category-matrix { width: 100%; border-collapse: collapse; }
+.category-matrix th,
+.category-matrix td {
+  border: 1px solid rgba(100, 116, 139, .3);
+  padding: 8px;
+  text-align: center;
+  vertical-align: middle;
+  white-space: normal;
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 14px;
+}
+.category-matrix th:first-child { min-width: 140px; text-align: left; overflow-wrap: anywhere; }
+.category-matrix tbody th { font-weight: 500; line-height: 1.5; }
+.category-matrix td { min-width: 56px; padding: 0; }
+.category-matrix td label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  margin: 0;
+  cursor: pointer;
+}
+.category-matrix input { width: 20px; height: 20px; margin: 0; }
+@media (max-width: 640px) {
+  .category-matrix th,
+  .category-matrix td { font-size: 13px; }
+  .category-matrix th { padding: 6px; }
+  .category-matrix th:first-child { min-width: 120px; }
+  .category-matrix td { min-width: 48px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     scroll-behavior: auto !important;
