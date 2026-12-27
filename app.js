@@ -18,8 +18,8 @@
       classes: 'Manajemen Kelas & Murid',
       sessions: 'Absensi Pertemuan',
       grades: 'Buku Nilai Murid',
-      quizzes: 'Manajemen Kuis & Token',
-      attempts: 'Hasil Pengerjaan Kuis',
+      quizzes: 'Manajemen Asesmen',
+      attempts: 'Riwayat Kuis Arsip',
       teachers: 'Manajemen Akun Guru Mapel',
       'assessment-results': 'Hasil & Analisis Asesmen MINOVA',
       live: 'Manajemen Live Session (6 Digit)'
@@ -2093,8 +2093,12 @@
     }
 
     async function openQuizModal(mode = 'structured', quizId = null) {
+      if (!quizId && mode === 'structured') {
+        openAssessmentBuilder();
+        return;
+      }
       if (APP.data.classes.length === 0) {
-        showToast('Tambahkan minimal satu kelas sebelum membuat kuis.', 'warning');
+        showToast('Tambahkan minimal satu kelas sebelum mengimpor konten HTML.', 'warning');
         return;
       }
       populateClassDropdowns();
@@ -2102,8 +2106,10 @@
       const resolvedMode = editing ? editing.mode : mode;
 
       $('modal-quiz-title').textContent = editing
-        ? `Edit Kuis Lama (${resolvedMode === 'html' ? 'HTML Interaktif' : 'Terstruktur'})`
-        : `Buat Kuis Lama (${resolvedMode === 'html' ? 'HTML Interaktif' : 'Terstruktur'})`;
+        ? `Edit Kuis Arsip (${resolvedMode === 'html' ? 'HTML Interaktif' : 'Terstruktur'})`
+        : 'Impor Konten HTML';
+      const legacySubmitButton = $('form-quiz').querySelector('button[type="submit"]');
+      if (legacySubmitButton) legacySubmitButton.textContent = editing ? 'Simpan Perubahan Arsip' : 'Simpan Konten HTML';
       $('quiz-edit-id').value = editing ? editing.id : '';
       $('quiz-form-mode').value = resolvedMode;
       $('quiz-form-title').value = editing ? editing.title : '';
@@ -4143,7 +4149,7 @@
     async function loadTeacherPortal() {
       $('teacher-portal-identity').textContent = APP.teacherProfile?.name || 'Guru Mapel';
       $('teacher-assessments-grid').innerHTML = '<div class="alert alert-info">Memuat asesmen yang ditugaskan...</div>';
-      $('teacher-results-content').innerHTML = '<div class="empty-state">Pilih asesmen dari menu Manajemen Kuis untuk melihat analisis.</div>';
+      $('teacher-results-content').innerHTML = '<div class="empty-state">Pilih asesmen dari menu Manajemen Asesmen untuk melihat analisis.</div>';
       const [assessmentResult, classResult, attendanceResult] = await Promise.allSettled([
         ApiClient.listHtmlAssessments(), ApiClient.getTeacherClasses(), ApiClient.getTeacherAttendanceSessions()
       ]);
@@ -4599,7 +4605,7 @@
         return;
       }
       container.innerHTML = state.questions.map((question, index) => {
-        const typeLabel = question.type === 'MCQ' ? 'Pilihan Ganda' : question.type === 'MCMA' ? 'Pilihan Ganda Kompleks' : 'Kategori';
+        const typeLabel = question.type === 'MCQ' ? 'Pilihan Ganda' : question.type === 'MCMA' ? 'Pilihan Ganda Kompleks' : question.type === 'CATEGORY' ? 'Kategori' : 'Tipe Tidak Didukung';
         let body = '';
         if (question.type === 'MCQ' || question.type === 'MCMA') {
           body += '<div class="form-group"><label>' +
@@ -4616,7 +4622,7 @@
               '" data-ab-question="' + index + '" data-ab-option-text="' + optionIndex + '"></div>';
           }).join('');
           body += '</div></div>';
-        } else {
+        } else if (question.type === 'CATEGORY') {
           const labels = assessmentBuilderCategoryLabels(question.categoryMode);
           body += '<div class="form-group"><label for="assessment-builder-category-mode-' + index + '">Pasangan Kategori</label>' +
             '<select id="assessment-builder-category-mode-' + index + '" class="form-control" data-ab-question="' + index + '" data-ab-category-mode>' +
@@ -4638,6 +4644,8 @@
           }).join('');
           body += '</div><button type="button" class="btn btn-outline btn-xs" style="margin-top:8px;" data-ab-add-statement="' +
             index + '"' + (question.statements.length >= 30 ? ' disabled' : '') + '>+ Tambah Pernyataan</button></div>';
+        } else {
+          body += '<p class="form-hint" role="alert">Jenis soal tidak dikenali. Hapus butir ini dan tambahkan PG, PGK, atau Kategori.</p>';
         }
 
         return '<article class="assessment-builder-question">' +
@@ -5102,8 +5110,7 @@
         if (delBtn) deleteGrade(delBtn.dataset.deleteGrade);
       });
 
-      // Quizzes
-      $('btn-add-quiz-structured').addEventListener('click', () => openQuizModal('structured'));
+      // Arsip dan impor HTML; pembuatan asesmen baru menggunakan Builder TKA MINOVA.
       $('btn-add-quiz-html').addEventListener('click', () => openQuizModal('html'));
       $('form-quiz').addEventListener('submit', saveQuiz);
       $('quiz-filter-class').addEventListener('change', renderQuizzes);
@@ -5368,6 +5375,7 @@
 
       // Hasil dan analisis asesmen MINOVA
       $('btn-create-assessment').addEventListener('click', openAssessmentBuilder);
+      $('btn-create-assessment-from-quizzes').addEventListener('click', openAssessmentBuilder);
       $('btn-teacher-create-assessment').addEventListener('click', openAssessmentBuilder);
       $('form-assessment-builder').addEventListener('submit', saveAssessmentBuilder);
       $$('[data-add-assessment-question]').forEach((button) => {
