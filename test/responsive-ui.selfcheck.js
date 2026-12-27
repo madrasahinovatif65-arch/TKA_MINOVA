@@ -58,3 +58,6 @@ assert.ok(app.includes("switchView(state.returnView || 'admin')"), 'closing prev
 assert.ok(app.includes('data-start-student-assessment') && app.includes('handleStartStudentAssessment'), 'published MINOVA assessment cards must open the new runner');
 assert.ok(app.includes('Kuis Arsip'), 'legacy quiz cards must be distinguishable from MINOVA assessment cards');
 console.log('self-check passed: HTML import -> parsed interactive preview -> MINOVA student runner routing');
+
+assert.ok(app.includes("if (!state.active || state.previewOnly || state.submitting || state.submitted) return;"), 'admin preview must never submit answers');
+assert.ok(app.includes("active: true, previewOnly: true, returnView: 'admin'"), 'admin preview must return to the admin shell containing its editor modal');

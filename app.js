@@ -2605,7 +2605,7 @@
       if (APP.assessmentRunner.timer) clearInterval(APP.assessmentRunner.timer);
       const assessment = JSON.parse(JSON.stringify(config));
       APP.assessmentRunner = {
-        active: true, previewOnly: true, returnView: APP.role === 'teacher' ? 'teacher' : 'admin',
+        active: true, previewOnly: true, returnView: 'admin',
         returnModal: 'modal-quiz', assessment, answers: {}, markedDoubt: [],
         currentIndex: 0, deadline: null, timer: null, submitting: false, submitted: false
       };
