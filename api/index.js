@@ -277,7 +277,7 @@ async function deleteAssessment(res, id) {
   // Bersihkan jawaban yang belum menghasilkan nilai bersama asesmennya.
   await mapBatched(attempts.map((item) => item.path), (path) => db.delete(path));
   await db.delete(assessmentPath(id));
-  return reply(res, 200, { deleted: true, removedUnscoredAttempts: attempts.length });
+  return reply(res, 200, { deleted: true });
 }
 
 // Admin-only: the full app state is the teacher's data, never sent to students.
