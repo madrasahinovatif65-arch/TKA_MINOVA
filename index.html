@@ -172,7 +172,7 @@
               <div id="stat-students" class="stat-value">0</div>
             </div>
             <div class="card stat-card gold-top">
-              <div class="stat-label">Kuis Dipublikasikan</div>
+              <div class="stat-label">Asesmen MINOVA Terbit</div>
               <div id="stat-quizzes" class="stat-value">0</div>
             </div>
             <div class="card stat-card gold-top">
@@ -416,17 +416,17 @@
               </div>
               <button id="btn-create-assessment" class="btn btn-primary btn-sm">+ Buat Asesmen</button>
             </div>
-            <div class="toolbar legacy-quiz-filters" style="margin-top:12px;">
+            <div class="toolbar assessment-filters" style="margin-top:12px;">
               <div class="form-group">
-                <label for="quiz-filter-mode">Jenis Asesmen / Format</label>
+                <label for="quiz-filter-mode">Jenis Asesmen</label>
                 <select id="quiz-filter-mode" class="form-control">
                   <option value="all">Semua Jenis</option>
-                  <option value="structured">Terstruktur</option>
-                  <option value="html">HTML Interaktif</option>
+                  <option value="PRACTICE">Latihan</option>
+                  <option value="EXAM">Ujian</option>
                 </select>
               </div>
               <div class="form-group">
-                <label for="quiz-filter-class">Jenis Kelas / Kelas Tujuan</label>
+                <label for="quiz-filter-class">Kelas Tujuan</label>
                 <select id="quiz-filter-class" class="form-control"></select>
               </div>
               <div class="form-group">
@@ -435,15 +435,14 @@
                   <option value="all">Semua Status</option>
                   <option value="published">Terbit</option>
                   <option value="draft">Draf</option>
+                  <option value="archived">Arsip</option>
                 </select>
               </div>
               <div class="form-group">
                 <label for="quiz-filter-search">Pencarian</label>
-                <input id="quiz-filter-search" type="search" class="form-control" placeholder="Cari judul atau petunjuk kuis..." />
+                <input id="quiz-filter-search" type="search" class="form-control" placeholder="Cari judul, kelas, atau mata pelajaran..." />
               </div>
             </div>
-            <div id="quizzes-grid-container" class="quiz-grid"></div>
-            <div id="quizzes-empty" class="empty-state hidden">Tidak ada kuis yang sesuai dengan filter.</div>
             <div id="admin-assessments-grid" class="quiz-grid" style="margin-top:14px;"></div>
             <div id="admin-assessments-empty" class="empty-state hidden"></div>
           </div>
