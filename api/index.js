@@ -1052,6 +1052,7 @@ async function handler(req, res) {
       if (me.role === 'teacher') {
         const teacher = await db.get(teacherPath(me.teacherId));
         if (!teacherAuth.canAccess(teacher, record)) return reply(res, 403, { error: 'Asesmen ini bukan bagian dari penugasan Anda.' });
+        if (record.status !== 'published') return reply(res, 404, { error: 'Asesmen tidak tersedia.' });
       }
       const data = await state();
       const klass = (data.classes || []).find((item) => item.id === record.classId);
@@ -1083,6 +1084,7 @@ async function handler(req, res) {
       if (me.role === 'teacher') {
         const teacher = await db.get(teacherPath(me.teacherId));
         if (!teacherAuth.canAccess(teacher, record)) return reply(res, 403, { error: 'Asesmen ini bukan bagian dari penugasan Anda.' });
+        if (record.status !== 'published') return reply(res, 404, { error: 'Asesmen tidak tersedia.' });
       }
       return reply(res, 200, { assessment: { ...assessmentRecords.adminSummary(record), config: record.config } });
     }
