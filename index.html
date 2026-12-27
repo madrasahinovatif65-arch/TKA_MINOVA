@@ -857,16 +857,25 @@
       </div>
       <div id="assessment-runner-content" class="assessment-layout">
         <aside class="card assessment-sidebar">
-          <div class="card-title">Navigasi Soal</div>
+          <div class="card-title">Daftar Nomor Soal</div>
           <div id="assessment-runner-progress" class="card-subtitle">0 dari 0 soal terjawab</div>
           <div class="progress-track"><div id="assessment-runner-progress-fill" class="progress-fill" style="width:0%;"></div></div>
-          <div id="assessment-runner-nav" class="q-nav-grid assessment-nav"></div>
-          <div class="form-hint" style="margin-top:12px;">Pilih nomor untuk berpindah soal.</div>
+          <div id="assessment-runner-nav" class="q-nav-grid assessment-nav" aria-label="Pilih nomor soal"></div>
+          <div class="assessment-runner-legend" aria-label="Keterangan status soal">
+            <span><i class="assessment-legend-dot is-answered"></i>Terjawab</span>
+            <span><i class="assessment-legend-dot is-flagged"></i>Ragu-ragu</span>
+            <span><i class="assessment-legend-dot is-unanswered"></i>Belum dijawab</span>
+          </div>
+          <div class="form-hint" style="margin-top:10px;">Pilih nomor untuk berpindah. Satu layar menampilkan satu soal.</div>
         </aside>
-        <section class="card assessment-question-card">
+        <section id="assessment-runner-question-card" class="card assessment-question-card" tabindex="-1">
           <div class="assessment-question-head">
             <span id="assessment-runner-number" class="badge badge-primary">Soal 1</span>
-            <span id="assessment-runner-points" class="badge badge-muted">1 poin</span>
+            <div class="assessment-question-tools">
+              <span id="assessment-runner-status" class="assessment-question-status" role="status" aria-live="polite">Belum dijawab</span>
+              <button id="assessment-runner-flag" class="btn btn-outline btn-sm" type="button" aria-pressed="false">Tandai Ragu-ragu</button>
+            </div>
+            <span id="assessment-runner-points" class="badge badge-muted hidden">1 poin</span>
           </div>
           <div id="assessment-runner-stimulus-wrap" class="assessment-stimulus hidden">
             <div class="assessment-stimulus-label">Bacaan / Stimulus</div>
@@ -875,9 +884,9 @@
           <div id="assessment-runner-prompt" class="assessment-prompt"></div>
           <div id="assessment-runner-answer" class="assessment-answer"></div>
           <div class="assessment-footer">
-            <button id="assessment-runner-prev" class="btn btn-outline">← Sebelumnya</button>
+            <button id="assessment-runner-prev" class="btn btn-outline">← Kembali</button>
             <div class="assessment-footer-right">
-              <button id="assessment-runner-next" class="btn btn-primary">Berikutnya →</button>
+              <button id="assessment-runner-next" class="btn btn-primary">Lanjut →</button>
               <button id="assessment-runner-submit" class="btn btn-gold hidden">Kumpulkan Jawaban</button>
             </div>
           </div>
