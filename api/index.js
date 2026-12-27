@@ -782,6 +782,9 @@ async function handler(req, res) {
         const body = await readJson(req);
         if (body?.reviewed !== true) return reply(res, 400, { error: 'Konfirmasi pemeriksaan soal dan kunci jawaban wajib diberikan.' });
         const config = body?.config;
+        if (!['PRACTICE', 'EXAM'].includes(config?.content_type)) {
+          return reply(res, 422, { error: 'Builder hanya digunakan untuk asesmen PRACTICE atau EXAM.' });
+        }
         const errors = htmlAssessment.validateConfig(config);
         if (errors.length) return reply(res, 422, { error: 'Konfigurasi asesmen belum memenuhi standar MINOVA.', errors });
         const data = await state();

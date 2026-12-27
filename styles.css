@@ -1132,7 +1132,8 @@ button.selectable-item { width: 100%; text-align: left; font: inherit; }
 
 
 /* Builder Asesmen TKA MINOVA */
-.assessment-builder-modal { width: min(980px, calc(100vw - 28px)); }
+.modal-box.assessment-builder-modal { width: min(980px, calc(100vw - 28px)); max-width: 980px; }
+.assessment-builder-meta { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .assessment-builder-form { display:flex; flex-direction:column; min-height:0; flex:1; }
 .assessment-builder-body { display:grid; gap:18px; }
 .assessment-builder-section { display:grid; gap:12px; padding-bottom:16px; border-bottom:1px solid var(--border); }
@@ -1154,7 +1155,7 @@ button.selectable-item { width: 100%; text-align: left; font: inherit; }
 .assessment-builder-confirm { padding:12px; background:var(--gold-soft); border:1px solid var(--gold-border); border-radius:10px; }
 .assessment-builder-confirm .check-label { align-items:flex-start; }
 @media (max-width:640px) {
-  .assessment-builder-modal { width:calc(100vw - 16px); max-height:calc(100dvh - 16px); }
+  .modal-box.assessment-builder-modal { width:calc(100vw - 16px); max-width:calc(100vw - 16px); max-height:calc(100dvh - 16px); }
   .assessment-builder-body { padding:14px; }
   .assessment-builder-section-head { align-items:stretch; }
   .assessment-builder-add-actions { width:100%; }

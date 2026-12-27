@@ -4575,7 +4575,7 @@
         cognitive_level: 'KU',
         points: 1,
         options: ['A', 'B', 'C', 'D'].map((id) => ({ id: id, text: '' })),
-        answer: type === 'MCQ' ? ['A'] : ['A', 'B'],
+        answer: [],
         categoryMode: 'truth',
         statements: [
           { id: 'S1', text: '', answer: 'first' },

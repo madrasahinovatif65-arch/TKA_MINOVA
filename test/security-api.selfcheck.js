@@ -188,6 +188,16 @@ async function extraChecks(adminCookie) {
   assert.equal(invalidBuilderResponse.status, 422, 'visual-builder API validates assessment rules server-side');
   assert.ok(invalidBuilderResponse.data.errors.some((message) => message.includes('tepat dua kunci')));
 
+
+  const materialConfig = builderConfig('MAT');
+  materialConfig.content_type = 'MATERIAL';
+  materialConfig.questions = [];
+  const materialBuilderResponse = await call('POST', '/api/assessments', {
+    classId: 'kelas-6a', reviewed: true, config: materialConfig,
+  }, adminCookie);
+  assert.equal(materialBuilderResponse.status, 422,
+    'visual assessment builder cannot create MATERIAL records');
+
   const teacherBuilderCreate = await call('POST', '/api/assessments', {
     classId: 'kelas-6a', reviewed: true, config: builderConfig('MAT'),
   }, teacherCookie);
