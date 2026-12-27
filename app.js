@@ -4240,12 +4240,12 @@
         APP.assessmentResultsCurrent = { assessment: { id } };
         return switchAdminSection('assessment-results');
       }
-      if (action === 'delete' && !window.confirm(`Hapus "${title}"?\n\nJika sudah ada murid yang mengerjakan, asesmen diarsipkan (hanya admin yang bisa melihat). Jika belum, dihapus permanen.`)) return;
+      if (action === 'delete' && !window.confirm(`Hapus "${title}"?\n\nJika sudah ada nilai murid, asesmen diarsipkan (hanya admin yang bisa melihat). Jika belum ada nilai, dihapus permanen, dan jawaban murid yang masih mengerjakan tidak bisa dikirim.`)) return;
       button.disabled = true;
       try {
         if (action === 'delete') {
           const result = await ApiClient.deleteAssessment(id);
-          showToast(result.archived ? 'Sudah ada murid yang mengerjakan, jadi asesmen diarsipkan.' : 'Asesmen dihapus.', 'success', 4000);
+          showToast(result.archived ? 'Sudah ada nilai murid, jadi asesmen diarsipkan.' : 'Asesmen dihapus.', 'success', 4000);
         } else {
           await ApiClient.setAssessmentPublished(id, action === 'publish');
           showToast(action === 'publish' ? 'Asesmen diterbitkan.' : 'Asesmen ditarik dari portal murid.', 'success');

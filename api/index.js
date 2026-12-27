@@ -263,19 +263,15 @@ async function attemptsOf(code) {
   return (await db.get(sessionPath(code)))?.attempts ?? [];
 }
 
-// Asesmen yang sudah dikerjakan murid tidak dihapus, hanya diarsipkan (terlihat admin saja).
+// Asesmen yang sudah punya nilai tidak dihapus, hanya diarsipkan (terlihat admin saja).
+// Murid yang masih mengerjakan belum punya nilai, jadi tidak menghalangi penghapusan.
 async function deleteAssessment(res, id) {
   const record = await db.get(assessmentPath(id));
   if (!record) return reply(res, 404, { error: 'Asesmen tidak ditemukan.' });
   // Arsipkan lebih dulu agar tidak ada jawaban baru yang masuk selama pemeriksaan.
   await db.set(assessmentPath(id), { ...record, status: 'archived', archivedAt: Date.now() });
-  let used = (await db.listAll('assessmentAttempts')).some((item) => item.value?.assessmentId === id);
-  if (!used) {
-    // Murid yang sedang mengerjakan belum punya jawaban terkirim, tetapi drafnya ada di perangkat.
-    const klass = (await state()).classes.find((item) => item.id === record.classId);
-    used = (await mapBatched(klass?.students || [], (student) => db.get(assessmentStartPath(id, student.id)))).some(Boolean);
-  }
-  if (used) return reply(res, 200, { archived: true });
+  const graded = (await db.listAll('assessmentAttempts')).some((item) => item.value?.assessmentId === id);
+  if (graded) return reply(res, 200, { archived: true });
   await db.delete(assessmentPath(id));
   return reply(res, 200, { deleted: true });
 }
