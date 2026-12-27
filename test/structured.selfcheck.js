@@ -75,7 +75,7 @@ async function call(path, { method = 'GET', body, as } = {}) {
   const leaked = JSON.stringify(detail.data);
   for (const secret of ['"correct"', '"accepted"']) assert.ok(!leaked.includes(secret), 'answer keys never sent to students: ' + secret);
   const quizStart = await call('/api/student/quiz/sq1/start', { method: 'POST', as: 'ani' });
-  assert.strictEqual(quizStart.status, 200, 'structured quiz timer starts only on the student's explicit action');
+  assert.strictEqual(quizStart.status, 200, 'structured quiz timer starts only on the murid explicit action');
   const detailAfterStart = await call('/api/student/quiz/sq1', { as: 'ani' });
   assert.strictEqual(detailAfterStart.data.deadline, quizStart.data.deadline);
 
