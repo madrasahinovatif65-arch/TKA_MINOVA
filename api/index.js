@@ -198,7 +198,7 @@ async function state() {
   };
 }
 
-async function createSession(body) {
+async function createSession(body, createdBy) {
   const valid = typeof body.title === 'string' && body.title.trim() && typeof body.html === 'string'
     && body.html.length <= limit && body.html.toLowerCase().includes('<html') && body.html.toLowerCase().includes('</html>');
   if (!valid) return { status: 400, data: { error: 'Valid HTML quiz required' } };
@@ -213,7 +213,7 @@ async function createSession(body) {
   await db.set(sessionPath(code), {
     code, title: title.slice(0, 100), html: body.html,
     duration: Number.isInteger(body.duration) && body.duration >= 1 && body.duration <= 240 ? body.duration : 30,
-    createdAt: Date.now(),
+    createdAt: Date.now(), createdBy,
   });
   return { status: 201, data: { code, title, joinPath: `/join/${code}` } };
 }
@@ -807,13 +807,38 @@ async function handler(req, res) {
       if (record.reviewStatus !== 'teacher_confirmed' || !record.config) return reply(res, 409, { error: 'Asesmen belum dikonfirmasi untuk diterbitkan.' });
       const errors = htmlAssessment.validateConfig(record.config);
       if (errors.length) return reply(res, 422, { error: 'Asesmen belum valid.', errors });
-      if (record.config.content_type === 'MATERIAL') return reply(res, 409, { error: 'Materi pembelajaran belum dapat diterbitkan sebagai asesmen.' });
       record.status = 'published';
       record.publishedAt = Date.now();
       record.publishedBy = me.role;
       record.updatedAt = Date.now();
       await db.set(assessmentPath(record.id), record);
       return reply(res, 200, { assessment: assessmentRecords.adminSummary(record) });
+    }
+
+    if (pathname === '/api/student/materials') {
+      if (!me || me.role !== 'student') return reply(res, 403, { error: 'Hanya murid.' });
+      if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
+      const materials = (await db.listAll('assessments')).map((item) => item.value)
+        .filter((record) => record && record.status === 'published' && record.classId === me.classId && record.contentType === 'MATERIAL')
+        .map(({ id, title, subject, publishedAt }) => ({ id, title, subject, publishedAt }))
+        .sort((a, b) => b.publishedAt - a.publishedAt);
+      return reply(res, 200, { materials });
+    }
+
+    const material = pathname.match(/^\/api\/materials\/(asm_[A-Za-z0-9-]{1,80})$/);
+    if (material) {
+      if (!me || !['admin', 'teacher', 'student'].includes(me.role)) return reply(res, 403, { error: 'Perlu login.' });
+      if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
+      const record = await db.get(assessmentPath(material[1]));
+      let allowed = record?.contentType === 'MATERIAL';
+      if (allowed && me.role === 'student') allowed = record.status === 'published' && record.classId === me.classId;
+      if (allowed && me.role === 'teacher') {
+        const teacher = await db.get(teacherPath(me.teacherId));
+        allowed = Boolean(teacher) && teacher.active !== false && teacherAuth.canAccess(teacher, record);
+      }
+      if (!allowed) return reply(res, 404, { error: 'Materi tidak tersedia.' });
+      // Konten mentah: klien wajib menampilkannya di iframe sandbox tanpa skrip.
+      return reply(res, 200, { id: record.id, title: record.title, subject: record.subject, blocks: record.config.stimuli.map((s) => s.content) });
     }
 
     if (pathname === '/api/student/assessments') {
@@ -1024,8 +1049,12 @@ async function handler(req, res) {
     }
 
     if (req.method === 'POST' && pathname === '/api/sessions') {
-      if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
-      const result = await createSession(await readJson(req));
+      if (!me || !['admin', 'teacher'].includes(me.role)) return reply(res, 403, { error: 'Hanya admin atau guru.' });
+      if (me.role === 'teacher') {
+        const teacher = await db.get(teacherPath(me.teacherId));
+        if (!teacher || teacher.active === false) return reply(res, 401, { error: 'Akun guru tidak aktif.' });
+      }
+      const result = await createSession(await readJson(req), me.role === 'teacher' ? me.teacherId : 'admin');
       return reply(res, result.status, result.data, result.headers);
     }
 
@@ -1045,7 +1074,11 @@ async function handler(req, res) {
         return reply(res, 200, { code: found.code, title: found.title, duration: found.duration, html: found.html });
       }
       if (req.method === 'GET' && match[2]) {
-        if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
+        if (!me || !['admin', 'teacher'].includes(me.role)) return reply(res, 403, { error: 'Hanya admin atau guru pembuat sesi.' });
+        if (me.role === 'teacher') {
+          const teacher = await db.get(teacherPath(me.teacherId));
+          if (!teacher || teacher.active === false || found.createdBy !== me.teacherId) return reply(res, 404, { error: 'Session not found' });
+        }
         return reply(res, 200, {
           code: found.code, title: found.title,
           attempts: (await attemptsOf(match[1])).map(({ id, name, joinedAt, answer }) => ({ id, name, joinedAt, submitted: Boolean(answer) })),

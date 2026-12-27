@@ -4,7 +4,7 @@ Tahap 5 menyediakan API dan viewer fullframe untuk asesmen MINOVA kelas 6.
 
 ## Alur akses
 - Admin menerbitkan asesmen melalui `POST /api/assessments/:id/publish` dengan `{ "published": true }`.
-- Penerbitan hanya menerima asesmen yang telah dikonfirmasi dan lolos validasi parser. Konten MATERIAL belum dapat diterbitkan sebagai asesmen.
+- Penerbitan hanya menerima asesmen yang telah dikonfirmasi dan lolos validasi parser. Konten MATERIAL dapat diterbitkan sebagai materi baca: tanpa timer dan nilai, lewat `GET /api/student/materials` dan `GET /api/materials/:id`, dan ditampilkan di iframe `sandbox=""` (tanpa skrip).
 - Portal murid memuat daftar asesmen melalui `GET /api/student/assessments`.
 - Murid membuka asesmen melalui `GET /api/student/assessment/:id`.
 - Server membuat waktu mulai dan tenggat satu kali per murid/asesmen. Membuka ulang asesmen tidak mengatur ulang tenggat.
@@ -45,7 +45,7 @@ Tahap 5 menyediakan API dan viewer fullframe untuk asesmen MINOVA kelas 6.
 - Username guru unik; kata sandi minimal 8 karakter disimpan sebagai hash scrypt dengan salt acak.
 - Admin dapat menonaktifkan akun untuk mencabut akses. Status dan penugasan diperiksa ulang di server.
 - Guru hanya melihat asesmen, menerbitkan/menarik publikasi, dan melihat hasil untuk pasangan kelas–mata pelajaran yang ditugaskan.
-- Guru tidak memiliki akses ke `GET/PUT /api/data`, PIN siswa, sesi live, manajemen kelas, atau akun guru lain.
+- Guru tidak memiliki akses ke `GET/PUT /api/data`, PIN siswa, sesi live buatan admin atau guru lain, manajemen kelas, atau akun guru lain.
 - Murid tetap hanya mengakses asesmen published milik kelasnya; proyeksi murid tidak menyertakan kunci.
 - Impor file HTML melalui antarmuka masih dikelola admin; endpoint impor juga memeriksa penugasan jika sesi guru menggunakannya.
 
@@ -96,3 +96,8 @@ Tahap 5 menyediakan API dan viewer fullframe untuk asesmen MINOVA kelas 6.
 - [ ] Tampilan diperiksa pada ponsel dan desktop.
 - [ ] Cadangan dan prosedur pemulihan data ditetapkan.
 - [ ] PR ditinjau sebelum status Draft diubah atau digabung.
+
+
+## Live Session guru
+
+Guru aktif dapat membuat sesi (`POST /api/sessions`) dari file HTML sendiri. Daftar peserta hanya dapat dilihat pembuat sesi dan admin; guru lain menerima 404. Materi dan sesi belum dapat dihapus dari aplikasi.

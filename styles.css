@@ -1124,3 +1124,7 @@
   .teacher-attendance-form { grid-template-columns:minmax(0,1fr); }
   .teacher-attendance-form > button { grid-column:auto; width:100%; }
 }
+
+.material-viewer { margin-top: 16px; }
+.material-viewer iframe { width: 100%; height: 70vh; border: 1px solid var(--border-color, #d8e2dc); border-radius: 8px; background: #fff; }
+button.selectable-item { width: 100%; text-align: left; font: inherit; }

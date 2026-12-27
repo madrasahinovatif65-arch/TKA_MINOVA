@@ -429,6 +429,8 @@
       // --- Live Session HTML (kode 6 digit) ---
       createLiveSession(payload) { return this.request('/sessions', { method: 'POST', body: payload }); },
       getLiveSession(code) { return this.request(`/join/${encodeURIComponent(code)}`); },
+      getStudentMaterials() { return this.request('/student/materials'); },
+      getMaterial(id) { return this.request(`/materials/${encodeURIComponent(id)}`); },
       getLiveAttempts(code) { return this.request(`/join/${encodeURIComponent(code)}/attempts`); },
       submitLiveAttempt(code, payload) {
         return this.request(`/join/${encodeURIComponent(code)}/attempts`, { method: 'POST', body: payload });
@@ -918,6 +920,12 @@
         APP.studentProfile = null;
         APP.teacherProfile = null;
         APP.teacherAssessments = [];
+        APP.teacherMaterials = [];
+        APP.studentMaterials = [];
+        stopTeacherLivePolling();
+        APP.teacherLive = null;
+        $('teacher-live-stage').classList.add('hidden');
+        document.querySelectorAll('.material-viewer').forEach((el) => { el.classList.add('hidden'); el.querySelector('iframe').srcdoc = ''; });
         APP.selectedTeacherAttendanceId = null;
         $('teacher-attendance-detail').innerHTML = '';
         APP.data = { classes: [], students: [], sessions: [], grades: [], quizzes: [] };
@@ -2942,11 +2950,13 @@
       const btn = $('btn-student-refresh');
       setButtonLoading(btn, true, 'Memuat...');
       try {
-        const [quizResult, assessmentResult, attendanceResult] = await Promise.allSettled([
+        const [quizResult, assessmentResult, attendanceResult, materialResult] = await Promise.allSettled([
           ApiClient.getStudentQuizzes(),
           ApiClient.getStudentAssessments(),
-          ApiClient.getStudentAttendance()
+          ApiClient.getStudentAttendance(),
+          ApiClient.getStudentMaterials()
         ]);
+        APP.studentMaterials = materialResult.status === 'fulfilled' ? (materialResult.value?.materials || []) : [];
         const res = quizResult.status === 'fulfilled' ? quizResult.value : { quizzes: [] };
         APP.studentQuizzes = Array.isArray(res) ? res : (res?.quizzes || []);
         APP.studentAssessments = assessmentResult.status === 'fulfilled'
@@ -2967,6 +2977,8 @@
         renderStudentAttendance();
         renderStudentResults();
         renderStudentTodo();
+        renderStudentMaterials();
+        if (materialResult.status === 'rejected') showLoadError('student-materials-list', 'student-materials-empty');
         const quizFailed = quizResult.status === 'rejected'
           || (assessmentResult.status === 'rejected' && assessmentResult.reason?.status !== 404);
         if (quizFailed) {
@@ -3484,6 +3496,15 @@
       } catch { return {}; }
     }
 
+    // Draf Live Session menyimpan nama dan batas waktu, sehingga muat ulang tidak memberi waktu tambahan.
+    const liveDraftKey = (code) => `tka-draft:live:${code}`;
+    function readLiveDraft(code) {
+      try {
+        const draft = JSON.parse(localStorage.getItem(liveDraftKey(code)));
+        return draft?.deadline && draft.answers?.name ? draft : null;
+      } catch { return null; }
+    }
+
     function clearDraft(key) {
       try { localStorage.removeItem(key); } catch { /* penyimpanan diblokir */ }
     }
@@ -3673,7 +3694,7 @@
         $('live-runner-title').textContent = APP.liveRunner.title;
         $('live-runner-status-badge').textContent = 'SIAP';
         $('live-runner-status-badge').className = 'badge badge-gold';
-        $('live-join-name').value = APP.liveRunner.name;
+        $('live-join-name').value = APP.liveRunner.name || readLiveDraft(APP.liveRunner.code)?.answers.name || '';
         $('live-join-form-wrap').classList.remove('hidden');
         $('live-frame-wrap').classList.add('hidden');
         $('live-done-wrap').classList.add('hidden');
@@ -3692,13 +3713,17 @@
       r.name = name;
       r.started = true;
       r.startedAt = Date.now();
-      r.deadline = r.startedAt + r.duration * 60 * 1000;
+      const saved = readLiveDraft(r.code);
+      const resume = saved?.answers.name === name ? saved : null;
+      r.deadline = resume ? resume.deadline : r.startedAt + r.duration * 60 * 1000;
+      r.sheet = resume?.answers.sheet || {};
+      saveDraft(liveDraftKey(r.code), r.deadline, { name, sheet: r.sheet });
       $('live-join-form-wrap').classList.add('hidden');
       $('live-frame-wrap').classList.remove('hidden');
       $('live-runner-status-badge').textContent = 'BERLANGSUNG';
       $('live-runner-status-badge').className = 'badge badge-success';
       $('live-runner-name-label').textContent = name;
-      $('live-session-iframe').srcdoc = r.html;
+      $('live-session-iframe').srcdoc = withDraftBridge(r.html, r.sheet);
       startLiveTimer();
     }
 
@@ -3725,9 +3750,10 @@
       const btn = $('btn-live-submit');
       setButtonLoading(btn, true, 'Mengirim...');
       try {
-        const payload = { completed: true, submittedAt: new Date().toISOString(), result: r.lastResult ?? null };
+        const payload = { completed: true, submittedAt: new Date().toISOString(), result: r.lastResult ?? r.sheet ?? null };
         await ApiClient.submitLiveAttempt(r.code, { name: r.name, answer: JSON.stringify(payload).slice(0, 20000) });
         r.submitted = true;
+        clearDraft(liveDraftKey(r.code));
         if (r.timerInterval) { clearInterval(r.timerInterval); r.timerInterval = null; }
         $('live-runner-status-badge').textContent = 'SELESAI';
         $('live-runner-status-badge').className = 'badge badge-muted';
@@ -3963,8 +3989,12 @@
       const [assessmentResult, classResult, attendanceResult] = await Promise.allSettled([
         ApiClient.listHtmlAssessments(), ApiClient.getTeacherClasses(), ApiClient.getTeacherAttendanceSessions()
       ]);
-      if (assessmentResult.status === 'fulfilled') APP.teacherAssessments = assessmentResult.value.assessments || [];
-      else $('teacher-assessments-grid').innerHTML = `<div class="alert alert-danger">${esc(assessmentResult.reason.message)}</div>`;
+      if (assessmentResult.status === 'fulfilled') {
+        const all = assessmentResult.value.assessments || [];
+        APP.teacherAssessments = all.filter((a) => a.contentType !== 'MATERIAL');
+        APP.teacherMaterials = all.filter((a) => a.contentType === 'MATERIAL');
+        renderTeacherMaterials();
+      } else $('teacher-assessments-grid').innerHTML = `<div class="alert alert-danger">${esc(assessmentResult.reason.message)}</div>`;
       if (classResult.status === 'fulfilled') APP.teacherClasses = classResult.value.classes || [];
       else APP.teacherClasses = [];
       if (attendanceResult.status === 'fulfilled') APP.teacherAttendanceSessions = attendanceResult.value.sessions || [];
@@ -3976,6 +4006,7 @@
       if (assessmentResult.status === 'rejected') {
         showLoadError('teacher-assessments-grid', 'teacher-assessments-empty');
         showLoadError('teacher-monitoring-grid', 'teacher-monitoring-empty');
+        showLoadError('teacher-materials-grid', 'teacher-materials-empty');
       }
       if (classResult.status === 'rejected') showLoadError('teacher-classes-grid', 'teacher-classes-empty');
       if (attendanceResult.status === 'rejected') showLoadError('teacher-attendance-list', 'teacher-attendance-empty');
@@ -3991,6 +4022,11 @@
       classSelect.innerHTML = APP.teacherClasses.map((item) => `<option value="${esc(item.id)}|${esc(item.subject)}">${esc(item.name)} — ${esc(item.subjectName)}</option>`).join('') || '<option value="">Belum ada penugasan kelas</option>';
       if (selected && Array.from(classSelect.options).some((option) => option.value === selected)) classSelect.value = selected;
       $('form-teacher-attendance').querySelector('button[type="submit"]').disabled = APP.teacherClasses.length === 0;
+      const materialSelect = $('material-class');
+      const materialSelected = materialSelect.value;
+      materialSelect.innerHTML = classSelect.innerHTML;
+      if (materialSelected && Array.from(materialSelect.options).some((o) => o.value === materialSelected)) materialSelect.value = materialSelected;
+      $('form-teacher-material').querySelector('button[type="submit"]').disabled = APP.teacherClasses.length === 0;
     }
     function switchPortalSection(role, section) {
       if (!['teacher', 'student'].includes(role)) return;
@@ -4006,7 +4042,147 @@
         panel.classList.toggle('hidden', panel.id !== `${role}-section-${section}`);
       });
       if (role === 'teacher' && section === 'attendance') loadTeacherAttendance();
+      if (role === 'teacher') {
+        stopTeacherLivePolling();
+        if (section === 'live') startTeacherLive();
+      }
       if (role === 'student' && section === 'attendance') loadStudentAttendance();
+    }
+
+    /* ---------- Materi Pembelajaran ---------- */
+    function renderTeacherMaterials() {
+      const list = APP.teacherMaterials || [];
+      $('teacher-materials-grid').innerHTML = list.map((item) => `
+        <div class="card teacher-assessment-card">
+          <div class="card-title">${esc(item.title)}</div>
+          <div class="card-subtitle">${esc(item.className)} • ${item.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia'}</div>
+          <div><span class="badge ${item.status === 'published' ? 'badge-success' : 'badge-warning'}">${item.status === 'published' ? 'Terbit' : 'Draf'}</span></div>
+          <div class="teacher-assessment-actions">
+            <button class="btn btn-outline btn-sm" data-material-open="${esc(item.id)}">Lihat isi</button>
+            <button class="btn btn-primary btn-sm" data-teacher-publish="${esc(item.id)}" data-published="${item.status === 'published'}">${item.status === 'published' ? 'Tarik terbit' : 'Terbitkan'}</button>
+          </div>
+        </div>`).join('');
+      $('teacher-materials-empty').classList.toggle('hidden', list.length > 0);
+    }
+
+    function renderStudentMaterials() {
+      const list = APP.studentMaterials || [];
+      $('student-materials-list').innerHTML = list.map((item) => `
+        <button type="button" class="selectable-item" data-material-open="${esc(item.id)}">
+          <div class="item-title">${esc(item.title)}</div>
+          <div class="item-sub">${item.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia'}</div>
+        </button>`).join('');
+      $('student-materials-empty').classList.toggle('hidden', list.length > 0);
+    }
+
+    async function openMaterial(role, id) {
+      const viewer = $(`${role}-material-viewer`);
+      try {
+        const material = await ApiClient.getMaterial(id);
+        viewer.querySelector('.card-title').textContent = material.title;
+        viewer.querySelector('iframe').srcdoc = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+          + '<style>body{font-family:system-ui,sans-serif;line-height:1.6;margin:12px;overflow-wrap:anywhere}img{max-width:100%;height:auto}</style>'
+          + material.blocks.join('\n');
+        viewer.classList.remove('hidden');
+        viewer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    // Membungkus isi guru ke format MATERIAL yang dikenali importir server.
+    async function buildMaterialHtml(subject, title, text, file) {
+      let content = `<div style="white-space:pre-wrap">${esc(text)}</div>`;
+      if (file) {
+        const doc = new DOMParser().parseFromString(await file.text(), 'text/html');
+        doc.querySelectorAll('script').forEach((el) => el.remove());
+        doc.querySelectorAll('*').forEach((el) => [...el.attributes]
+          .filter((attr) => attr.name.startsWith('data-minova-')).forEach((attr) => el.removeAttribute(attr.name)));
+        content = [...doc.querySelectorAll('style')].map((el) => el.outerHTML).join('') + doc.body.innerHTML;
+      }
+      return `<!doctype html><html data-subject="${esc(subject)}" data-grade="6" data-content-type="MATERIAL"><head><title>${esc(title)}</title></head>`
+        + `<body><div data-minova-material data-material-id="MATERI-1">${content}</div></body></html>`;
+    }
+
+    async function createTeacherMaterial(e) {
+      e.preventDefault();
+      const [classId, subject] = $('material-class').value.split('|');
+      const text = $('material-text').value.trim();
+      const file = $('material-file').files[0];
+      if (!text && !file) { showToast('Isi materi atau pilih file HTML.', 'warning'); return; }
+      const button = e.target.querySelector('button[type="submit"]');
+      setButtonLoading(button, true, 'Menyimpan...');
+      try {
+        const html = await buildMaterialHtml(subject, $('material-title').value.trim(), text, file);
+        await ApiClient.importHtmlAssessment(html, classId, true);
+        e.target.reset();
+        await loadTeacherPortal();
+        showToast('Materi tersimpan sebagai draf. Tekan Terbitkan agar murid bisa membacanya.', 'success');
+      } catch (err) {
+        const details = err.payload?.inspection?.errors?.join(' ') || '';
+        showToast(`Gagal menyimpan materi: ${err.message} ${details}`, 'error');
+      } finally {
+        setButtonLoading(button, false);
+      }
+    }
+
+    /* ---------- Live Session guru ---------- */
+    const teacherLiveKey = () => `tka-live:${APP.teacherProfile?.teacherId || ''}`;
+
+    function stopTeacherLivePolling() {
+      clearInterval(APP.teacherLiveTimer);
+      APP.teacherLiveTimer = null;
+    }
+
+    function startTeacherLive() {
+      let live = null;
+      try { live = JSON.parse(localStorage.getItem(teacherLiveKey())); } catch { /* penyimpanan diblokir */ }
+      APP.teacherLive = live || APP.teacherLive || null;
+      $('teacher-live-stage').classList.toggle('hidden', !APP.teacherLive);
+      if (!APP.teacherLive) return;
+      const { code, title } = APP.teacherLive;
+      $('teacher-live-stage-title').textContent = title;
+      $('teacher-live-code').textContent = code;
+      $('teacher-live-link').textContent = `${window.location.origin}/join/${code}`;
+      $('teacher-live-body').innerHTML = '';
+      $('teacher-live-meta').textContent = 'Memuat peserta...';
+      stopTeacherLivePolling();
+      pollTeacherLive();
+      APP.teacherLiveTimer = setInterval(pollTeacherLive, 5000);
+    }
+
+    async function pollTeacherLive() {
+      const code = APP.teacherLive?.code;
+      if (!code || APP.role !== 'teacher') return;
+      try {
+        const res = await ApiClient.getLiveAttempts(code);
+        if (APP.teacherLive?.code !== code) return;
+        const attempts = res.attempts || [];
+        $('teacher-live-body').innerHTML = attempts.map((p, i) =>
+          `<tr><td>${i + 1}</td><td>${esc(p.name)}</td><td>${p.submitted ? 'Jawaban terkirim' : 'Bergabung'}</td></tr>`).join('');
+        $('teacher-live-meta').textContent = `${attempts.length} jawaban masuk`;
+      } catch (err) {
+        $('teacher-live-meta').textContent = `Gagal memuat peserta: ${err.message}`;
+      }
+    }
+
+    async function createTeacherLive(e) {
+      e.preventDefault();
+      const file = $('teacher-live-file').files[0];
+      if (!file) return;
+      const button = e.target.querySelector('button[type="submit"]');
+      setButtonLoading(button, true, 'Membuat...');
+      try {
+        const title = $('teacher-live-title').value.trim();
+        const created = await ApiClient.createLiveSession({ title, html: await file.text(), duration: Number($('teacher-live-duration').value) });
+        APP.teacherLive = { code: created.code, title };
+        try { localStorage.setItem(teacherLiveKey(), JSON.stringify(APP.teacherLive)); } catch { /* penyimpanan diblokir */ }
+        e.target.reset();
+        startTeacherLive();
+        showToast(`Live Session dibuat. Kode: ${created.code}`, 'success');
+      } catch (err) {
+        showToast(`Gagal membuat Live Session: ${err.message}`, 'error');
+      } finally {
+        setButtonLoading(button, false);
+      }
     }
 
     function renderTeacherClasses() {
@@ -4684,6 +4860,24 @@
           catch (err) { showToast(err.message, 'error'); }
         }
       });
+      $('form-teacher-material').addEventListener('submit', createTeacherMaterial);
+      $('teacher-materials-grid').addEventListener('click', async (e) => {
+        const open = e.target.closest('[data-material-open]');
+        if (open) { openMaterial('teacher', open.dataset.materialOpen); return; }
+        const publish = e.target.closest('[data-teacher-publish]');
+        if (publish) {
+          const next = publish.dataset.published !== 'true';
+          try { await ApiClient.setAssessmentPublished(publish.dataset.teacherPublish, next); await loadTeacherPortal(); showToast(next ? 'Materi diterbitkan.' : 'Materi ditarik dari portal murid.', 'success'); }
+          catch (err) { showToast(err.message, 'error'); }
+        }
+      });
+      $('student-materials-list').addEventListener('click', (e) => {
+        const open = e.target.closest('[data-material-open]');
+        if (open) openMaterial('student', open.dataset.materialOpen);
+      });
+      $('form-teacher-live').addEventListener('submit', createTeacherLive);
+      $('btn-teacher-live-refresh').addEventListener('click', pollTeacherLive);
+      $('btn-teacher-live-copy').addEventListener('click', () => copyText($('teacher-live-link').textContent, 'Tautan Live Session'));
       $('form-teacher-attendance').addEventListener('submit', createTeacherAttendance);
       $('teacher-attendance-date').value = todayISO();
       $('teacher-attendance-list').addEventListener('click', (e) => {
@@ -4892,6 +5086,13 @@
 
         const liveFrame = $('live-session-iframe');
         if (APP.liveRunner?.active && !APP.liveRunner.submitted && liveFrame && event.source === liveFrame.contentWindow) {
+          if (msg.type === 'tka-draft' && APP.liveRunner.started) {
+            if (msg.draft && typeof msg.draft === 'object' && JSON.stringify(msg.draft).length <= 200000) {
+              APP.liveRunner.sheet = msg.draft;
+              saveDraft(liveDraftKey(APP.liveRunner.code), APP.liveRunner.deadline, { name: APP.liveRunner.name, sheet: msg.draft });
+            }
+            return;
+          }
           if (msg.type === 'tka-submit' || msg.type === 'TKA_QUIZ_SUBMIT' || msg.type === 'QUIZ_SUBMIT') {
             APP.liveRunner.lastResult = msg.result ?? msg.answers ?? msg;
             submitLiveAttempt(false);
@@ -4913,7 +5114,8 @@
       window.addEventListener('beforeunload', (e) => {
         if ((APP.role === 'admin' && APP.isDirty) || (APP.runner.active && !APP.runner.submitted)
           || (APP.assessmentRunner.active && !APP.assessmentRunner.submitted)
-          || (APP.role === 'teacher' && hasUnsavedAttendance())) {
+          || (APP.role === 'teacher' && hasUnsavedAttendance())
+          || (APP.liveRunner?.active && APP.liveRunner.started && !APP.liveRunner.submitted)) {
           e.preventDefault();
           e.returnValue = '';
         }

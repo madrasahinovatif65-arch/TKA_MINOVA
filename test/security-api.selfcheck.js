@@ -32,6 +32,45 @@ function assessmentHtml(subject, key) {
     JSON.stringify(config) + '</script></body></html>';
 }
 
+// Materi dan Live Session guru: akses ditolak secara bawaan.
+async function extraChecks(adminCookie) {
+  const login = async (identifier, credential, ip) => cookieOf(await call('POST', '/api/login', { identifier, credential }, null, ip));
+  await call('POST', '/api/teachers', { username: 'guru.materi', name: 'Guru Indonesia', pin: '222222',
+    assignments: [{ classId: 'kelas-6a', subject: 'IND' }] }, adminCookie);
+  await call('POST', '/api/teachers', { username: 'guru.pemateri', name: 'Guru Pemateri', pin: '333333',
+    assignments: [{ classId: 'kelas-6a', subject: 'MAT' }] }, adminCookie);
+  const mat = await login('guru.pemateri', '333333', '192.0.2.31');
+  const ind = await login('guru.materi', '222222', '192.0.2.32');
+  const student = await login('murid01', '1234', '192.0.2.33');
+
+  const html = '<!doctype html><html data-subject="MAT" data-grade="6" data-content-type="MATERIAL"><head><title>Pecahan</title></head>' +
+    '<body><div data-minova-material data-material-id="MATERI-1"><h2>Judul</h2><div>Isi <b>tebal</b></div></div></body></html>';
+  const made = await call('POST', '/api/assessments/import', { classId: 'kelas-6a', reviewed: true, html }, mat);
+  assert.equal(made.status, 201, JSON.stringify(made.data));
+  const id = made.data.assessment.id;
+  assert.equal((await call('POST', '/api/assessments/import', { classId: 'kelas-6a', reviewed: true, html }, student)).status, 403);
+  assert.equal((await call('GET', '/api/materials/' + id, null, student)).status, 404, 'draf tidak terlihat murid');
+  assert.equal((await call('GET', '/api/materials/' + id, null, ind)).status, 404, 'guru mapel lain ditolak');
+  assert.equal((await call('GET', '/api/materials/' + id)).status, 403);
+  assert.equal((await call('POST', '/api/assessments/' + id + '/publish', { published: true }, mat)).status, 200);
+  assert.equal((await call('GET', '/api/student/materials', null, student)).data.materials.length, 1);
+  assert.match((await call('GET', '/api/materials/' + id, null, student)).data.blocks[0], /<b>tebal<\/b>/);
+  assert.equal((await call('GET', '/api/student/assessments', null, student)).data.assessments.some((a) => a.id === id), false);
+  assert.equal((await call('GET', '/api/student/assessment/' + id, null, student)).status, 404);
+
+  const session = { title: 'Sesi', html: '<html><body>x</body></html>', duration: 10 };
+  assert.equal((await call('POST', '/api/sessions', session, student)).status, 403);
+  const created = await call('POST', '/api/sessions', session, mat);
+  assert.equal(created.status, 201);
+  const url = '/api/join/' + created.data.code + '/attempts';
+  assert.equal((await call('GET', url, null, mat)).status, 200);
+  assert.equal((await call('GET', url, null, adminCookie)).status, 200);
+  assert.equal((await call('GET', url, null, ind)).status, 404, 'guru lain tidak melihat peserta');
+  assert.equal((await call('GET', url, null, student)).status, 403);
+  const byAdmin = await call('POST', '/api/sessions', session, adminCookie);
+  assert.equal((await call('GET', '/api/join/' + byAdmin.data.code + '/attempts', null, mat)).status, 404);
+}
+
 (async () => {
   const bootstrapBefore = await call('GET', '/api/admin/pin/status');
   assert.equal(bootstrapBefore.status, 200);
@@ -199,5 +238,6 @@ function assessmentHtml(subject, key) {
   assert.equal(teachersAfterDelete.data.teachers.some((t) => t.id === 'guru.mat'), false,
     'deleted teacher account is no longer listed');
 
+  await extraChecks(adminCookie);
   console.log('self-check passed: admin/teacher/student API boundaries and student answer-key projection');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

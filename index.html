@@ -706,7 +706,20 @@
           <div class="card"><div class="card-title">Kelas dan Murid</div><div class="card-subtitle">Daftar kelas dan mata pelajaran sesuai penugasan admin.</div><div id="teacher-classes-grid" class="teacher-classes-list" style="margin-top:14px;"></div><div id="teacher-classes-empty" class="empty-state hidden">Belum ada kelas yang ditugaskan.</div></div>
         </section>
         <section id="teacher-section-materials" class="role-portal-section hidden">
-          <div class="card"><div class="card-title">Materi Pembelajaran</div><div class="alert alert-info">Materi pembelajaran belum tersedia.</div></div>
+          <div class="card">
+            <div class="card-title">Tulis Materi Baru</div>
+            <div class="card-subtitle">Ketik teks atau unggah file HTML. Materi tersimpan sebagai draf sampai Anda menerbitkannya.</div>
+            <form id="form-teacher-material">
+              <div class="form-group"><label for="material-class">Kelas dan Mata Pelajaran</label><select id="material-class" class="form-control" required></select></div>
+              <div class="form-group"><label for="material-title">Judul Materi</label><input id="material-title" type="text" class="form-control" maxlength="160" required /></div>
+              <div class="form-group"><label for="material-text">Isi Materi</label><textarea id="material-text" class="form-control" rows="8"></textarea></div>
+              <div class="form-group"><label for="material-file">Atau file HTML (menggantikan isi teks, skrip dibuang)</label><input id="material-file" type="file" class="form-control" accept=".html,.htm,text/html" /></div>
+              <button type="submit" class="btn btn-primary">Simpan Draf</button>
+            </form>
+          </div>
+          <div id="teacher-materials-grid" class="quiz-grid" style="margin-top:16px;"></div>
+          <div id="teacher-materials-empty" class="empty-state hidden">Belum ada materi untuk penugasan Anda.</div>
+          <div id="teacher-material-viewer" class="card material-viewer hidden"><div class="card-title"></div><iframe sandbox="" title="Isi materi"></iframe></div>
         </section>
         <section id="teacher-section-quizzes" class="role-portal-section hidden">
           <div class="card" style="margin-bottom:16px;"><div class="card-title">Manajemen Kuis dan Asesmen</div><div class="card-subtitle">Daftar asesmen dalam penugasan kelas dan mata pelajaran Anda.</div></div>
@@ -739,7 +752,25 @@
           </section>
         </section>
         <section id="teacher-section-live" class="role-portal-section hidden">
-          <div class="card"><div class="card-title">Live Session</div><div class="alert alert-info">Live Session untuk guru belum tersedia.</div></div>
+          <div class="card">
+            <div class="card-title">Buat Live Session</div>
+            <div class="card-subtitle">Unggah file kuis HTML, lalu bagikan kode atau tautannya ke murid.</div>
+            <form id="form-teacher-live">
+              <div class="form-group"><label for="teacher-live-title">Judul Sesi</label><input id="teacher-live-title" type="text" class="form-control" maxlength="100" required /></div>
+              <div class="form-group"><label for="teacher-live-duration">Durasi (menit)</label><input id="teacher-live-duration" type="number" class="form-control" min="1" max="240" value="30" required /></div>
+              <div class="form-group"><label for="teacher-live-file">File HTML</label><input id="teacher-live-file" type="file" class="form-control" accept=".html,.htm,text/html" required /></div>
+              <button type="submit" class="btn btn-primary">Buat Sesi</button>
+            </form>
+          </div>
+          <div id="teacher-live-stage" class="card hidden" style="margin-top:16px;">
+            <div class="card-title" id="teacher-live-stage-title"></div>
+            <p>Kode: <strong id="teacher-live-code" style="font-size:24px; font-variant-numeric:tabular-nums;"></strong></p>
+            <p id="teacher-live-link" style="overflow-wrap:anywhere;"></p>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-teacher-live-copy">Salin Tautan</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-teacher-live-refresh">Muat Ulang Peserta</button>
+            <p id="teacher-live-meta" class="card-subtitle"></p>
+            <div class="table-wrap"><table style="min-width:0;"><thead><tr><th>No.</th><th>Nama</th><th>Status</th></tr></thead><tbody id="teacher-live-body"></tbody></table></div>
+          </div>
         </section>
         <section id="teacher-section-profile" class="role-portal-section hidden">
           <div class="card"><div class="card-title">Profil Guru</div><div id="teacher-profile-details" class="portal-profile-details"></div></div>
@@ -774,7 +805,8 @@
           </div>
         </section>
         <section id="student-section-materials" class="role-portal-section hidden">
-          <div class="card"><div class="card-title">Materi Belajar</div><div class="alert alert-info">Belum ada materi pembelajaran yang diterbitkan untuk kelas Anda.</div></div>
+          <div class="card"><div class="card-title">Materi Belajar</div><div id="student-materials-list" class="item-list" style="margin-top:14px;"></div><div id="student-materials-empty" class="empty-state hidden">Belum ada materi pembelajaran yang diterbitkan untuk kelas Anda.</div></div>
+          <div id="student-material-viewer" class="card material-viewer hidden"><div class="card-title"></div><iframe sandbox="" title="Isi materi"></iframe></div>
         </section>
         <section id="student-section-quizzes" class="role-portal-section hidden">
           <div class="card" style="margin-bottom:16px;"><div class="card-title">Kuis dan Asesmen Kelas Anda</div><div class="card-subtitle">Kerjakan kegiatan yang telah dipublikasikan oleh guru.</div></div>

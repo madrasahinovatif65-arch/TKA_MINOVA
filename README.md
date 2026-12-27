@@ -104,7 +104,7 @@ const jawaban = window.tkaDraft?.load() || {};
 window.tkaDraft?.save(jawaban);
 ```
 
-Live Session (kode 6 digit) belum menyimpan draf.
+Live Session (kode 6 digit) memakai jembatan draf yang sama: isian dan sisa waktu bertahan saat halaman dimuat ulang, selama peserta memasukkan nama yang sama di perangkat yang sama.
 
 ## Berbagi kuis pada jaringan lokal
 
