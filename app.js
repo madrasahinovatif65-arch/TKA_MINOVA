@@ -553,7 +553,6 @@
       $('nav-count-classes').textContent = APP.data.classes.length;
       $('nav-count-sessions').textContent = APP.data.sessions.length;
       $('nav-count-grades').textContent = APP.data.grades.length;
-      $('nav-count-quizzes').textContent = APP.data.quizzes.length;
     }
 
     function markDirty() {
