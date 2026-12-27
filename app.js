@@ -285,31 +285,6 @@
       }
     }
 
-    function parseTokenInput(rawInput) {
-      const val = (rawInput || '').trim();
-      if (!val) return { quizId: '', token: '' };
-      try {
-        if (val.includes('://') || val.startsWith('/')) {
-          const u = new URL(val, window.location.origin);
-          const qpQuiz = u.searchParams.get('quizId') || u.searchParams.get('quiz_id') || '';
-          const qpToken = u.searchParams.get('token') || '';
-          if (qpToken) return { quizId: qpQuiz, token: qpToken };
-
-          const parts = u.pathname.split('/').filter(Boolean);
-          const joinIdx = parts.indexOf('join');
-          if (joinIdx !== -1 && parts[joinIdx + 2]) {
-            return { quizId: parts[joinIdx + 1], token: parts[joinIdx + 2] };
-          }
-          if (parts.length >= 2 && parts[parts.length - 1].length >= 16) {
-            return { quizId: parts[parts.length - 2], token: parts[parts.length - 1] };
-          }
-        }
-      } catch {
-        // Biarkan dianggap token mentah
-      }
-      return { quizId: '', token: val };
-    }
-
     // Endpoint API aplikasi ditetapkan pada /api; tidak perlu diubah dari halaman login.
     function getApiBaseUrl() {
       return '/api';
