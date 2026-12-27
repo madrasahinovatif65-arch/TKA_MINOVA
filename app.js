@@ -19,7 +19,6 @@
       sessions: 'Absensi Pertemuan',
       grades: 'Buku Nilai Murid',
       quizzes: 'Manajemen Asesmen',
-      attempts: 'Riwayat Kuis',
       teachers: 'Manajemen Akun Guru Mapel',
       live: 'Manajemen Live Session (6 Digit)'
     };
@@ -63,6 +62,7 @@
       attemptsQuizId: null,
       attemptsCache: [],
       activeAttemptDetail: null,
+      adminAssessments: [],
       assessmentResultsList: [],
       assessmentResultsCurrent: null,
       assessmentBuilder: null,
@@ -540,7 +540,6 @@
       // Hook refresh data per seksi (terdefinisi di Kelompok 4)
       if (sectionName === 'quizzes') {
         loadAdminAssessments();
-        if (typeof renderQuizzes === 'function') renderQuizzes();
       } else if (sectionName === 'attempts' && typeof initAttemptsSection === 'function') {
         initAttemptsSection();
       } else if (sectionName === 'teachers' && typeof initTeacherManagementSection === 'function') {
@@ -786,6 +785,7 @@
 
         markClean();
         renderAllAdmin();
+        await loadAdminAssessments();
         if (!silent) showToast('Data berhasil dimuat dari server.', 'success', 2200);
       } catch (err) {
         if (err.status === 401) {
@@ -1084,7 +1084,7 @@
     }
 
     function renderOverview() {
-      const publishedCount = APP.data.quizzes.filter((q) => q.status === 'published').length;
+      const publishedCount = (APP.adminAssessments || []).filter((item) => item.status === 'published').length;
       $('stat-classes').textContent = APP.data.classes.length;
       $('stat-students').textContent = APP.data.students.length;
       $('stat-quizzes').textContent = publishedCount;
@@ -1996,68 +1996,6 @@
         return { ...base, acceptedAnswers: accepted, caseSensitive: Boolean(q?.caseSensitive ?? q?.case_sensitive) };
       }
       return { ...base, acceptedAnswers: [], caseSensitive: false };
-    }
-
-    function renderQuizzes() {
-      const fClass = $('quiz-filter-class')?.value || 'all';
-      const fMode = $('quiz-filter-mode')?.value || 'all';
-      const fStatus = $('quiz-filter-status')?.value || 'all';
-      const fSearch = ($('quiz-filter-search')?.value || '').trim().toLowerCase();
-
-      const list = APP.data.quizzes
-        .filter((q) => {
-          if (fClass !== 'all' && q.classId !== fClass) return false;
-          if (fMode !== 'all' && q.mode !== fMode) return false;
-          if (fStatus !== 'all' && q.status !== fStatus) return false;
-          if (fSearch && !(`${q.title} ${q.description}`.toLowerCase().includes(fSearch))) return false;
-          return true;
-        })
-        .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
-
-      const grid = $('quizzes-grid-container');
-      const emptyEl = $('quizzes-empty');
-      if (list.length === 0) {
-        grid.innerHTML = '';
-        emptyEl.classList.remove('hidden');
-        return;
-      }
-
-      emptyEl.classList.add('hidden');
-      grid.innerHTML = list.map((q) => {
-        const cls = getClassById(q.classId);
-        const isDraft = q.status === 'draft';
-        const qCount = q.mode === 'structured' ? (q.questions?.length || 0) : 0;
-        return `
-          <article class="quiz-card ${isDraft ? 'draft' : ''}">
-            <div style="display:flex; justify-content:space-between; align-items:start; gap:8px;">
-              <div style="display:flex; gap:5px; flex-wrap:wrap;">
-                <span class="badge badge-primary">Kuis</span>
-                <span class="badge ${isDraft ? 'badge-warning' : 'badge-success'}">${isDraft ? 'Draft' : 'Terbit'}</span>
-                <span class="badge ${q.mode === 'html' ? 'badge-info' : 'badge-muted'}">${q.mode === 'html' ? 'HTML' : 'Terstruktur'}</span>
-              </div>
-              <span class="mono" style="font-size:11px; color:var(--text-muted);" title="${esc(q.id)}">${esc(q.id.slice(0, 8))}…</span>
-            </div>
-            <div>
-              <div class="quiz-card-title">${esc(q.title)}</div>
-              ${q.description ? `<div style="font-size:13px; color:var(--text-muted); margin-top:3px;">${esc(q.description)}</div>` : ''}
-            </div>
-            <div class="quiz-card-meta">
-              <span><strong>Kelas:</strong> ${esc(cls?.name || '-')}</span>
-              <span><strong>Durasi:</strong> ${esc(q.durationMinutes)} mnt</span>
-              ${q.mode === 'structured' ? `<span><strong>Soal:</strong> ${qCount} butir</span>` : `<span><strong>HTML:</strong> ${q.hasHtml ? 'tersimpan' : 'belum ada'}</span>`}
-            </div>
-            <div class="quiz-card-actions">
-              <button class="btn btn-outline btn-xs" data-edit-quiz="${esc(q.id)}">Edit</button>
-              <button class="btn btn-soft btn-xs" data-preview-quiz="${esc(q.id)}">Pratinjau + Kunci</button>
-              <button class="btn ${isDraft ? 'btn-primary' : 'btn-outline'} btn-xs" data-toggle-publish="${esc(q.id)}">${isDraft ? 'Publikasikan' : 'Sembunyikan'}</button>
-              <button class="btn btn-soft btn-xs" data-open-tokens="${esc(q.id)}">Token</button>
-              <button class="btn btn-outline btn-xs" data-open-attempts="${esc(q.id)}">Riwayat Hasil</button>
-              <button class="btn btn-outline btn-xs" data-reset-quiz="${esc(q.id)}">Reset Hasil</button>
-              <button class="btn btn-danger btn-xs" data-delete-quiz="${esc(q.id)}" style="margin-left:auto;">Hapus</button>
-            </div>
-          </article>
-        `;
-      }).join('');
     }
 
             function populateQuizSelects() {
@@ -4194,7 +4132,19 @@
     async function loadAdminAssessments() {
       const grid = $('admin-assessments-grid'), empty = $('admin-assessments-empty');
       try {
-        const list = (await ApiClient.listHtmlAssessments()).assessments || [];
+        const all = (await ApiClient.listHtmlAssessments()).assessments || [];
+        APP.adminAssessments = all.filter((item) => ['PRACTICE', 'EXAM'].includes(item.contentType));
+        const fClass = $('quiz-filter-class')?.value || 'all';
+        const fType = $('quiz-filter-mode')?.value || 'all';
+        const fStatus = $('quiz-filter-status')?.value || 'all';
+        const fSearch = ($('quiz-filter-search')?.value || '').trim().toLowerCase();
+        const list = APP.adminAssessments.filter((item) => {
+          if (fClass !== 'all' && item.classId !== fClass) return false;
+          if (fType !== 'all' && item.contentType !== fType) return false;
+          if (fStatus !== 'all' && item.status !== fStatus) return false;
+          const text = (item.title + ' ' + item.className + ' ' + item.subject).toLowerCase();
+          return !fSearch || text.includes(fSearch);
+        });
         const badges = { published: ['badge-success', 'Terbit'], archived: ['badge-muted', 'Arsip'], draft: ['badge-warning', 'Draf'] };
         grid.innerHTML = list.sort((a, b) => b.createdAt - a.createdAt).map((item) => {
           const [tone, label] = badges[item.status] || badges.draft;
@@ -4214,7 +4164,7 @@
           </div>
         </article>`;
         }).join('');
-        empty.textContent = 'Belum ada Asesmen MINOVA.';
+        empty.textContent = 'Tidak ada Asesmen MINOVA yang sesuai dengan filter.';
         empty.classList.toggle('hidden', list.length > 0);
       } catch (err) {
         grid.innerHTML = '';
@@ -5472,27 +5422,10 @@
 
       // Pengelolaan kuis lama: daftar dan filter berada di halaman, editor tetap melalui dialog.
       $('form-quiz').addEventListener('submit', saveQuiz);
-      $('quiz-filter-class').addEventListener('change', renderQuizzes);
-      $('quiz-filter-mode').addEventListener('change', renderQuizzes);
-      $('quiz-filter-status').addEventListener('change', renderQuizzes);
-      $('quiz-filter-search').addEventListener('input', renderQuizzes);
-      $('quizzes-grid-container').addEventListener('click', (e) => {
-        const editBtn = e.target.closest('[data-edit-quiz]');
-        if (editBtn) { openQuizModal(null, editBtn.dataset.editQuiz); return; }
-        const prevBtn = e.target.closest('[data-preview-quiz]');
-        if (prevBtn) { previewExistingQuiz(prevBtn.dataset.previewQuiz); return; }
-        const pubBtn = e.target.closest('[data-toggle-publish]');
-        if (pubBtn) { toggleQuizPublished(pubBtn.dataset.togglePublish); return; }
-        const tokBtn = e.target.closest('[data-open-tokens]');
-        if (tokBtn) { openTokensModal(tokBtn.dataset.openTokens); return; }
-        const attBtn = e.target.closest('[data-open-attempts]');
-        if (attBtn) { switchAdminSection('attempts'); initAttemptsSection(attBtn.dataset.openAttempts); return; }
-        const resetBtn = e.target.closest('[data-reset-quiz]');
-        if (resetBtn) { resetQuizResults(resetBtn.dataset.resetQuiz); return; }
-        const delBtn = e.target.closest('[data-delete-quiz]');
-        if (delBtn) deleteQuiz(delBtn.dataset.deleteQuiz);
-      });
-
+      $('quiz-filter-class').addEventListener('change', loadAdminAssessments);
+      $('quiz-filter-mode').addEventListener('change', loadAdminAssessments);
+      $('quiz-filter-status').addEventListener('change', loadAdminAssessments);
+      $('quiz-filter-search').addEventListener('input', loadAdminAssessments);
       // Impor HTML asesmen MINOVA (schema 1.1), terpisah dari kuis kompatibilitas lama.
       $('btn-inspect-html-assessment').addEventListener('click', inspectUploadedHtmlAssessment);
       $('btn-preview-assessment-runner').addEventListener('click', previewInspectedHtmlAssessment);
