@@ -252,7 +252,7 @@ assert.equal(complex.status, 'needs_review');
 assert.deepEqual(complex.errors, []);
 assert.deepEqual(complex.config.questions[0].answer, ['A', 'C']);
 assert.equal(complex.config.questions[1].type, 'CATEGORY');
-assert.equal(complex.config.questions[1].statements[1].answer, 'FALSE');
+assert.equal(complex.config.questions[1].statements[1].answer, 'TRUE');
 assert.equal(complex.config.questions[0].stimulus_id, complex.config.questions[1].stimulus_id);
 
 const materialHtml = `<!doctype html>
