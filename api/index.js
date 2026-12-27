@@ -339,7 +339,7 @@ async function handleState(req, res) {
         await db.set(quizHtmlPath(quiz.id), { html: quiz.html, updatedAt: Date.now() });
         delete quiz.html;
         quiz.hasHtml = true;
-      } else if (quiz.mode !== 'html') {
+      } else if (quiz.mode !== 'html' && !quiz.hasHtml) {
         await db.delete(quizHtmlPath(quiz.id));
         quiz.hasHtml = false;
       }
