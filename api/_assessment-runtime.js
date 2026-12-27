@@ -38,6 +38,54 @@ function studentAttempt(attempt) {
 }
 
 
+const percentOf = (part, whole) => (whole ? Math.round(part / whole * 1000) / 10 : null);
+
+// Persentase dihitung terhadap semua murid yang sudah mengumpulkan.
+function answerDistribution(question, attempts) {
+  const responses = attempts.map((item) => item.attempt.responses?.[question.id]?.response);
+  const tally = (values, match) => {
+    const count = values.filter(match).length;
+    return { count, percentage: percentOf(count, attempts.length) };
+  };
+  if (question.type === 'MCQ' || question.type === 'MCMA') {
+    const key = new Set(question.answer || []);
+    return { optionStats: (question.options || []).map((option) => ({
+      id: option.id, text: option.text, isKey: key.has(option.id),
+      ...tally(responses, (value) => (Array.isArray(value) ? value.includes(option.id) : value === option.id)),
+    })) };
+  }
+  if (question.type === 'CATEGORY') {
+    return { statementStats: (question.statements || []).map((statement) => {
+      const picked = responses.map((value) => value?.[statement.id]);
+      return {
+        id: statement.id, text: statement.text,
+        unanswered: tally(picked, (value) => !value),
+        categories: (question.categories || []).map((category) => ({
+          id: category.id, label: category.label, isKey: category.id === statement.answer,
+          ...tally(picked, (value) => value === category.id),
+        })),
+      };
+    }) };
+  }
+  return {};
+}
+
+// Penguasaan berbobot poin: poin diperoleh / (poin soal x jumlah pengumpul).
+function mastery(config, attempts, keyOf) {
+  const groups = new Map();
+  for (const question of config.questions || []) {
+    const key = keyOf(question) || '';
+    const group = groups.get(key) || { key, questionCount: 0, earned: 0, maximum: 0 };
+    group.questionCount += 1;
+    for (const item of attempts) {
+      group.earned += Number(item.attempt.responses?.[question.id]?.score) || 0;
+      group.maximum += Number(question.points) || 0;
+    }
+    groups.set(key, group);
+  }
+  return [...groups.values()].map((group) => ({ ...group, percentage: percentOf(group.earned, group.maximum) }));
+}
+
 function analyzeAssessment(config, participants) {
   const attempts = (participants || []).filter((item) => item.attempt);
   const total = (participants || []).length;
@@ -65,6 +113,7 @@ function analyzeAssessment(config, participants) {
       correctCount, attemptedCount,
       facilityIndex: attempts.length ? Math.round(correctCount / attempts.length * 1000) / 10 : null,
       averageEarned,
+      ...answerDistribution(question, attempts),
     };
   });
   return {
@@ -80,6 +129,9 @@ function analyzeAssessment(config, participants) {
       responses: attempt?.responses || {},
     })),
     questions,
+    byCognitiveLevel: mastery(config, attempts, (question) => question.cognitive_level)
+      .sort((a, b) => ['KU', 'AP', 'R'].indexOf(a.key) - ['KU', 'AP', 'R'].indexOf(b.key)),
+    byIndicator: mastery(config, attempts, (question) => question.indicator),
   };
 }
 
