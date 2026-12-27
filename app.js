@@ -952,43 +952,11 @@
       }
     }
 
-    async function startTokenQuizFlow(tokenVal) {
-      try {
-        const res = await ApiClient.openQuizByToken(tokenVal);
-        APP.role = APP.role || 'public_token';
-        if (res.attempt) {
-          showToast('Kuis ini sudah kamu kumpulkan sebelumnya.', 'info');
-          return;
-        }
-        openQuizRunner({
-          source: 'token',
-          tokenValue: tokenVal,
-          quiz: {
-            id: res.id, title: res.title || 'Kuis',
-            mode: res.mode === 'structured' ? 'structured' : 'html',
-            durationMinutes: Number(res.duration) || 30,
-            htmlContent: res.html || ''
-          },
-          questions: normalizeRunnerQuestions(res.questions || []),
-          attemptId: null,
-          participantLabel: res.student ? `${res.student.name} (Absen ${res.student.number})` : 'Peserta via Token',
-          expiresAt: res.deadline || null
-        });
-      } catch (err) {
-        showToast(`Token tidak valid / tidak dapat dibuka: ${err.message}`, 'error');
-        switchView('auth');
-      }
-    }
-
     async function restoreSessionOnBoot() {
       const parts = window.location.pathname.split('/').filter(Boolean);
       if (parts[0] === 'join' && parts[1]) {
         if (/^\d{6}$/.test(parts[1])) return startLiveJoinFlow(parts[1], '');
-        if (/^[A-Za-z0-9_-]{24}$/.test(parts[1])) return startTokenQuizFlow(parts[1]);
       }
-      const legacy = parseTokenInput(window.location.href);
-      if (legacy.token && /^[A-Za-z0-9_-]{24}$/.test(legacy.token)) return startTokenQuizFlow(legacy.token);
-
       try {
         const me = await ApiClient.getMe();
         const role = me?.role;
