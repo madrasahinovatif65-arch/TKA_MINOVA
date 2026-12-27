@@ -1014,6 +1014,7 @@
         { id: 'grade-filter-class', all: 'Semua Kelas' },
         { id: 'grade-form-class', all: null },
         { id: 'quiz-form-class', all: null },
+        { id: 'assessment-import-class', all: null },
         { id: 'quiz-filter-class', all: 'Semua Kelas' }
       ];
 
@@ -2413,14 +2414,42 @@
       ).join('') + '</div>';
     }
 
-        function openAssessmentImportModal() {
+    function assessmentContentTypeLabel(contentType) {
+      return ({ PRACTICE: 'Latihan', EXAM: 'Try Out', MATERIAL: 'Materi' })[contentType] || 'Tidak dikenali';
+    }
+
+    function assessmentDurationLabel(duration) {
+      const minutes = Number(duration);
+      return Number.isInteger(minutes) && minutes > 0 ? minutes + ' menit' : 'Belum ditentukan';
+    }
+
+    function resetAssessmentImportSummary() {
+      const summary = $('assessment-import-summary');
+      if (summary) summary.classList.add('hidden');
+      [
+        'assessment-import-summary-status',
+        'assessment-import-summary-title',
+        'assessment-import-summary-type',
+        'assessment-import-summary-duration',
+        'assessment-import-summary-subject',
+        'assessment-import-summary-questions',
+      ].forEach((id) => {
+        const element = $(id);
+        if (element) element.textContent = '—';
+      });
+    }
+
+    function openAssessmentImportModal() {
       if (!APP.data.classes.length) {
         showToast('Tambahkan minimal satu kelas sebelum mengimpor asesmen.', 'warning');
         return;
       }
       populateClassDropdowns();
-      $('quiz-form-class').value = APP.selectedClassId || APP.data.classes[0].id;
-      $('quiz-form-title').value = '';
+      const classSelect = $('assessment-import-class');
+      const preferredClassId = APP.selectedClassId && APP.data.classes.some((item) => item.id === APP.selectedClassId)
+        ? APP.selectedClassId : APP.data.classes[0].id;
+      classSelect.value = preferredClassId;
+      $('assessment-import-filename').value = '';
       $('assessment-import-html').value = '';
       $('assessment-import-html-file').value = '';
       $('html-assessment-reviewed').checked = false;
@@ -2429,6 +2458,8 @@
       $('html-assessment-import-result').classList.add('hidden');
       $('html-assessment-import-result').textContent = '';
       $('btn-preview-assessment-runner').disabled = true;
+      $('btn-preview-assessment-student').disabled = true;
+      resetAssessmentImportSummary();
       APP.adminHtmlAssessmentPreview = null;
       openModal('modal-assessment-import');
     }
@@ -2452,6 +2483,8 @@
           'IMPOR BERHASIL — STATUS DRAFT',
           'Judul: ' + (item.title || '-'),
           'ID: ' + (item.id || '-'),
+          'Jenis asesmen: ' + assessmentContentTypeLabel(APP.adminHtmlAssessmentPreview?.content_type),
+          'Batas waktu: ' + assessmentDurationLabel(APP.adminHtmlAssessmentPreview?.duration_minutes),
           'Mata pelajaran: ' + (item.subject || '-'),
           'Kelas tujuan: ' + (item.className || '-'),
           'Jenjang: ' + (item.grade || '-'),
@@ -2531,8 +2564,19 @@
         const result = response.inspection || {};
         const config = result.config || {};
         APP.adminHtmlAssessmentPreview = result.status === 'valid' && Array.isArray(config.questions) && config.questions.length ? config : null;
-        const previewButton = $('btn-preview-assessment-runner');
-        if (previewButton) previewButton.disabled = !APP.adminHtmlAssessmentPreview;
+        const validPreview = Boolean(APP.adminHtmlAssessmentPreview);
+        $('btn-preview-assessment-runner').disabled = !validPreview;
+        $('btn-preview-assessment-student').disabled = !validPreview;
+        const summary = $('assessment-import-summary');
+        const hasSummary = Boolean(config.title || config.content_type || config.duration_minutes || config.subject);
+        summary.classList.toggle('hidden', !hasSummary);
+        $('assessment-import-summary-status').className = validPreview ? 'badge badge-success' : 'badge badge-warning';
+        $('assessment-import-summary-status').textContent = validPreview ? 'VALID' : String(result.status || 'Belum valid').toUpperCase();
+        $('assessment-import-summary-title').textContent = config.title || '—';
+        $('assessment-import-summary-type').textContent = assessmentContentTypeLabel(config.content_type);
+        $('assessment-import-summary-duration').textContent = assessmentDurationLabel(config.duration_minutes);
+        $('assessment-import-summary-subject').textContent = config.subject === 'MAT' ? 'Matematika' : config.subject === 'IND' ? 'Bahasa Indonesia' : '—';
+        $('assessment-import-summary-questions').textContent = String(Array.isArray(config.questions) ? config.questions.length : 0);
         const questions = Array.isArray(config.questions) ? config.questions : [];
         const stimuli = Array.isArray(config.stimuli) ? config.stimuli : [];
         const count = (type) => questions.filter((q) => q.type === type).length;
@@ -2547,7 +2591,8 @@
           'STATUS: ' + String(result.status || 'unknown').toUpperCase(),
           'Sumber format: ' + (result.source || 'unknown'),
           'Judul: ' + (config.title || '-'),
-          'Jenis konten: ' + (config.content_type || '-'),
+          'Jenis asesmen: ' + assessmentContentTypeLabel(config.content_type),
+          'Batas waktu: ' + assessmentDurationLabel(config.duration_minutes),
           'Mata pelajaran: ' + (config.subject || '-'),
           'Kelas: ' + (config.grade || '-'),
           'Stimulus: ' + stimuli.length,
@@ -2578,8 +2623,9 @@
         else showToast('Pemeriksaan selesai. Perhatikan status, kesalahan, dan peringatan.', 'warning');
       } catch (err) {
         APP.adminHtmlAssessmentPreview = null;
-        const previewButton = $('btn-preview-assessment-runner');
-        if (previewButton) previewButton.disabled = true;
+        $('btn-preview-assessment-runner').disabled = true;
+        $('btn-preview-assessment-student').disabled = true;
+        resetAssessmentImportSummary();
         const localWarnings = stimulusRenderWarnings({}, html);
         output.textContent = 'Pemeriksaan gagal: ' + err.message +
           (localWarnings.length ? '\n\nPERINGATAN:\n' + localWarnings.join('\n') : '');
@@ -2589,7 +2635,7 @@
       }
     }
 
-    function previewInspectedHtmlAssessment() {
+    function previewInspectedHtmlAssessment(showAnswerKey = true) {
       const config = APP.adminHtmlAssessmentPreview;
       if (!config || !Array.isArray(config.questions) || !config.questions.length) {
         showToast('Periksa file terlebih dahulu hingga status VALID.', 'warning');
@@ -2598,13 +2644,21 @@
       if (APP.assessmentRunner.timer) clearInterval(APP.assessmentRunner.timer);
       const assessment = JSON.parse(JSON.stringify(config));
       APP.assessmentRunner = {
-        active: true, previewOnly: true, showAnswerKey: true, returnView: 'admin',
+        active: true, previewOnly: true, showAnswerKey: Boolean(showAnswerKey), returnView: 'admin',
         returnModal: 'modal-assessment-import', assessment, answers: {}, markedDoubt: [],
         currentIndex: 0, deadline: null, timer: null, submitting: false, submitted: false
       };
       const subject = assessment.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia';
-      $('assessment-runner-title').textContent = 'Pratinjau + Kunci — ' + (assessment.title || 'Asesmen MINOVA');
-      $('assessment-runner-meta').textContent = subject + ' • Kelas ' + (assessment.grade || 6) + ' • ' + assessment.questions.length + ' soal • Mode pratinjau';
+      const typeLabel = assessmentContentTypeLabel(assessment.content_type);
+      const durationLabel = assessmentDurationLabel(assessment.duration_minutes);
+      $('assessment-runner-title').textContent = showAnswerKey
+        ? 'Pratinjau + Kunci — ' + (assessment.title || 'Asesmen MINOVA')
+        : 'Lihat sebagai Murid — ' + (assessment.title || 'Asesmen MINOVA');
+      $('assessment-runner-meta').textContent = [
+        typeLabel, durationLabel, subject, 'Kelas ' + (assessment.grade || 6),
+        assessment.questions.length + ' soal',
+        showAnswerKey ? 'Pratinjau guru + kunci' : 'Simulasi murid • tanpa kunci • timer tidak berjalan',
+      ].join(' • ');
       $('assessment-runner-timer-pill').classList.add('hidden');
       $('assessment-runner-exit').textContent = 'Kembali ke Impor Asesmen';
       $('assessment-runner-result').classList.add('hidden');
@@ -5400,7 +5454,8 @@
       $('quiz-filter-search').addEventListener('change', loadAdminAssessments);
       // Impor HTML asesmen MINOVA (schema 1.1), terpisah dari kuis kompatibilitas lama.
       $('btn-inspect-html-assessment').addEventListener('click', inspectUploadedHtmlAssessment);
-      $('btn-preview-assessment-runner').addEventListener('click', previewInspectedHtmlAssessment);
+      $('btn-preview-assessment-runner').addEventListener('click', () => previewInspectedHtmlAssessment(true));
+      $('btn-preview-assessment-student').addEventListener('click', () => previewInspectedHtmlAssessment(false));
       $('btn-import-html-assessment').addEventListener('click', importUploadedHtmlAssessment);
       $('assessment-import-html-file').addEventListener('change', (e) => {
         const file = e.target.files?.[0];
@@ -5411,6 +5466,8 @@
           $('assessment-import-html').value = String(reader.result || '');
           APP.adminHtmlAssessmentPreview = null;
           $('btn-preview-assessment-runner').disabled = true;
+          $('btn-preview-assessment-student').disabled = true;
+          resetAssessmentImportSummary();
           $('html-assessment-reviewed').checked = false;
           $('html-assessment-import-result').classList.add('hidden');
           $('html-assessment-import-result').textContent = '';
