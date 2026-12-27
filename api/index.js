@@ -910,7 +910,7 @@ async function handler(req, res) {
       const teacher = me.role === 'teacher' ? await db.get(teacherPath(me.teacherId)) : null;
       if (me.role === 'teacher' && (!teacher || teacher.active === false)) return reply(res, 401, { error: 'Akun guru tidak aktif.' });
       const assessments = items.map((item) => item.value)
-        .filter((record) => me.role === 'admin' || (record.status !== 'archived' && teacherAuth.canAccess(teacher, record)))
+        .filter((record) => me.role === 'admin' || (record.status === 'published' && teacherAuth.canAccess(teacher, record)))
         .map((record) => assessmentRecords.adminSummary(record)).filter(Boolean);
       return reply(res, 200, { assessments });
     }
@@ -1052,6 +1052,7 @@ async function handler(req, res) {
       if (me.role === 'teacher') {
         const teacher = await db.get(teacherPath(me.teacherId));
         if (!teacherAuth.canAccess(teacher, record)) return reply(res, 403, { error: 'Asesmen ini bukan bagian dari penugasan Anda.' });
+        if (record.status !== 'published') return reply(res, 404, { error: 'Asesmen tidak tersedia.' });
       }
       const data = await state();
       const klass = (data.classes || []).find((item) => item.id === record.classId);
@@ -1083,6 +1084,7 @@ async function handler(req, res) {
       if (me.role === 'teacher') {
         const teacher = await db.get(teacherPath(me.teacherId));
         if (!teacherAuth.canAccess(teacher, record)) return reply(res, 403, { error: 'Asesmen ini bukan bagian dari penugasan Anda.' });
+        if (record.status !== 'published') return reply(res, 404, { error: 'Asesmen tidak tersedia.' });
       }
       return reply(res, 200, { assessment: { ...assessmentRecords.adminSummary(record), config: record.config } });
     }
@@ -1159,7 +1161,7 @@ async function handler(req, res) {
       if (!teacher || teacher.active === false) return reply(res, 401, { error: 'Akun guru tidak aktif.' });
       const data = await state();
       const quizzes = (data.quizzes || []).filter((quiz) => {
-        if (!available(quiz)) return false;
+        if (!available(quiz) || !quiz.published) return false;
         const klass = (data.classes || []).find((item) => item.id === quiz.classId);
         const rawSubject = String(quiz.subject || klass?.subject || '').toLowerCase();
         const subject = rawSubject.includes('mat') ? 'MAT'
@@ -1193,6 +1195,7 @@ async function handler(req, res) {
         const allowed = Boolean(teacher && teacher.active !== false && subject &&
           (teacher.assignments || []).some((item) => item.classId === quiz.classId && item.subject === subject));
         if (!allowed) return reply(res, 403, { error: 'Kuis ini bukan bagian dari penugasan Anda.' });
+        if (!quiz.published) return reply(res, 404, { error: 'Kuis tidak tersedia.' });
       }
       const html = quizLib.isStructured(quiz) ? '' : await htmlOf(quiz);
       const parsed = html ? htmlAssessment.parseHtml(html) : null;
