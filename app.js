@@ -4252,18 +4252,31 @@
           const [tone, label] = badges[item.status] || badges.draft;
           const material = item.contentType === 'MATERIAL';
           const data = `data-id="${esc(item.id)}" data-title="${esc(item.title)}"`;
+          const type = material ? 'Materi' : item.contentType === 'EXAM' ? 'Ujian' : 'Latihan';
+          const button = (tone, action, text, style = '') => `<button class="btn ${tone} btn-xs" data-action="${action}" ${data}${style}>${text}</button>`;
           return `
-        <article class="card teacher-assessment-card">
-          <div class="card-title">${esc(item.title)}</div>
-          <div class="card-subtitle">${esc(item.className)} • ${item.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia'} • ${material ? 'Materi' : `${esc(item.questionCount)} soal`} • dibuat ${esc(new Date(item.createdAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }))}</div>
-          <div><span class="badge ${tone}">${label}</span></div>
-          <div class="teacher-assessment-actions">
-            ${material ? `<button class="btn btn-outline btn-sm" data-action="material" ${data}>Lihat isi</button>`
-    : `<button class="btn btn-outline btn-sm" data-action="preview" ${data}>Pratinjau + Kunci</button>
-            <button class="btn btn-outline btn-sm" data-action="results" ${data}>Lihat hasil</button>
-            ${item.contentType === 'EXAM' && item.status !== 'archived' ? `<button class="btn btn-soft btn-sm" data-action="access-token" ${data}>${item.accessTokenActive ? 'Kelola Token' : 'Atur Token Try Out'}</button>` : ''}`}
-            ${item.status === 'archived' ? '' : `<button class="btn btn-primary btn-sm" data-action="${item.status === 'published' ? 'unpublish' : 'publish'}" ${data}>${item.status === 'published' ? 'Tarik terbit' : 'Terbitkan'}</button>`}
-            <button class="btn btn-danger btn-sm" data-action="delete" ${data}>Hapus</button>
+        <article class="quiz-card ${item.status === 'published' ? '' : 'draft'}">
+          <div style="display:flex; justify-content:space-between; align-items:start; gap:8px;">
+            <div style="display:flex; gap:5px; flex-wrap:wrap;">
+              <span class="badge badge-primary">Asesmen</span>
+              <span class="badge ${tone}">${label}</span>
+              <span class="badge badge-info">${type}</span>
+            </div>
+            <span class="mono" style="font-size:11px; color:var(--text-muted);" title="${esc(item.id)}">${esc(item.id.replace('asm_', '').slice(0, 8))}…</span>
+          </div>
+          <div class="quiz-card-title">${esc(item.title)}</div>
+          <div class="quiz-card-meta">
+            <span><strong>Kelas:</strong> ${esc(item.className || '-')}</span>
+            <span><strong>Mapel:</strong> ${item.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia'}</span>
+            ${material ? '' : `<span><strong>Soal:</strong> ${esc(item.questionCount)} butir</span>`}
+            <span><strong>Dibuat:</strong> ${esc(new Date(item.createdAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }))}</span>
+          </div>
+          <div class="quiz-card-actions">
+            ${material ? button('btn-soft', 'material', 'Lihat isi')
+    : button('btn-soft', 'preview', 'Pratinjau + Kunci') + button('btn-outline', 'results', 'Lihat hasil')}
+            ${item.contentType === 'EXAM' && item.status !== 'archived' ? button('btn-soft', 'access-token', item.accessTokenActive ? 'Kelola Token' : 'Atur Token Try Out') : ''}
+            ${item.status === 'archived' ? '' : item.status === 'published' ? button('btn-outline', 'unpublish', 'Tarik terbit') : button('btn-primary', 'publish', 'Terbitkan')}
+            ${button('btn-danger', 'delete', 'Hapus', ' style="margin-left:auto;"')}
           </div>
         </article>`;
         }).join('');
