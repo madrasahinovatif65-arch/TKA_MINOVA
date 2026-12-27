@@ -3,6 +3,7 @@ const crypto = require('node:crypto');
 const store = require('./_firestore');
 const auth = require('./_auth');
 const quizLib = require('./_quiz');
+const { normalizeLegacyArchivedQuizState } = require('./_legacy-quiz-migration');
 const htmlAssessment = require('./_html-assessment');
 const assessmentRecords = require('./_assessment-record');
 const assessmentRuntime = require('./_assessment-runtime');
@@ -222,8 +223,15 @@ async function reserveLoginAttempt(req, identifier) {
 }
 
 
+async function migrateLegacyArchivedQuizzes(data) {
+  const result = normalizeLegacyArchivedQuizState(data);
+  if (result.changed) await db.set(STATE, result.state);
+  return result.state;
+}
+
 async function state() {
-  const data = await db.get(STATE);
+  const stored = await db.get(STATE);
+  const data = await migrateLegacyArchivedQuizzes(stored);
   return {
     classes: Array.isArray(data?.classes) ? data.classes : [],
     quizzes: Array.isArray(data?.quizzes) ? data.quizzes : [],
@@ -279,9 +287,9 @@ async function migrateStudentCredentials() {
 
 async function handleState(req, res) {
   if (req.method === 'GET') {
-    const data = await migrateStudentCredentials();
+    const stored = await migrateStudentCredentials();
+    const data = await migrateLegacyArchivedQuizzes(stored);
     const projection = JSON.parse(JSON.stringify(data));
-    for (const quiz of projection.quizzes || []) delete quiz.archivedAt;
     const credentials = await credentialsByPath();
     for (const klass of (projection.classes || [])) for (const student of (klass.students || [])) {
       const credential = credentials.get(studentCredentialPath(klass.id, student.id));
@@ -292,7 +300,8 @@ async function handleState(req, res) {
   if (req.method !== 'PUT') return reply(res, 405, { error: 'Method not allowed' });
   const input = await readJson(req);
   if (!input || typeof input !== 'object' || JSON.stringify(input).length > limit) return reply(res, 400, { error: 'Invalid app state' });
-  const body = JSON.parse(JSON.stringify(input));
+  const parsedBody = JSON.parse(JSON.stringify(input));
+  const body = normalizeLegacyArchivedQuizState(parsedBody).state;
   const classes = Array.isArray(body.classes) ? body.classes : [];
   // Kredensial yang baru dimigrasi mungkin belum terbaca; itu aman karena muridnya ada di `previous`.
   const [previous, teachers, credentials] = await Promise.all([migrateStudentCredentials(), db.listAll('teachers'), credentialsByPath()]);
