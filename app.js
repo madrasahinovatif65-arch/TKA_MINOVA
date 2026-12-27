@@ -597,6 +597,7 @@
     const BACKEND_QUESTION_TYPES = { mcq: 'multiple_choice', multi: 'multiple_select', short: 'short_answer' };
 
     function normalizeBackendQuiz(q) {
+      const legacyArchived = Boolean(q.archivedAt || q.archived_at || q.archived === true || q.isArchived === true || q.status === 'archived');
       const structured = q.mode === 'structured';
       const questions = structured ? (Array.isArray(q.questions) ? q.questions : []).map((item) => {
         const type = BACKEND_QUESTION_TYPES[item?.type] || 'multiple_choice';
@@ -630,7 +631,7 @@
         title: String(q.title || 'Kuis Tanpa Judul'),
         description: String(q.description || ''),
         mode: structured ? 'structured' : 'html',
-        status: q.published ? 'published' : 'draft',
+        status: legacyArchived ? 'draft' : (q.published ? 'published' : 'draft'),
         durationMinutes: Math.max(1, Number(q.duration ?? q.durationMinutes ?? 30)),
         date: q.date || '',
         questions,
