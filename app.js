@@ -70,7 +70,6 @@
       teachers: [],
       teacherProfile: null,
       teacherAssessments: [],
-      teacherLegacyQuizzes: [],
       teacherClasses: [],
       teacherAttendanceSessions: [],
       selectedTeacherAttendanceId: null,
@@ -383,7 +382,6 @@
       createAssessment(config, classId, reviewed) { return this.request('/assessments', { method: 'POST', body: { config, classId, reviewed } }); },
       listHtmlAssessments() { return this.request('/assessments'); },
       deleteAssessment(id) { return this.request(`/assessments/${encodeURIComponent(id)}`, { method: 'DELETE' }); },
-      getTeacherQuizzes() { return this.request('/teacher/quizzes'); },
       getTeacherClasses() { return this.request('/teacher/classes'); },
       getTeacherAttendanceSessions() { return this.request('/teacher/attendance/sessions'); },
       createTeacherAttendanceSession(payload) { return this.request('/teacher/attendance/sessions', { method: 'POST', body: payload }); },
@@ -540,8 +538,7 @@
       }
 
       // Hook refresh data per seksi (terdefinisi di Kelompok 4)
-      if (sectionName === 'quizzes' && typeof renderQuizzes === 'function') {
-        renderQuizzes();
+      if (sectionName === 'quizzes') {
         loadAdminAssessments();
       } else if (sectionName === 'attempts' && typeof initAttemptsSection === 'function') {
         initAttemptsSection();
@@ -1050,7 +1047,6 @@
       renderSessionRecords();
       renderGrades();
 
-      if (typeof renderQuizzes === 'function') renderQuizzes();
       if (typeof populateQuizSelects === 'function') populateQuizSelects();
     }
 
@@ -1072,7 +1068,6 @@
         { id: 'session-form-class', all: null },
         { id: 'grade-filter-class', all: 'Semua Kelas' },
         { id: 'grade-form-class', all: null },
-        { id: 'quiz-filter-class', all: 'Semua Kelas' },
         { id: 'quiz-form-class', all: null }
       ];
 
@@ -2528,7 +2523,7 @@
       const assessment = JSON.parse(JSON.stringify(config));
       APP.assessmentRunner = {
         active: true, previewOnly: true, showAnswerKey: true, returnView: 'admin',
-        returnModal: 'modal-quiz', assessment, answers: {}, markedDoubt: [],
+        returnModal: 'modal-assessment-import', assessment, answers: {}, markedDoubt: [],
         currentIndex: 0, deadline: null, timer: null, submitting: false, submitted: false
       };
       const subject = assessment.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia';
@@ -2539,7 +2534,7 @@
       $('assessment-runner-result').classList.add('hidden');
       $('assessment-runner-content').classList.remove('hidden');
       $('assessment-runner-time-alert').classList.add('hidden');
-      closeModal('modal-quiz');
+      closeModal('modal-assessment-import');
       switchView('assessment-runner');
       renderAssessmentQuestion();
     }
@@ -2554,7 +2549,27 @@
       ).join('') + '</div>';
     }
 
-        async function importUploadedHtmlAssessment() {
+        function openAssessmentImportModal() {
+      if (!APP.data.classes.length) {
+        showToast('Tambahkan minimal satu kelas sebelum mengimpor asesmen.', 'warning');
+        return;
+      }
+      populateClassDropdowns();
+      $('quiz-form-class').value = APP.selectedClassId || APP.data.classes[0].id;
+      $('quiz-form-title').value = '';
+      $('quiz-form-html').value = '';
+      $('quiz-form-html-file').value = '';
+      $('html-assessment-reviewed').checked = false;
+      $('html-assessment-inspection').classList.add('hidden');
+      $('html-assessment-inspection').textContent = '';
+      $('html-assessment-import-result').classList.add('hidden');
+      $('html-assessment-import-result').textContent = '';
+      $('btn-preview-assessment-runner').disabled = true;
+      APP.adminHtmlAssessmentPreview = null;
+      openModal('modal-assessment-import');
+    }
+
+    async function importUploadedHtmlAssessment() {
       const html = $('quiz-form-html').value || '';
       const classId = $('quiz-form-class').value;
       const reviewed = $('html-assessment-reviewed').checked;
@@ -2581,7 +2596,7 @@
           'Sumber: ' + (item.source || '-'),
           'Kunci jawaban tersimpan di server dan tidak dikirim ke murid.',
           'Asesmen belum dipublikasikan dan belum dapat dikerjakan murid.',
-          'Langkah berikutnya: buka Manajemen Asesmen dan terbitkan; murid harus memilih kartu Asesmen MINOVA, bukan Kuis HTML kompatibilitas.'
+          'Langkah berikutnya: buka Manajemen Asesmen dan terbitkan agar tersedia di Portal Murid.'
         ].join('\n');
         showToast('Asesmen berhasil diimpor sebagai Draft.', 'success');
       } catch (err) {
@@ -4487,8 +4502,8 @@
       $('teacher-portal-identity').textContent = APP.teacherProfile?.name || 'Guru Mapel';
       $('teacher-assessments-grid').innerHTML = '<div class="alert alert-info">Memuat asesmen yang ditugaskan...</div>';
       $('teacher-results-content').innerHTML = '<div class="empty-state">Pilih asesmen dari menu Manajemen Asesmen untuk melihat analisis.</div>';
-      const [assessmentResult, classResult, attendanceResult, legacyQuizResult] = await Promise.allSettled([
-        ApiClient.listHtmlAssessments(), ApiClient.getTeacherClasses(), ApiClient.getTeacherAttendanceSessions(), ApiClient.getTeacherQuizzes()
+      const [assessmentResult, classResult, attendanceResult] = await Promise.allSettled([
+        ApiClient.listHtmlAssessments(), ApiClient.getTeacherClasses(), ApiClient.getTeacherAttendanceSessions()
       ]);
       if (assessmentResult.status === 'fulfilled') {
         const all = assessmentResult.value.assessments || [];
@@ -4501,8 +4516,6 @@
       $('btn-teacher-create-assessment').disabled = APP.teacherClasses.length === 0;
       if (attendanceResult.status === 'fulfilled') APP.teacherAttendanceSessions = attendanceResult.value.sessions || [];
       else APP.teacherAttendanceSessions = [];
-      APP.teacherLegacyQuizzes = legacyQuizResult.status === 'fulfilled' ? (legacyQuizResult.value.quizzes || []) : [];
-      if (legacyQuizResult.status === 'rejected') console.warn('Daftar kuis untuk pratinjau guru belum dapat dimuat:', legacyQuizResult.reason);
       renderTeacherAssessments();
       renderTeacherClasses();
       renderTeacherAttendance();
@@ -4912,15 +4925,6 @@
           <button class="btn btn-outline btn-sm" data-teacher-results="${esc(item.id)}">Lihat Monitoring dan Hasil</button>
         </article>`).join('');
       $('teacher-monitoring-empty').classList.toggle('hidden', APP.teacherAssessments.length > 0);
-      const legacyGrid = $('teacher-legacy-quizzes-grid');
-      if (legacyGrid) legacyGrid.innerHTML = APP.teacherLegacyQuizzes.map((item) => `
-        <article class="card teacher-assessment-card">
-          <div class="card-title">${esc(item.title)}</div>
-          <div class="card-subtitle">${esc(item.className)} • ${item.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia'} • ${item.mode === 'html' ? 'HTML' : 'Terstruktur'} • ${esc(item.duration)} menit</div>
-          <div><span class="badge ${item.published ? 'badge-success' : 'badge-warning'}">${item.published ? 'Terbit' : 'Draf'}</span></div>
-          <button class="btn btn-outline btn-sm" data-teacher-preview-quiz="${esc(item.id)}">Pratinjau + Kunci</button>
-        </article>`).join('');
-      $('teacher-legacy-quizzes-empty')?.classList.toggle('hidden', APP.teacherLegacyQuizzes.length > 0);
     }
     function assessmentBuilderNewQuestion(type) {
       const state = APP.assessmentBuilder;
