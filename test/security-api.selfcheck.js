@@ -301,9 +301,14 @@ async function extraChecks(adminCookie) {
   const unauthorizedAttendance = await call('POST', '/api/teacher/attendance/sessions/' + lessonId + '/open', {}, studentCookie);
   assert.equal(unauthorizedAttendance.status, 403, 'students cannot open teacher attendance sessions');
 
+  const studentAssessmentBeforeToken = await call('GET', '/api/student/assessment/' + matId, null, studentCookie);
+  assert.equal(studentAssessmentBeforeToken.status, 403, 'student cannot retrieve Try Out questions before validating the class token');
+  const studentQuestionResponse = await call('POST', '/api/student/assessment/' + matId + '/start', {
+    token: teacherToken.data.token,
+  }, studentCookie);
+  assert.equal(studentQuestionResponse.status, 200, 'student can start the Try Out with the class token after login');
   const studentAssessment = await call('GET', '/api/student/assessment/' + matId, null, studentCookie);
   assert.equal(studentAssessment.status, 200);
-  assert.equal(studentAssessment.data.deadline, null, 'reading assessment content does not begin the timer');
   const studentQuestion = studentAssessment.data.assessment.questions[0];
   assert.equal(studentQuestion.answer, undefined, 'student assessment payload excludes answer keys');
   for (const privateField of ['points', 'scoring', 'indicator', 'cognitive_level']) {
