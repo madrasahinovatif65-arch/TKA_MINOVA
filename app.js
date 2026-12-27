@@ -540,8 +540,6 @@
       // Hook refresh data per seksi (terdefinisi di Kelompok 4)
       if (sectionName === 'quizzes') {
         loadAdminAssessments();
-      } else if (sectionName === 'attempts' && typeof initAttemptsSection === 'function') {
-        initAttemptsSection();
       } else if (sectionName === 'teachers' && typeof initTeacherManagementSection === 'function') {
         initTeacherManagementSection();
       } else if (sectionName === 'live' && typeof initLiveAdminSection === 'function') {
@@ -5349,8 +5347,7 @@
         if (delBtn) deleteGrade(delBtn.dataset.deleteGrade);
       });
 
-      // Pengelolaan kuis lama: daftar dan filter berada di halaman, editor tetap melalui dialog.
-      $('form-quiz').addEventListener('submit', saveQuiz);
+      // Filter dan daftar Asesmen MINOVA.
       $('quiz-filter-class').addEventListener('change', loadAdminAssessments);
       $('quiz-filter-mode').addEventListener('change', loadAdminAssessments);
       $('quiz-filter-status').addEventListener('change', loadAdminAssessments);
@@ -5359,25 +5356,6 @@
       $('btn-inspect-html-assessment').addEventListener('click', inspectUploadedHtmlAssessment);
       $('btn-preview-assessment-runner').addEventListener('click', previewInspectedHtmlAssessment);
       $('btn-import-html-assessment').addEventListener('click', importUploadedHtmlAssessment);
-      $('btn-preview-html-inline').addEventListener('click', () => {
-        previewHtmlString($('quiz-form-title').value || 'Pratinjau Kuis HTML', $('quiz-form-html').value);
-      });
-
-      $('quiz-form-html-file').addEventListener('change', (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        if (file.size > 900 * 1024) { showToast('Ukuran file HTML maksimal 900 KB.', 'warning'); e.target.value = ''; return; }
-        const reader = new FileReader();
-        reader.onload = () => {
-          $('quiz-form-html').value = String(reader.result || '');
-          if (!$('quiz-form-title').value.trim()) $('quiz-form-title').value = file.name.replace(/\\.html?$/i, '');
-          showToast('File HTML dimuat ke dialog kuis lama.', 'success', 2000);
-        };
-        reader.onerror = () => showToast('Gagal membaca file HTML.', 'error');
-        reader.readAsText(file);
-        e.target.value = '';
-      });
-
       $('assessment-import-html-file').addEventListener('change', (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
@@ -5396,26 +5374,6 @@
         reader.onerror = () => showToast('Gagal membaca file HTML.', 'error');
         reader.readAsText(file);
         e.target.value = '';
-      });
-
-      // Tokens Modal
-      $('btn-token-select-all').addEventListener('click', () => {
-        const boxes = $$('[data-token-stu-check]');
-        const allChecked = boxes.length > 0 && boxes.every((b) => b.checked);
-        boxes.forEach((b) => { b.checked = !allChecked; });
-        $('btn-token-select-all').textContent = allChecked ? 'Pilih Semua' : 'Batal Pilih';
-      });
-      $('btn-token-generate').addEventListener('click', generateSelectedTokens);
-      $('btn-token-refresh').addEventListener('click', () => {
-        if (APP.tokenModalQuizId) loadQuizTokens(APP.tokenModalQuizId);
-      });
-      $('tokens-table-body').addEventListener('click', (e) => {
-        const tokBtn = e.target.closest('[data-copy-token]');
-        if (tokBtn) { copyText(tokBtn.dataset.copyToken, 'Token'); return; }
-        const lnkBtn = e.target.closest('[data-copy-link]');
-        if (lnkBtn) { copyText(lnkBtn.dataset.copyLink, 'Tautan Kuis'); return; }
-        const regenBtn = e.target.closest('[data-regen-token]');
-        if (regenBtn) generateSelectedTokens([regenBtn.dataset.regenToken]);
       });
 
       $('form-create-teacher').addEventListener('submit', handleCreateTeacher);
