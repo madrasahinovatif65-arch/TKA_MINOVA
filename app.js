@@ -4726,16 +4726,35 @@
       $('student-materials-empty').classList.toggle('hidden', list.length > 0);
     }
 
+    function closeStudentMaterial() {
+      const viewer = $('student-material-viewer');
+      if (!viewer) return;
+      const frame = viewer.querySelector('iframe');
+      if (frame) frame.srcdoc = '';
+      viewer.classList.add('hidden');
+      viewer.classList.remove('material-viewer-fullscreen');
+      document.body.classList.remove('student-material-open');
+      document.body.style.overflow = '';
+      $('student-materials-list')?.focus?.();
+    }
+
     async function openMaterial(role, id) {
       const viewer = $(`${role}-material-viewer`);
       try {
         const material = await ApiClient.getMaterial(id);
         viewer.querySelector('.card-title').textContent = material.title;
         viewer.querySelector('iframe').srcdoc = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-          + '<style>body{font-family:system-ui,sans-serif;line-height:1.6;margin:12px;overflow-wrap:anywhere}img{max-width:100%;height:auto}</style>'
-          + material.blocks.join('\n');
+          + '<style>html,body{min-height:100%;}body{font-family:system-ui,sans-serif;line-height:1.6;margin:12px;overflow-wrap:anywhere}img,video,svg{max-width:100%;height:auto}table{max-width:100%;}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>'
+          + material.blocks.join('\\n');
         viewer.classList.remove('hidden');
-        viewer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (role === 'student') {
+          viewer.classList.add('material-viewer-fullscreen');
+          document.body.classList.add('student-material-open');
+          document.body.style.overflow = 'hidden';
+          $('btn-close-student-material')?.focus();
+        } else {
+          viewer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
       } catch (err) { showToast(err.message, 'error'); }
     }
 
@@ -5711,6 +5730,12 @@
       $('student-materials-list').addEventListener('click', (e) => {
         const open = e.target.closest('[data-material-open]');
         if (open) openMaterial('student', open.dataset.materialOpen);
+      });
+      $('btn-close-student-material').addEventListener('click', closeStudentMaterial);
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && $('student-material-viewer')?.classList.contains('material-viewer-fullscreen')) {
+          closeStudentMaterial();
+        }
       });
       $('form-teacher-live').addEventListener('submit', createTeacherLive);
       $('btn-teacher-live-refresh').addEventListener('click', pollTeacherLive);
