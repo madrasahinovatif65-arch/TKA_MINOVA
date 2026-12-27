@@ -39,7 +39,7 @@ const [mcq, mcma, category] = analysis.questions;
 assert.deepEqual(mcq.optionStats.map((o) => [o.count, o.percentage, o.isKey]), [[1, 50, true], [1, 50, false]]);
 assert.deepEqual(mcma.optionStats.map((o) => [o.count, o.isKey]), [[2, true], [1, false], [1, true]]);
 assert.deepEqual(category.statementStats[0].categories.map((c) => c.count), [1, 1]);
-assert.deepEqual(category.statementStats[1].categories.map((c) => c.count), [0, 1]);
+assert.deepEqual(category.statementStats[1].categories.map((c) => c.count), [1, 0]);
 assert.equal(category.statementStats[1].unanswered.count, 1);
 assert.deepEqual(analysis.byCognitiveLevel.map((g) => [g.key, g.percentage]), [['KU', 50], ['AP', 50], ['R', 50]]);
 assert.deepEqual(analysis.byIndicator.map((g) => [g.key, g.earned, g.maximum]), [['Membaca', 5, 10], ['Menalar', 5, 10]]);

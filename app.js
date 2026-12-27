@@ -4578,7 +4578,7 @@
         showToast('Maksimal 30 soal dalam satu asesmen.', 'warning');
         return;
       }
-      const optionIds = type === 'MCMA' ? ['A', 'B', 'C'] : ['A', 'B', 'C', 'D'];
+      const optionIds = type === 'MCMA' ? ['A', 'B', 'C'] : type === 'MCQ' ? ['A', 'B', 'C', 'D'] : [];
       const question = {
         id: 'Q-' + crypto.randomUUID().replace(/-/g, '').slice(0, 12),
         type: type,
@@ -4647,8 +4647,7 @@
               '" data-ab-question="' + index + '" data-ab-statement-answer="' + statementIndex + '">' +
               '<option value=""' + (!statement.answer ? ' selected' : '') + '>Pilih kategori</option>' +
               '<option value="first"' + (statement.answer === 'first' ? ' selected' : '') + '>' + labels[0] + '</option>' +
-              '<option value="second"' + (statement.answer === 'second' ? ' selected' : '') + '>' + labels[1] + '</option></select>' +
-              '</select></div>';
+              '<option value="second"' + (statement.answer === 'second' ? ' selected' : '') + '>' + labels[1] + '</option></select></div>';
           }).join('');
           body += '</div></div>';
         } else {
