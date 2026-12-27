@@ -4216,8 +4216,8 @@
             ${material ? `<button class="btn btn-outline btn-sm" data-action="material" ${data}>Lihat isi</button>`
     : `<button class="btn btn-outline btn-sm" data-action="preview" ${data}>Pratinjau + Kunci</button>
             <button class="btn btn-outline btn-sm" data-action="results" ${data}>Lihat hasil</button>`}
-            ${item.status === 'archived' ? '' : `<button class="btn btn-primary btn-sm" data-action="${item.status === 'published' ? 'unpublish' : 'publish'}" ${data}>${item.status === 'published' ? 'Tarik terbit' : 'Terbitkan'}</button>
-            <button class="btn btn-danger btn-sm" data-action="delete" ${data}>Hapus</button>`}
+            ${item.status === 'archived' ? '' : `<button class="btn btn-primary btn-sm" data-action="${item.status === 'published' ? 'unpublish' : 'publish'}" ${data}>${item.status === 'published' ? 'Tarik terbit' : 'Terbitkan'}</button>`}
+            <button class="btn btn-danger btn-sm" data-action="delete" ${data}>Hapus</button>
           </div>
         </article>`;
         }).join('');

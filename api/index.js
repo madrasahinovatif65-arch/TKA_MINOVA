@@ -270,8 +270,12 @@ async function deleteAssessment(res, id) {
   if (!record) return reply(res, 404, { error: 'Asesmen tidak ditemukan.' });
   // Arsipkan lebih dulu agar tidak ada jawaban baru yang masuk selama pemeriksaan.
   await db.set(assessmentPath(id), { ...record, status: 'archived', archivedAt: Date.now() });
-  const graded = (await db.listAll('assessmentAttempts')).some((item) => item.value?.assessmentId === id);
+  const attempts = (await db.listAll('assessmentAttempts')).filter((item) => item.value?.assessmentId === id);
+  // Nilai 0 tetap merupakan nilai sah; hanya skor numerik yang menjaga asesmen tetap diarsipkan.
+  const graded = attempts.some((item) => typeof item.value?.score === 'number' && Number.isFinite(item.value.score));
   if (graded) return reply(res, 200, { archived: true });
+  // Bersihkan jawaban yang belum menghasilkan nilai bersama asesmennya.
+  await mapBatched(attempts.map((item) => item.path), (path) => db.delete(path));
   await db.delete(assessmentPath(id));
   return reply(res, 200, { deleted: true });
 }
