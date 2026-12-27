@@ -3897,6 +3897,31 @@
         return `<tr><td>${index + 1}</td><td>${esc(q.prompt)}</td><td>${esc(q.indicator || '—')}</td><td>${esc(q.cognitiveLevel || '—')}</td><td>${q.correctCount}/${analysis.summary.submitted}</td><td>${esc(rate)}</td><td>${esc(difficulty)}</td><td>${esc(assessmentAnswerKeyLabel(q))}</td></tr>`;
       }).join('');
       $('assessment-results-empty').classList.toggle('hidden', analysis.participants.length > 0);
+      $('assessment-results-analytics').innerHTML = assessmentAnalyticsHtml(analysis);
+    }
+
+    function assessmentAnalyticsHtml(analysis) {
+      if (!analysis.summary.submitted) return '<p class="form-hint">Distribusi jawaban muncul setelah ada murid yang mengumpulkan.</p>';
+      const pct = (value) => value === null || value === undefined ? '—' : `${value}%`;
+      const cell = (stat) => `${esc(stat.count)} (${esc(pct(stat.percentage))})`;
+      const table = (head, rows) => `<div class="table-wrap"><table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
+      const title = (text) => `<h3 style="font-size:15px; margin:22px 0 10px;">${text}</h3>`;
+      const groupTable = (label, groups) => table([label, 'Jumlah soal', 'Penguasaan'], (groups || []).map((g) =>
+        `<tr><td>${esc(g.key || '—')}</td><td>${esc(g.questionCount)}</td><td>${esc(pct(g.percentage))}</td></tr>`).join(''));
+      const items = analysis.questions.map((q, index) => {
+        let body = '';
+        if (q.optionStats) {
+          body = table(['Opsi', 'Dipilih', 'Status'], q.optionStats.map((o) =>
+            `<tr><td>${esc(o.text)}</td><td>${cell(o)}</td><td>${o.isKey ? '<strong>Kunci</strong>' : 'Pengecoh'}</td></tr>`).join(''));
+        } else if (q.statementStats) {
+          body = table(['Pernyataan', ...q.categories.map((c) => c.label), 'Kosong'], q.statementStats.map((s) =>
+            `<tr><td>${esc(s.text)}</td>${s.categories.map((c) => `<td>${c.isKey ? '✓ ' : ''}${cell(c)}</td>`).join('')}<td>${cell(s.unanswered)}</td></tr>`).join(''));
+        }
+        return `<details class="assessment-result-detail"><summary>Soal ${index + 1} (${esc(q.type)}): ${esc(q.prompt)}</summary>${body}</details>`;
+      }).join('');
+      return title('Penguasaan per Level Kognitif') + groupTable('Level', analysis.byCognitiveLevel)
+        + title('Penguasaan per Indikator') + groupTable('Indikator', analysis.byIndicator)
+        + title('Distribusi Jawaban per Butir') + '<p class="form-hint">Tanda ✓ pada tabel kategori menunjukkan kunci.</p>' + items;
     }
 
 
