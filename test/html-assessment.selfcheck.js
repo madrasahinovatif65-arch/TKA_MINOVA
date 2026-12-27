@@ -145,14 +145,14 @@ assert.doesNotThrow(() => validateConfig(malformedCategoryCollection),
 
 const supportedImage = structuredClone(config);
 supportedImage.stimuli = [{
-  id: 'ST-IMAGE', type: 'image', content: 'data:image/png;base64,' + 'A'.repeat(550000),
+  id: 'ST-1', type: 'image', content: 'data:image/png;base64,' + 'A'.repeat(550000),
 }];
 assert.deepEqual(validateConfig(supportedImage), [],
   'embedded raster image stimulus supports a bounded payload large enough for builder image uploads');
 
 const oversizedImage = structuredClone(config);
 oversizedImage.stimuli = [{
-  id: 'ST-IMAGE', type: 'image', content: 'data:image/png;base64,' + 'A'.repeat(600000),
+  id: 'ST-1', type: 'image', content: 'data:image/png;base64,' + 'A'.repeat(600000),
 }];
 assert.ok(validateConfig(oversizedImage).some((message) => message.includes('Konten stimulus tidak valid')),
   'embedded image payload remains capped at 600,000 characters');
