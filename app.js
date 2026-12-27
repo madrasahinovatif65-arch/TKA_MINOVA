@@ -21,7 +21,6 @@
       quizzes: 'Manajemen Asesmen',
       attempts: 'Riwayat Kuis',
       teachers: 'Manajemen Akun Guru Mapel',
-      'assessment-results': 'Hasil & Analisis Asesmen MINOVA',
       live: 'Manajemen Live Session (6 Digit)'
     };
 
@@ -546,8 +545,6 @@
         loadAdminAssessments();
       } else if (sectionName === 'attempts' && typeof initAttemptsSection === 'function') {
         initAttemptsSection();
-      } else if (sectionName === 'assessment-results' && typeof initAssessmentResultsSection === 'function') {
-        initAssessmentResultsSection();
       } else if (sectionName === 'teachers' && typeof initTeacherManagementSection === 'function') {
         initTeacherManagementSection();
       } else if (sectionName === 'live' && typeof initLiveAdminSection === 'function') {
@@ -4221,7 +4218,7 @@
           </div>
         </article>`;
         }).join('');
-        empty.textContent = 'Belum ada Asesmen TKA.';
+        empty.textContent = 'Belum ada Asesmen MINOVA.';
         empty.classList.toggle('hidden', list.length > 0);
       } catch (err) {
         grid.innerHTML = '';
@@ -4237,8 +4234,13 @@
       if (action === 'preview') return previewSavedAssessment(id, 'admin');
       if (action === 'material') return openMaterial('admin', id);
       if (action === 'results') {
+        if (switchAdminSection('quizzes') === false) return;
         APP.assessmentResultsCurrent = { assessment: { id } };
-        return switchAdminSection('assessment-results');
+        const panel = $('admin-assessment-results-panel');
+        panel.classList.remove('hidden');
+        await initAssessmentResultsSection();
+        panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
       }
       if (action === 'delete' && !window.confirm(`Hapus "${title}"?\n\nJika sudah ada nilai murid, asesmen diarsipkan (hanya admin yang bisa melihat). Jika belum ada nilai, dihapus permanen, dan jawaban murid yang masih mengerjakan tidak bisa dikirim.`)) return;
       button.disabled = true;
@@ -5758,9 +5760,17 @@
       }));
 
       // Hasil dan analisis asesmen MINOVA
-      $('btn-create-assessment').addEventListener('click', openAssessmentBuilder);
-      $('btn-create-assessment-from-quizzes').addEventListener('click', openAssessmentBuilder);
+      $('btn-create-assessment').addEventListener('click', () => openModal('modal-assessment-create'));
+      $('btn-create-assessment-builder').addEventListener('click', () => {
+        closeModal('modal-assessment-create');
+        openAssessmentBuilder();
+      });
+      $('btn-create-assessment-import').addEventListener('click', () => {
+        closeModal('modal-assessment-create');
+        openQuizModal('html');
+      });
       $('admin-assessments-grid').addEventListener('click', handleAdminAssessmentClick);
+      $('btn-close-assessment-results').addEventListener('click', () => $('admin-assessment-results-panel').classList.add('hidden'));
       $('btn-teacher-create-assessment').addEventListener('click', openAssessmentBuilder);
       $('form-assessment-builder').addEventListener('submit', saveAssessmentBuilder);
       $$('[data-add-assessment-question]').forEach((button) => {

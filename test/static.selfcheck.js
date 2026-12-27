@@ -32,15 +32,22 @@ const status = (url) => new Promise((resolve) => {
   assert.match(html, /data-add-assessment-question="CATEGORY"/, 'builder provides category question action');
   assert.match(html, /id="assessment-builder-duration"[^>]*max="75"/, 'builder caps duration at 75 minutes');
   assert.match(html, /Maksimal 30 soal[\s\S]*PGK\/MCMA: 3 opsi A–C[\s\S]*Kategori: tepat 3 pernyataan/, 'builder explains the new question limits');
-  assert.match(html, /id="btn-create-assessment-from-quizzes"[^>]*>\+ Buat Asesmen TKA</,
-    'admin assessment menu opens the visual TKA builder as the primary create action');
+  assert.match(html, /id="btn-create-assessment"[^>]*>\+ Buat Asesmen</,
+    'admin assessment menu has one assessment creation entry point');
+  assert.match(html, /id="btn-create-assessment-builder"/, 'creation flow offers the visual builder');
+  assert.match(html, /id="btn-create-assessment-import"/, 'creation flow offers MINOVA HTML import');
+  assert.match(html, /id="admin-assessment-results-panel" class="card hidden"/, 'assessment analysis is inline in the management menu');
+  assert.doesNotMatch(html, /data-section="assessment-results"|id="section-assessment-results"/,
+    'assessment analysis no longer has a separate admin menu');
   assert.doesNotMatch(html, /id="btn-add-quiz-structured"/, 'legacy structured quiz creation is no longer offered as a new-question entry point');
   assert.match(html, /Manajemen Asesmen<\/button>/, 'teacher navigation uses assessment terminology');
   assert.match(html, /id="assessment-builder-image-file"/, 'builder offers a normal image-file input');
   assert.match(app, /\$\$\('\[data-add-assessment-question\]'\)\.forEach/, 'all add-question buttons are bound safely');
   assert.match(app, /function buildAssessmentBuilderConfig\(\)/, 'builder assembles the MINOVA assessment config');
-  assert.match(app, /btn-create-assessment-from-quizzes'\)\.addEventListener\('click', openAssessmentBuilder\)/,
-    'admin management screen opens the visual builder');
+  assert.match(app, /btn-create-assessment'\)\.addEventListener\('click', \(\) => openModal\('modal-assessment-create'\)\)/,
+    'admin management screen opens the unified creation choice');
+  assert.match(app, /if \(switchAdminSection\('quizzes'\) === false\) return;/,
+    'assessment results return to the unified management menu');
   assert.match(app, /question\.type === 'CATEGORY' \? 'PG Kompleks Kategori'/,
     'category questions have an explicit category label instead of falling through to a legacy type');
   assert.match(app, /type === 'MCMA' \? \['A', 'B', 'C'\]/, 'builder creates exactly three MCMA options');
