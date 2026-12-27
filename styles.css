@@ -1128,6 +1128,59 @@
 
 .material-viewer { margin-top: 16px; }
 .material-viewer iframe { width: 100%; height: 70vh; border: 1px solid var(--border-color, #d8e2dc); border-radius: 8px; background: #fff; }
+
+/* Tampilan materi murid: area baca penuh, terpisah dari layout portal. */
+.student-material-viewer.material-viewer-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: none;
+}
+.material-viewer-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 58px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.material-viewer-toolbar .card-title {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.student-material-viewer.material-viewer-fullscreen iframe {
+  display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+}
+@media (max-width: 640px) {
+  .material-viewer-toolbar { min-height: 54px; padding: 8px 12px; }
+  .material-viewer-toolbar .card-title { font-size: 14px; }
+}
 button.selectable-item { width: 100%; text-align: left; font: inherit; }
 
 

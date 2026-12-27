@@ -751,7 +751,13 @@
         </section>
         <section id="student-section-materials" class="role-portal-section hidden">
           <div class="card"><div class="card-title">Materi Belajar</div><div id="student-materials-list" class="item-list" style="margin-top:14px;"></div><div id="student-materials-empty" class="empty-state hidden">Belum ada materi pembelajaran yang diterbitkan untuk kelas Anda.</div></div>
-          <div id="student-material-viewer" class="card material-viewer hidden"><div class="card-title"></div><iframe sandbox="" title="Isi materi"></iframe></div>
+          <div id="student-material-viewer" class="card material-viewer student-material-viewer hidden" role="region" aria-label="Materi yang sedang dibaca">
+            <div class="material-viewer-toolbar">
+              <div class="card-title" id="student-material-viewer-title">Materi</div>
+              <button type="button" id="btn-close-student-material" class="btn btn-outline btn-sm" aria-label="Kembali ke daftar materi">← Kembali</button>
+            </div>
+            <iframe sandbox="" title="Isi materi"></iframe>
+          </div>
         </section>
         <section id="student-section-quizzes" class="role-portal-section hidden">
           <div class="card" style="margin-bottom:16px;"><div class="card-title">Asesmen MINOVA Kelas Anda</div><div class="card-subtitle">Kerjakan kegiatan yang telah dipublikasikan oleh guru.</div><div class="form-hint" style="margin-top:8px;">Asesmen memakai layar satu soal per halaman. Timer setiap murid hanya mulai saat murid itu sendiri menekan Mulai.</div></div>
