@@ -119,10 +119,15 @@ async function extraChecks(adminCookie) {
 
   const state = await call('PUT', '/api/data', {
     classes: [{ id: 'kelas-6a', name: 'Kelas 6A', students: [{ id: 'murid01', name: 'Murid Satu', number: 1, pin: '1234' }] }],
-    quizzes: [{ id: 'legacy-preview', classId: 'kelas-6a', subject: 'MAT', title: 'Kuis Guru', mode: 'structured', duration: 20, published: true,
+    quizzes: [{ id: 'legacy-preview', classId: 'kelas-6a', subject: 'MAT', title: 'Kuis Guru', mode: 'structured', duration: 20, published: true, archivedAt: Date.now(),
       questions: [{ id: 'Q1', type: 'mcq', prompt: 'Hasil 2 + 2?', options: [{ id: 'A', text: '3' }, { id: 'B', text: '4' }], correct: ['B'], points: 1 }] }], grades: [],
   }, adminCookie);
   assert.equal(state.status, 200);
+  const adminLegacyQuizList = await call('GET', '/api/data', null, adminCookie);
+  const adminLegacyQuiz = adminLegacyQuizList.data.quizzes.find((quiz) => quiz.id === 'legacy-preview');
+  assert.ok(adminLegacyQuiz, 'admin receives a previously archived quiz in the management data');
+  assert.equal(adminLegacyQuiz.published, false, 'a legacy archived quiz is migrated to an unpublished draft');
+  assert.equal(Object.hasOwn(adminLegacyQuiz, 'archivedAt'), false, 'the obsolete archive marker is removed');
 
   const teacherCreate = await call('POST', '/api/teachers', {
     username: 'guru.mat', name: 'Guru Matematika', pin: '123456',
@@ -164,6 +169,7 @@ async function extraChecks(adminCookie) {
   assert.equal(teacherLegacyQuizList.status, 200);
   assert.deepEqual(teacherLegacyQuizList.data.quizzes.map((quiz) => quiz.id), ['legacy-preview'],
     'teacher receives only legacy quizzes for assigned class and subject');
+  assert.equal(teacherLegacyQuizList.data.quizzes[0].published, false, 'teacher and admin receive the same unpublished status for the migrated draft');
   const indLegacyQuizList = await call('GET', '/api/teacher/quizzes', null, secondTeacherCookie);
   assert.equal(indLegacyQuizList.status, 200);
   assert.equal(indLegacyQuizList.data.quizzes.some((quiz) => quiz.id === 'legacy-preview'), false,
