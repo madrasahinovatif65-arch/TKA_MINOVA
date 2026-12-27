@@ -263,8 +263,7 @@ function parseHtml(html) {
   };
 }
 
-// Student-safe data projection. The original upload must never be sent directly
-// to a student until a separate sanitizer/isolated viewer stage is implemented.
+// Student-safe data projection. Only interactive content is exposed; answer and scoring keys remain server-side.
 function publicAssessment(config) {
   if (!config || typeof config !== 'object') return null;
   return {
