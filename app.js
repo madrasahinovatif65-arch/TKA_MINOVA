@@ -540,6 +540,7 @@
       // Hook refresh data per seksi (terdefinisi di Kelompok 4)
       if (sectionName === 'quizzes') {
         loadAdminAssessments();
+        if (typeof renderQuizzes === 'function') renderQuizzes();
       } else if (sectionName === 'attempts' && typeof initAttemptsSection === 'function') {
         initAttemptsSection();
       } else if (sectionName === 'teachers' && typeof initTeacherManagementSection === 'function') {
@@ -5460,6 +5461,30 @@
         if (editBtn) { openGradeModal(editBtn.dataset.editGrade); return; }
         const delBtn = e.target.closest('[data-delete-grade]');
         if (delBtn) deleteGrade(delBtn.dataset.deleteGrade);
+      });
+
+      // Pengelolaan kuis lama: daftar dan filter berada di halaman, editor tetap melalui dialog.
+      $('btn-add-quiz-html').addEventListener('click', () => openQuizModal('html'));
+      $('form-quiz').addEventListener('submit', saveQuiz);
+      $('quiz-filter-class').addEventListener('change', renderQuizzes);
+      $('quiz-filter-mode').addEventListener('change', renderQuizzes);
+      $('quiz-filter-status').addEventListener('change', renderQuizzes);
+      $('quiz-filter-search').addEventListener('input', renderQuizzes);
+      $('quizzes-grid-container').addEventListener('click', (e) => {
+        const editBtn = e.target.closest('[data-edit-quiz]');
+        if (editBtn) { openQuizModal(null, editBtn.dataset.editQuiz); return; }
+        const prevBtn = e.target.closest('[data-preview-quiz]');
+        if (prevBtn) { previewExistingQuiz(prevBtn.dataset.previewQuiz); return; }
+        const pubBtn = e.target.closest('[data-toggle-publish]');
+        if (pubBtn) { toggleQuizPublished(pubBtn.dataset.togglePublish); return; }
+        const tokBtn = e.target.closest('[data-open-tokens]');
+        if (tokBtn) { openTokensModal(tokBtn.dataset.openTokens); return; }
+        const attBtn = e.target.closest('[data-open-attempts]');
+        if (attBtn) { switchAdminSection('attempts'); initAttemptsSection(attBtn.dataset.openAttempts); return; }
+        const resetBtn = e.target.closest('[data-reset-quiz]');
+        if (resetBtn) { resetQuizResults(resetBtn.dataset.resetQuiz); return; }
+        const delBtn = e.target.closest('[data-delete-quiz]');
+        if (delBtn) deleteQuiz(delBtn.dataset.deleteQuiz);
       });
 
       // Impor HTML asesmen MINOVA (schema 1.1), terpisah dari kuis kompatibilitas lama.
