@@ -4097,10 +4097,14 @@
         }).join('');
         empty.textContent = 'Tidak ada Asesmen MINOVA yang sesuai dengan filter.';
         empty.classList.toggle('hidden', list.length > 0);
+        const stat = $('stat-quizzes');
+        if (stat) stat.textContent = APP.adminAssessments.filter((item) => item.status === 'published').length;
       } catch (err) {
         grid.innerHTML = '';
         empty.textContent = `Gagal memuat Asesmen TKA: ${err.message}`;
         empty.classList.remove('hidden');
+        const stat = $('stat-quizzes');
+        if (stat) stat.textContent = '—';
       }
     }
 
@@ -5350,7 +5354,7 @@
       $('quiz-filter-class').addEventListener('change', loadAdminAssessments);
       $('quiz-filter-mode').addEventListener('change', loadAdminAssessments);
       $('quiz-filter-status').addEventListener('change', loadAdminAssessments);
-      $('quiz-filter-search').addEventListener('input', loadAdminAssessments);
+      $('quiz-filter-search').addEventListener('change', loadAdminAssessments);
       // Impor HTML asesmen MINOVA (schema 1.1), terpisah dari kuis kompatibilitas lama.
       $('btn-inspect-html-assessment').addEventListener('click', inspectUploadedHtmlAssessment);
       $('btn-preview-assessment-runner').addEventListener('click', previewInspectedHtmlAssessment);
