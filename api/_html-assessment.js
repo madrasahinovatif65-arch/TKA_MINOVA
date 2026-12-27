@@ -14,7 +14,7 @@ const CATEGORY_LABEL_PAIRS = [
   ['benar', 'salah'],
   ['sesuai', 'tidak sesuai'],
 ];
-const normalizeCategoryLabel = (value) => String(value ?? '').trim().replace(/\\s+/g, ' ').toLowerCase();
+const normalizeCategoryLabel = (value) => String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
 const VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
 
 function attributes(raw) {

@@ -130,13 +130,18 @@ assert.ok(validateConfig(invalidCategoryLabels).some((message) => message.includ
 
 const matchingCategoryPair = structuredClone(config);
 matchingCategoryPair.questions[2].categories = [
-  { id: 'MATCH', label: 'Sesuai' }, { id: 'NOT_MATCH', label: 'Tidak Sesuai' },
+  { id: 'MATCH', label: ' sesuai ' }, { id: 'NOT_MATCH', label: 'Tidak   Sesuai' },
 ];
 matchingCategoryPair.questions[2].statements.forEach((statement, index) => {
   statement.answer = index ? 'NOT_MATCH' : 'MATCH';
 });
 assert.deepEqual(validateConfig(matchingCategoryPair), [],
   'CATEGORY also accepts the Sesuai/Tidak Sesuai pair');
+
+const malformedCategoryCollection = structuredClone(config);
+malformedCategoryCollection.questions[2].categories = { TRUE: 'Benar', FALSE: 'Salah' };
+assert.doesNotThrow(() => validateConfig(malformedCategoryCollection),
+  'malformed category collections must return validation errors, not crash the API');
 
 const duplicate = structuredClone(config);
 duplicate.questions[1].answer = ['A', 'A'];

@@ -25,7 +25,7 @@ function assessmentHtml(subject, key) {
     stimuli: [{ id: 'ST-HTML', type: 'html', content: '<article><h2>Stimulus</h2><table><tr><td>Data</td></tr></table></article>' }],
     questions: [{
       id: 'Q-1', type: 'MCQ', structure: 'SINGLE', prompt: 'Berapakah hasil uji?',
-      options: [{ id: 'A', text: 'Pilihan A' }, { id: 'B', text: 'Pilihan B' }],
+      options: [{ id: 'A', text: 'Pilihan A' }, { id: 'B', text: 'Pilihan B' }, { id: 'C', text: 'Pilihan C' }, { id: 'D', text: 'Pilihan D' }],
       answer: [key], indicator: 'Memahami informasi', cognitive_level: 'KU', points: 1, scoring: 'EXACT',
     }],
   };
