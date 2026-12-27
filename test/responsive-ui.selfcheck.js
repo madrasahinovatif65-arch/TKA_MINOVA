@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const root = path.join(__dirname, '..');
 const css = fs.readFileSync(path.join(root, 'mobile.css'), 'utf8');
+const baseCss = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 for (const selector of [
@@ -131,5 +132,5 @@ console.log('self-check passed: admin MINOVA assessment header/button and unifie
 assert.ok(html.includes('id="student-material-viewer"') && html.includes('id="btn-close-student-material"'), 'student material viewer must provide a dedicated full-frame viewer and return control');
 assert.ok(app.includes('function closeStudentMaterial()') && app.includes("viewer.classList.add('material-viewer-fullscreen')"), 'student material viewer must open and close in full-frame mode');
 assert.ok(app.includes("event.key === 'Escape'") && app.includes("document.body.style.overflow = 'hidden'"), 'full-frame material view must support Escape and prevent background scrolling');
-assert.ok(css.includes('.student-material-viewer.material-viewer-fullscreen') && css.includes('height: 100dvh') && css.includes('flex: 1 1 auto'), 'student material viewer must fill the viewport and let its content use remaining height');
+assert.ok(baseCss.includes('.student-material-viewer.material-viewer-fullscreen') && baseCss.includes('height: 100dvh') && baseCss.includes('flex: 1 1 auto'), 'student material viewer must fill the viewport and let its content use remaining height');
 console.log('self-check passed: student material full-frame viewer, return control, and Escape handling');
