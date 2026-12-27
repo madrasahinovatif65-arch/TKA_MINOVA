@@ -134,3 +134,7 @@ assert.ok(app.includes('function closeStudentMaterial()') && app.includes("viewe
 assert.ok(app.includes("event.key === 'Escape'") && app.includes("document.body.style.overflow = 'hidden'"), 'full-frame material view must support Escape and prevent background scrolling');
 assert.ok(baseCss.includes('.student-material-viewer.material-viewer-fullscreen') && baseCss.includes('height: 100dvh') && baseCss.includes('flex: 1 1 auto'), 'student material viewer must fill the viewport and let its content use remaining height');
 console.log('self-check passed: student material full-frame viewer, return control, and Escape handling');
+
+
+assert.ok(html.includes('id="student-material-loading"') && app.includes("loading?.classList.remove('hidden')"), 'student material viewer must show an immediate loading state while content is fetched');
+assert.ok(app.includes("frame.classList.remove('hidden')") && app.includes("loading?.classList.add('hidden')"), 'student material loading state must be replaced by the content frame after fetch');
