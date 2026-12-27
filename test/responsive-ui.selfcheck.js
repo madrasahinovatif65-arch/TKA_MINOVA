@@ -67,7 +67,7 @@ assert.ok(app.includes("closeModal('modal-assessment-import');\n      switchView
 assert.ok(app.includes("if (state.returnModal) openModal(state.returnModal);"), 'returning from preview must reopen the HTML editor modal');
 console.log('self-check passed: HTML editor modal closes for preview and reopens on return');
 
-assert.ok(html.includes('Kuis Tersimpan (Format Lama)') && html.includes('btn-add-quiz-html') && html.includes('quizzes-grid-container'), 'legacy quiz management is available inside the main management page');
+assert.ok(html.includes('id="quizzes-grid-container"') && html.includes('id="admin-assessments-grid"') && !html.includes('Kuis Tersimpan (Format Lama)') && !html.includes('btn-add-quiz-html'), 'legacy quiz list and MINOVA assessments must share one management card without the old import button');
 assert.ok(html.includes('id="modal-quiz"') && html.includes('id="quiz-form-duration"') && html.includes('max="240"'), 'legacy quiz editor must expose a bounded duration setting');
 assert.ok(html.includes('id="quiz-filter-mode"') && html.includes('id="quiz-filter-class"') && html.includes('id="quiz-filter-status"') && html.includes('id="quiz-filter-search"'), 'legacy quiz list must expose type, class, status, and search filters');
 assert.ok(app.includes("if (!Number.isInteger(rawDuration) || rawDuration < 1 || rawDuration > 240)"), 'legacy quiz duration must be validated from 1 to 240 minutes');
@@ -82,3 +82,13 @@ assert.ok(app.includes('const serverDeadline = Number(cfg.expiresAt)') && app.in
 assert.ok(app.includes('waktu mulai murid lain tidak mengurangi waktu Anda'), 'student start confirmation must explain individual timer behavior');
 assert.ok(app.includes('studentPortalRefreshTimer') && app.includes('}, 30000);'), 'student portal refreshes periodically outside active runners');
 console.log('self-check passed: MINOVA assessment import, removed legacy menus, protected previews, and per-student timers');
+
+const adminQuizSection = html.slice(html.indexOf('id="section-quizzes"'), html.indexOf('id="admin-assessment-results-panel"'));
+assert.ok(adminQuizSection.includes('<div class="card-title">Asesmen MINOVA</div>'), 'admin quiz management header must be titled Asesmen MINOVA');
+assert.ok(adminQuizSection.includes('Susun soal di aplikasi atau impor HTML berformat MINOVA. Asesmen yang sudah punya nilai murid diarsipkan, bukan dihapus.'), 'admin quiz management must show the requested description');
+assert.ok(adminQuizSection.includes('id="btn-create-assessment"') && !adminQuizSection.includes('btn-add-quiz-html'), 'create assessment button must replace the old HTML-import button');
+assert.ok(adminQuizSection.indexOf('id="admin-assessments-grid"') > adminQuizSection.indexOf('id="quizzes-empty"'), 'MINOVA assessment cards must appear after the legacy quiz empty-state location');
+assert.ok((adminQuizSection.match(/id="btn-create-assessment"/g) || []).length === 1, 'there must be exactly one create-assessment button in the admin quiz section');
+assert.ok(!adminQuizSection.includes('Kuis Tersimpan (Format Lama)') && !adminQuizSection.includes('admin-assessments-grid" class="quiz-grid" style="margin-top:14px;"></div></div>'), 'the separate assessment card/container must be removed from its former position');
+assert.ok(!app.includes("btn-add-quiz-html').addEventListener"), 'removed legacy import button must not leave an orphaned event listener');
+console.log('self-check passed: admin MINOVA assessment header/button and unified quiz-list card order');
