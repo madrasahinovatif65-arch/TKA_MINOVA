@@ -265,8 +265,10 @@ async function call(path, { method = 'GET', body, as } = {}) {
   assert.strictEqual((await call(`/api/assessments/${unused}`, { as: 'admin' })).status, 404);
 
   const inProgress = await newAssessment();
+  const inProgressToken = await call(`/api/assessments/${inProgress}/access-token`, { method: 'POST', body: { generate: true }, as: 'admin' });
+  assert.strictEqual(inProgressToken.status, 201, 'admin can prepare a token for a second Try Out');
   await call(`/api/assessments/${inProgress}/publish`, { method: 'POST', body: { published: true }, as: 'admin' });
-  assert.strictEqual((await call(`/api/student/assessment/${inProgress}/start`, { method: 'POST', as: 'ani' })).status, 200);
+  assert.strictEqual((await call(`/api/student/assessment/${inProgress}/start`, { method: 'POST', body: { token: inProgressToken.data.token }, as: 'ani' })).status, 200);
   assert.deepStrictEqual((await remove(inProgress)).data, { deleted: true }, 'assessment only in progress has no score, so it is deleted');
   assert.strictEqual((await call(`/api/student/assessment/${inProgress}`, { method: 'POST', body: { responses: { 'Q-1': ['A'] } }, as: 'ani' })).status, 404,
     'submit after deletion is rejected');
