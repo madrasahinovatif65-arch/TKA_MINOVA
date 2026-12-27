@@ -1,6 +1,6 @@
 # TKA MINOVA — Spesifikasi HTML Materi dan Asesmen
 
-Status: kontrak aktif schema 1.1; schema 1.0 tetap didukung untuk kompatibilitas  
+Status: kontrak tunggal aktif schema 1.1 (schema sebelumnya tidak didukung)  
 Branch implementasi: `feat/tka-assessment-format-v1-1`
 
 ## 1. Tujuan dan batas produk
@@ -177,7 +177,6 @@ Server harus menolak ID soal, opsi, pernyataan, atau kategori yang tidak terdaft
 - CATEGORY wajib memiliki tepat tiga pernyataan dan dua label kategori dari pasangan yang didukung.
 - Kunci CATEGORY ditentukan secara independen untuk setiap pernyataan. Tidak ada pola selang-seling yang diwajibkan; semua baris boleh berkunci kategori yang sama.
 
-Schema 1.0 tetap dapat dibaca dengan struktur MCMA empat opsi/dua kunci dan CATEGORY 1–30 pernyataan. Batas global 30 soal dan 75 menit tetap diberlakukan.
 
 ## 7. Analisis yang direncanakan
 
@@ -309,6 +308,6 @@ Schema 1.1 menjadi format keluaran utama untuk Builder dan Generator Prompt Ases
 
 Untuk CATEGORY, kunci setiap baris dipilih secara independen. Semua baris boleh Benar, semua boleh Salah, atau kombinasi apa pun yang benar secara materi. Validator tidak mewajibkan pola selang-seling.
 
-Batas schema 1.1: maksimal 30 soal dan durasi 1–75 menit. Batas global ini juga diterapkan ketika membaca dokumen schema 1.0 agar HTML impor lama tidak dapat melewati aturan batas aplikasi yang baru.
+Batas schema 1.1: maksimal 30 soal dan durasi 1–75 menit. Validator, impor HTML, Builder, API publik, dan runner murid hanya menerima schema 1.1. File dengan schema lain harus dibuat ulang menggunakan Generator Prompt Asesmen TKA atau Builder MINOVA.
 
-Schema 1.0 tetap diterima untuk kompatibilitas file lama: MCMA dengan empat opsi dan tepat dua kunci, serta CATEGORY dengan 1–30 pernyataan. Data asesmen lama yang sudah tersimpan tidak dimigrasikan atau diubah oleh perubahan ini.
+Record dengan schema lama yang mungkin masih tersimpan tidak dihapus otomatis, tetapi tidak dapat diterbitkan ulang, ditampilkan kepada murid, atau dikerjakan. Admin dapat menyimpan arsipnya sebagai referensi lalu membuat ulang asesmen dalam schema 1.1.

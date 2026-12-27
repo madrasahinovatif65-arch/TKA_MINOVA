@@ -101,11 +101,11 @@ Admin dan guru dapat membuat asesmen melalui tombol **Buat Asesmen TKA MINOVA** 
 
 Asesmen baru hanya menerima tiga model soal:
 
-- **PG (MCQ):** tepat 4 opsi dan tepat 1 jawaban benar.
-- **PGK (MCMA):** tepat 4 opsi dan tepat 2 jawaban benar.
-- **Kategori (CATEGORY):** tepat 2 kategori, dengan pasangan label **Benar/Salah** atau **Sesuai/Tidak Sesuai**.
+- **Pilihan Ganda Sederhana (MCQ):** tepat 4 opsi A–D, tepat 1 jawaban benar (radio button).
+- **Pilihan Ganda Kompleks (MCMA):** tepat 3 opsi A–C, minimal 2 dan maksimal 3 jawaban benar (checkbox).
+- **Pilihan Ganda Kompleks Kategori (CATEGORY):** tepat 3 pernyataan per tabel; setiap baris dijawab independen dengan pasangan **Benar/Salah** atau **Sesuai/Tidak Sesuai**.
 
-Kunci jawaban harus merujuk pada ID opsi/kategori yang tersedia. Struktur soal tunggal dan kelompok stimulus, level kognitif, indikator, serta bobot tetap divalidasi oleh server. Builder kuis terstruktur dan kuis HTML lama tidak diperlakukan sebagai format standar asesmen TKA MINOVA.
+Kunci jawaban setiap baris Kategori dipilih secara independen; semua baris boleh berkunci sama, tanpa pola selang-seling yang dipaksakan. Maksimal 30 soal dan durasi maksimal 75 menit. Server hanya menerima schema HTML 1.1 dan menolak schema sebelumnya. Struktur soal tunggal/kelompok stimulus, level kognitif, indikator, serta bobot tetap divalidasi oleh server. Builder kuis terstruktur dan kuis HTML lama tidak diperlakukan sebagai format standar asesmen TKA MINOVA.
 
 ## Jawaban kuis HTML
 

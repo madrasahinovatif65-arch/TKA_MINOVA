@@ -76,7 +76,7 @@ function validateConfig(config) {
   const errors = [];
   const fail = (message) => errors.push(message);
   if (!config || typeof config !== 'object' || Array.isArray(config)) return ['Konfigurasi harus berupa objek JSON.'];
-  if (!['1.0', '1.1'].includes(config.schema_version)) fail('schema_version harus 1.0 atau 1.1.');
+  if (config.schema_version !== '1.1') fail('schema_version harus 1.1.');
   if (!CONTENT_TYPES.has(config.content_type)) fail('content_type harus MATERIAL, PRACTICE, atau EXAM.');
   if (typeof config.title !== 'string' || !config.title.trim() || config.title.length > 160) fail('title wajib diisi (maksimal 160 karakter).');
   if (!SUBJECTS.has(config.subject)) fail('subject harus IND atau MAT.');
@@ -120,8 +120,7 @@ function validateConfig(config) {
     if (!SCORING.has(q.scoring)) fail('scoring harus EXACT pada versi 1.0: ' + q.id + '.');
 
     if (q.type === 'MCQ' || q.type === 'MCMA') {
-      const legacySchema = config.schema_version === '1.0';
-      const expectedOptionCount = q.type === 'MCQ' ? 4 : (legacySchema ? 4 : 3);
+      const expectedOptionCount = q.type === 'MCQ' ? 4 : 3;
       if (!Array.isArray(q.options) || q.options.length !== expectedOptionCount) {
         fail('Soal ' + q.id + ' harus memiliki tepat ' + expectedOptionCount + ' opsi.');
       } else {
@@ -132,8 +131,7 @@ function validateConfig(config) {
         }
         if (!Array.isArray(q.answer) || q.answer.some((id) => !optionIds.has(id)) || new Set(q.answer).size !== q.answer.length) fail('Kunci opsi tidak valid pada soal ' + q.id + '.');
         else if (q.type === 'MCQ' && q.answer.length !== 1) fail('MCQ harus memiliki tepat satu kunci: ' + q.id + '.');
-        else if (q.type === 'MCMA' && legacySchema && q.answer.length !== 2) fail('MCMA schema 1.0 harus memiliki tepat dua kunci: ' + q.id + '.');
-        else if (q.type === 'MCMA' && !legacySchema && (q.answer.length < 2 || q.answer.length > 3)) fail('MCMA schema 1.1 harus memiliki 2 atau 3 kunci benar: ' + q.id + '.');
+        else if (q.type === 'MCMA' && (q.answer.length < 2 || q.answer.length > 3)) fail('MCMA harus memiliki 2 atau 3 kunci benar: ' + q.id + '.');
       }
     } else if (q.type === 'CATEGORY') {
       const categories = Array.isArray(q.categories) ? q.categories : [];
@@ -150,7 +148,7 @@ function validateConfig(config) {
         fail('CATEGORY hanya boleh menggunakan pasangan Benar/Salah atau Sesuai/Tidak Sesuai: ' + q.id + '.');
       }
       const statements = Array.isArray(q.statements) ? q.statements : [];
-      if (!Array.isArray(q.statements) || (config.schema_version === '1.1' ? statements.length !== 3 : (statements.length < 1 || statements.length > 30))) fail(config.schema_version === '1.1' ? 'CATEGORY schema 1.1 harus memiliki tepat 3 pernyataan: ' + q.id + '.' : 'CATEGORY schema 1.0 harus memiliki 1–30 pernyataan: ' + q.id + '.');
+      if (!Array.isArray(q.statements) || statements.length !== 3) fail('CATEGORY harus memiliki tepat 3 pernyataan: ' + q.id + '.');
       const statementIds = new Set();
       for (const statement of statements) {
         if (!statement || !ID.test(String(statement.id || '')) || statementIds.has(statement.id) || typeof statement.text !== 'string' || !statement.text.trim() || !categoryIds.has(statement.answer)) fail('Pernyataan/kunci kategori tidak valid pada soal ' + q.id + '.');
@@ -284,7 +282,7 @@ function parseHtml(html) {
 
 // Student-safe data projection. Only interactive content is exposed; answer and scoring keys remain server-side.
 function publicAssessment(config) {
-  if (!config || typeof config !== 'object') return null;
+  if (!config || typeof config !== 'object' || config.schema_version !== '1.1' || validateConfig(config).length) return null;
   return {
     schema_version: config.schema_version,
     content_type: config.content_type,

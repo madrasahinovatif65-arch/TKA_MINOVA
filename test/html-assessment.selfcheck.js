@@ -87,6 +87,8 @@ const publishedProjection = assessmentRecords.studentProjection({ ...record, sta
 assert.equal(publishedProjection.assessment.questions[0].answer, undefined, 'student projection strips MCQ key');
 assert.equal(publishedProjection.assessment.questions[2].statements[0].answer, undefined, 'student projection strips CATEGORY key');
 assert.equal(publishedProjection.assessment.stimuli[0].content, 'Bacalah stimulus.');
+const obsoleteRecord = { ...record, status: 'published', config: { ...record.config, schema_version: '1.0' } };
+assert.equal(assessmentRecords.studentProjection(obsoleteRecord), null, 'published records with obsolete schema are blocked from student projection');
 
 
 
@@ -168,11 +170,22 @@ const tooManyQuestions = structuredClone(maxQuestions);
 tooManyQuestions.questions.push({ ...structuredClone(maxQuestions.questions[0]), id: 'Q-31' });
 assert.ok(validateConfig(tooManyQuestions).some((message) => message.includes('Maksimal 30 soal')), 'more than 30 questions are rejected');
 
-const legacyConfig = structuredClone(config);
-legacyConfig.schema_version = '1.0';
-legacyConfig.questions[1].options.push({ id: 'D', text: 'Empat' });
-legacyConfig.questions[2].statements = legacyConfig.questions[2].statements.slice(0, 2);
-assert.deepEqual(validateConfig(legacyConfig), [], 'schema 1.0 keeps its previous question structures');
+const unsupportedSchema = structuredClone(config);
+unsupportedSchema.schema_version = '1.0';
+assert.ok(validateConfig(unsupportedSchema).some((message) => message.includes('schema_version harus 1.1')),
+  'schema 1.0 is rejected completely');
+
+const legacyQuestionShapes = structuredClone(config);
+legacyQuestionShapes.questions[1].options.push({ id: 'D', text: 'Empat' });
+legacyQuestionShapes.questions[2].statements = legacyQuestionShapes.questions[2].statements.slice(0, 2);
+assert.ok(validateConfig(legacyQuestionShapes).some((message) => message.includes('tepat 3 opsi')),
+  'the former four-option MCMA shape is no longer accepted');
+assert.ok(validateConfig(legacyQuestionShapes).some((message) => message.includes('tepat 3 pernyataan')),
+  'the former variable-row CATEGORY shape is no longer accepted');
+
+const unsupportedProjection = structuredClone(config);
+unsupportedProjection.schema_version = '1.0';
+assert.equal(publicAssessment(unsupportedProjection), null, 'obsolete schema is never projected to students');
 
 const malformedCategoryCollection = structuredClone(config);
 malformedCategoryCollection.questions[2].categories = { TRUE: 'Benar', FALSE: 'Salah' };

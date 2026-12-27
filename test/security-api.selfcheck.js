@@ -20,7 +20,7 @@ const cookieOf = (response) => String(response.headers['Set-Cookie'] || '').spli
 
 function assessmentHtml(subject, key) {
   const config = {
-    schema_version: '1.0', content_type: 'EXAM', title: 'Uji Keamanan ' + subject,
+    schema_version: '1.1', content_type: 'EXAM', title: 'Uji Keamanan ' + subject,
     subject, grade: 6, duration_minutes: 20,
     stimuli: [{ id: 'ST-HTML', type: 'html', content: '<article><h2>Stimulus</h2><table><tr><td>Data</td></tr></table></article>' }],
     questions: [{
@@ -36,7 +36,7 @@ function assessmentHtml(subject, key) {
 
 function builderConfig(subject = 'MAT') {
   return {
-    schema_version: '1.0',
+    schema_version: '1.1',
     content_type: 'PRACTICE',
     title: 'Asesmen Builder ' + subject,
     subject,
@@ -51,13 +51,13 @@ function builderConfig(subject = 'MAT') {
       },
       {
         id: 'Q-2', type: 'MCMA', structure: 'GROUP', stimulus_id: 'ST-1', prompt: 'Pilih dua.',
-        options: [{ id: 'A', text: 'A' }, { id: 'B', text: 'B' }, { id: 'C', text: 'C' }, { id: 'D', text: 'D' }],
+        options: [{ id: 'A', text: 'A' }, { id: 'B', text: 'B' }, { id: 'C', text: 'C' }],
         answer: ['A', 'C'], indicator: 'Menerapkan konsep', cognitive_level: 'AP', points: 2, scoring: 'EXACT',
       },
       {
         id: 'Q-3', type: 'CATEGORY', structure: 'GROUP', stimulus_id: 'ST-1', prompt: 'Tentukan kategori.',
         categories: [{ id: 'TRUE', label: 'Benar' }, { id: 'FALSE', label: 'Salah' }],
-        statements: [{ id: 'S1', text: 'Pernyataan satu', answer: 'TRUE' }, { id: 'S2', text: 'Pernyataan dua', answer: 'FALSE' }],
+        statements: [{ id: 'S1', text: 'Pernyataan satu', answer: 'TRUE' }, { id: 'S2', text: 'Pernyataan dua', answer: 'TRUE' }, { id: 'S3', text: 'Pernyataan tiga', answer: 'FALSE' }],
         indicator: 'Menalar informasi', cognitive_level: 'R', points: 2, scoring: 'EXACT',
       },
     ],
@@ -186,7 +186,14 @@ async function extraChecks(adminCookie) {
     classId: 'kelas-6a', reviewed: true, config: invalidBuilder,
   }, adminCookie);
   assert.equal(invalidBuilderResponse.status, 422, 'visual-builder API validates assessment rules server-side');
-  assert.ok(invalidBuilderResponse.data.errors.some((message) => message.includes('tepat dua kunci')));
+  assert.ok(invalidBuilderResponse.data.errors.some((message) => message.includes('2 atau 3 kunci benar')));
+  const obsoleteBuilder = builderConfig('MAT');
+  obsoleteBuilder.schema_version = '1.0';
+  const obsoleteBuilderResponse = await call('POST', '/api/assessments', {
+    classId: 'kelas-6a', reviewed: true, config: obsoleteBuilder,
+  }, adminCookie);
+  assert.equal(obsoleteBuilderResponse.status, 422, 'API rejects the former assessment schema entirely');
+  assert.ok(obsoleteBuilderResponse.data.errors.some((message) => message.includes('schema_version harus 1.1')));
 
 
   const materialConfig = builderConfig('MAT');
