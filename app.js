@@ -2582,6 +2582,135 @@
     }
 
 
+    // Extra diagnostics for large inline image data; never mutate stimulus references.
+    function stimulusRenderWarnings(config, html) {
+      const warnings = [];
+      const source = typeof html === 'string' ? html : '';
+      const compactSource = source.replace(/\s/g, '');
+      const stimuli = Array.isArray(config?.stimuli) ? config.stimuli : [];
+      const seenPayloads = new Set();
+
+      for (const stimulus of stimuli) {
+        if (typeof stimulus?.content !== 'string') continue;
+        const matches = stimulus.content.matchAll(/data:[^,;]+;base64,([A-Za-z0-9+/=\r\n]{16384,})/gi);
+        for (const match of matches) {
+          const payload = match[1].replace(/\s/g, '');
+          if (seenPayloads.has(payload)) continue;
+          seenPayloads.add(payload);
+          const occurrences = compactSource.split(payload).length - 1;
+          if (occurrences > 1) {
+            warnings.push(
+              'Payload base64 besar pada stimulus ' + (stimulus.id || '(tanpa ID)') +
+              ' muncul lebih dari sekali di HTML. Saat minova-config tersedia, parser memakai konfigurasi JSON; isi body tidak dipakai untuk membentuk config. Duplikasi di body dapat dihapus hanya bila tidak diperlukan untuk pratinjau, tetapi referensi di config.stimuli harus dipertahankan.'
+            );
+          }
+        }
+      }
+
+      if (source.length > MAX_PAYLOAD_BYTES) {
+        warnings.push('Ukuran HTML melampaui batas parser 1 MiB. Hapus salinan payload base64 yang tidak diperlukan dari body atau kompres gambar; pertahankan referensi stimulus di minova-config.');
+      }
+
+      const serializedConfig = JSON.stringify(config || {});
+      let configBytes = serializedConfig.length;
+      try {
+        configBytes = new TextEncoder().encode(serializedConfig).length;
+      } catch {
+        // Fall back to character length in browsers without TextEncoder.
+      }
+      if (configBytes > 800 * 1024) {
+        warnings.push('Ukuran konfigurasi hasil parsing melampaui 800 KiB; endpoint impor membatasi config pada 800 KiB. Kurangi duplikasi atau kompres data gambar tanpa menghapus referensi stimulus yang masih dipakai.');
+      }
+      return warnings;
+    }
+
+    async function inspectUploadedHtmlAssessment() {
+      const html = $('assessment-import-html').value || '';
+      const output = $('html-assessment-inspection');
+      const button = $('btn-inspect-html-assessment');
+      if (!html.trim()) {
+        showToast('Muat file HTML atau isi kode HTML terlebih dahulu.', 'warning');
+        return;
+      }
+      setButtonLoading(button, true, 'Memeriksa...');
+      output.classList.remove('hidden');
+      output.textContent = 'Memeriksa struktur HTML dan metadata asesmen...';
+      try {
+        const response = await ApiClient.inspectHtmlAssessment(html);
+        const result = response.inspection || {};
+        const config = result.config || {};
+        APP.adminHtmlAssessmentPreview = result.status === 'valid' && Array.isArray(config.questions) && config.questions.length ? config : null;
+        const validPreview = Boolean(APP.adminHtmlAssessmentPreview);
+        $('btn-preview-assessment-runner').disabled = !validPreview;
+        $('btn-preview-assessment-student').disabled = !validPreview;
+        const summary = $('assessment-import-summary');
+        const hasSummary = Boolean(config.title || config.content_type || config.duration_minutes || config.subject);
+        summary.classList.toggle('hidden', !hasSummary);
+        $('assessment-import-summary-status').className = validPreview ? 'badge badge-success' : 'badge badge-warning';
+        $('assessment-import-summary-status').textContent = validPreview ? 'VALID' : String(result.status || 'Belum valid').toUpperCase();
+        $('assessment-import-summary-title').textContent = config.title || '—';
+        $('assessment-import-summary-type').textContent = assessmentContentTypeLabel(config.content_type);
+        $('assessment-import-summary-duration').textContent = assessmentDurationLabel(config.duration_minutes);
+        $('assessment-import-summary-subject').textContent = config.subject === 'MAT' ? 'Matematika' : config.subject === 'IND' ? 'Bahasa Indonesia' : '—';
+        $('assessment-import-summary-questions').textContent = String(Array.isArray(config.questions) ? config.questions.length : 0);
+        const questions = Array.isArray(config.questions) ? config.questions : [];
+        const stimuli = Array.isArray(config.stimuli) ? config.stimuli : [];
+        const count = (type) => questions.filter((q) => q.type === type).length;
+        const keyLines = questions.map((q, index) => {
+          const answer = Array.isArray(q.answer) ? q.answer.join(', ') : '';
+          const categories = Array.isArray(q.statements)
+            ? q.statements.map((s) => s.id + ' → ' + s.answer).join('; ')
+            : '';
+          return 'Soal ' + (index + 1) + ' (' + q.id + '): ' + (answer || categories || 'Kunci belum terbaca');
+        });
+        const lines = [
+          'STATUS: ' + String(result.status || 'unknown').toUpperCase(),
+          'Sumber format: ' + (result.source || 'unknown'),
+          'Judul: ' + (config.title || '-'),
+          'Jenis asesmen: ' + assessmentContentTypeLabel(config.content_type),
+          'Batas waktu: ' + assessmentDurationLabel(config.duration_minutes),
+          'Mata pelajaran: ' + (config.subject || '-'),
+          'Kelas: ' + (config.grade || '-'),
+          'Stimulus: ' + stimuli.length,
+          'Jumlah soal: ' + questions.length + ' (MCQ ' + count('MCQ') + ', MCMA ' + count('MCMA') + ', CATEGORY ' + count('CATEGORY') + ')',
+          'Soal GROUP: ' + questions.filter((q) => q.structure === 'GROUP').length,
+          '',
+          'KUNCI UNTUK PEMERIKSAAN GURU:',
+          ...(keyLines.length ? keyLines : ['Tidak ada kunci soal yang terbaca.']),
+          '',
+          'KESALAHAN:',
+          ...((result.errors || []).length ? result.errors : ['Tidak ada kesalahan struktur yang terdeteksi.']),
+          '',
+          'PERINGATAN:',
+          ...(() => {
+            const warnings = [
+              ...(Array.isArray(result.warnings) ? result.warnings : []),
+              ...stimulusRenderWarnings(config, html)
+            ];
+            return warnings.length ? warnings : ['Tidak ada peringatan tambahan.'];
+          })(),
+          '',
+          'Catatan: pemeriksaan ini tidak menyimpan, menerbitkan, atau menjalankan file HTML.',
+          'Status VALID hanya memastikan struktur/schema dapat dibaca; belum menjadikan HTML ini layar ujian interaktif.',
+          'Berkas unggahan adalah berkas privat guru/backend. Setelah impor dan publikasi, murid mengerjakan melalui Portal Murid > Asesmen MINOVA.'
+        ];
+        output.textContent = lines.join('\n');
+        if (result.status === 'valid') showToast('Struktur asesmen valid. Tetap periksa isi dan kunci sebelum digunakan.', 'success');
+        else showToast('Pemeriksaan selesai. Perhatikan status, kesalahan, dan peringatan.', 'warning');
+      } catch (err) {
+        APP.adminHtmlAssessmentPreview = null;
+        $('btn-preview-assessment-runner').disabled = true;
+        $('btn-preview-assessment-student').disabled = true;
+        resetAssessmentImportSummary();
+        const localWarnings = stimulusRenderWarnings({}, html);
+        output.textContent = 'Pemeriksaan gagal: ' + err.message +
+          (localWarnings.length ? '\n\nPERINGATAN:\n' + localWarnings.join('\n') : '');
+        showToast('Gagal memeriksa HTML: ' + err.message, 'error');
+      } finally {
+        setButtonLoading(button, false);
+      }
+    }
+
     function previewInspectedHtmlAssessment(showAnswerKey = true) {
       const config = APP.adminHtmlAssessmentPreview;
       if (!config || !Array.isArray(config.questions) || !config.questions.length) {
