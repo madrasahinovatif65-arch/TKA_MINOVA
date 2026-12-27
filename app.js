@@ -11,7 +11,7 @@
       copy: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>'
     };
 
-    const MAX_PAYLOAD_BYTES = 1024 * 1024; // 1.024 KB
+    const MAX_PAYLOAD_BYTES = 1024 * 1024; // 1 MiB
 
     const SECTION_TITLES = {
       overview: 'Ringkasan Dashboard',
@@ -2470,6 +2470,48 @@
       }
     }
 
+    // Extra diagnostics for large inline image data; never mutate stimulus references.
+    function stimulusRenderWarnings(config, html) {
+      const warnings = [];
+      const source = typeof html === 'string' ? html : '';
+      const compactSource = source.replace(/\s/g, '');
+      const stimuli = Array.isArray(config?.stimuli) ? config.stimuli : [];
+      const seenPayloads = new Set();
+
+      for (const stimulus of stimuli) {
+        if (typeof stimulus?.content !== 'string') continue;
+        const matches = stimulus.content.matchAll(/data:[^,;]+;base64,([A-Za-z0-9+/=\r\n]{16384,})/gi);
+        for (const match of matches) {
+          const payload = match[1].replace(/\s/g, '');
+          if (seenPayloads.has(payload)) continue;
+          seenPayloads.add(payload);
+          const occurrences = compactSource.split(payload).length - 1;
+          if (occurrences > 1) {
+            warnings.push(
+              'Payload base64 besar pada stimulus ' + (stimulus.id || '(tanpa ID)') +
+              ' muncul lebih dari sekali di HTML. Saat minova-config tersedia, parser memakai konfigurasi JSON; isi body tidak dipakai untuk membentuk config. Duplikasi di body dapat dihapus hanya bila tidak diperlukan untuk pratinjau, tetapi referensi di config.stimuli harus dipertahankan.'
+            );
+          }
+        }
+      }
+
+      if (source.length > MAX_PAYLOAD_BYTES) {
+        warnings.push('Ukuran HTML melampaui batas parser 1 MiB. Hapus salinan payload base64 yang tidak diperlukan dari body atau gunakan aset eksternal; jangan hapus referensi stimulus di minova-config.');
+      }
+
+      const serializedConfig = JSON.stringify(config || {});
+      let configBytes = serializedConfig.length;
+      try {
+        configBytes = new TextEncoder().encode(serializedConfig).length;
+      } catch {
+        // Fall back to character length in browsers without TextEncoder.
+      }
+      if (configBytes > 800 * 1024) {
+        warnings.push('Ukuran konfigurasi hasil parsing melampaui 800 KiB; endpoint impor membatasi config pada 800 KiB. Kurangi duplikasi data biner atau gunakan aset eksternal tanpa menghapus referensi stimulus yang masih dipakai.');
+      }
+      return warnings;
+    }
+
     async function inspectUploadedHtmlAssessment() {
       const html = $('quiz-form-html').value || '';
       const output = $('html-assessment-inspection');
@@ -2513,7 +2555,13 @@
           ...((result.errors || []).length ? result.errors : ['Tidak ada kesalahan struktur yang terdeteksi.']),
           '',
           'PERINGATAN:',
-          ...((result.warnings || []).length ? result.warnings : ['Tidak ada peringatan tambahan.']),
+          ...(() => {
+            const warnings = [
+              ...(Array.isArray(result.warnings) ? result.warnings : []),
+              ...stimulusRenderWarnings(config, html)
+            ];
+            return warnings.length ? warnings : ['Tidak ada peringatan tambahan.'];
+          })(),
           '',
           'Catatan: pemeriksaan ini tidak menyimpan, menerbitkan, atau menjalankan file HTML.'
         ];
@@ -2521,7 +2569,9 @@
         if (result.status === 'valid') showToast('Struktur asesmen valid. Tetap periksa isi dan kunci sebelum digunakan.', 'success');
         else showToast('Pemeriksaan selesai. Perhatikan status, kesalahan, dan peringatan.', 'warning');
       } catch (err) {
-        output.textContent = 'Pemeriksaan gagal: ' + err.message;
+        const localWarnings = stimulusRenderWarnings({}, html);
+        output.textContent = 'Pemeriksaan gagal: ' + err.message +
+          (localWarnings.length ? '\n\nPERINGATAN:\n' + localWarnings.join('\n') : '');
         showToast('Gagal memeriksa HTML: ' + err.message, 'error');
       } finally {
         setButtonLoading(button, false);

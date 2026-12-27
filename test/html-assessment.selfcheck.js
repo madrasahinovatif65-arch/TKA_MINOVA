@@ -42,6 +42,17 @@ assert.deepEqual(standard.errors, []);
 assert.equal(standard.config.questions.length, 3);
 assert.equal(validateConfig(config).length, 0);
 
+// A corrected standard document may contain only the doctype plus minova-config.
+// Its parsed config must remain complete even when there is no <html> wrapper.
+const standardHtmlWithoutRoot = '<!doctype html><script type="application/json" id="minova-config">' +
+  JSON.stringify(config) + '</script><main>Pratinjau konten.</main>';
+const standardWithoutRoot = parseHtml(standardHtmlWithoutRoot);
+assert.equal(standardWithoutRoot.source, 'standard');
+assert.equal(standardWithoutRoot.status, 'valid');
+assert.deepEqual(standardWithoutRoot.errors, []);
+assert.deepEqual(standardWithoutRoot.config, config,
+  'standard config keeps answer, scoring, options, categories, and statements intact without an html root');
+
 const publicData = publicAssessment(config);
 assert.equal(publicData.questions[0].answer, undefined, 'MCQ key must not be projected');
 assert.equal(publicData.questions[1].answer, undefined, 'MCMA key must not be projected');
