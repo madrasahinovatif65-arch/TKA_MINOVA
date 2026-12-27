@@ -4608,7 +4608,7 @@
       const state = APP.assessmentBuilder;
       const container = $('assessment-builder-questions');
       if (!state || !container) return;
-      $('[data-add-assessment-question]').forEach((button) => { button.disabled = state.questions.length >= 30; });
+      $$('[data-add-assessment-question]').forEach((button) => { button.disabled = state.questions.length >= 30; });
       if (!state.questions.length) {
         container.innerHTML = '<div class="empty-state">Belum ada butir soal. Tambahkan PG, PGK, atau Kategori.</div>';
         return;
