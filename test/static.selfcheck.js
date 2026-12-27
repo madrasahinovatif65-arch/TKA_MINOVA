@@ -16,6 +16,8 @@ const status = (url) => new Promise((resolve) => {
     'one-time admin activation control is hidden until the API confirms it is needed');
   const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
   const styles = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+  assert.ok(app.includes("item.contentType !== fType"), 'admin filters apply only to MINOVA assessment content types');
+  assert.ok(!html.includes('id="quizzes-grid-container"'), 'legacy quiz grid is removed from assessment management');
   assert.match(app, /function buildAssessmentStimulusDocument\(stimulus\)/,
     'assessment viewer builds an isolated document for visual stimuli');
   assert.match(app, /setAttribute\('sandbox', ''\)/,
