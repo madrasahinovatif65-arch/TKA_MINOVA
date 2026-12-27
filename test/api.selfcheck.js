@@ -270,6 +270,25 @@ async function call(path, { method = 'GET', body, as } = {}) {
   assert.strictEqual((await call(`/api/student/assessment/${assessmentId}/review`, { as: 'budi' })).status, 404, 'exam key is never sent to students');
   assert.strictEqual((await call(`/api/student/assessment/${assessmentId}/start`, { method: 'POST', as: 'budi' })).status, 409, 'exam cannot be retaken');
 
+  // Durasi saat impor dan Edit judul/durasi.
+  const noDuration = '<!doctype html><html><head><script type="application/json" id="minova-config">'
+    + JSON.stringify({ ...timerConfig, duration_minutes: undefined }) + '</scr' + 'ipt></head><body></body></html>';
+  const importing = (durationMinutes) => call('/api/assessments/import', { method: 'POST', as: 'admin', body: { html: noDuration, classId: 'c1', reviewed: true, durationMinutes } });
+  assert.strictEqual((await importing()).status, 422);
+  assert.strictEqual((await importing('90')).status, 422, 'override is validated');
+  const imported = await importing('45');
+  assert.strictEqual(imported.data.assessment.durationMinutes, 45);
+  const edit = (id, body, as = 'admin') => call(`/api/assessments/${id}`, { method: 'PATCH', body, as });
+  const examId = imported.data.assessment.id;
+  assert.strictEqual((await edit(examId, { title: 'x' }, 'ani')).status, 403);
+  const edited = await edit(examId, { title: 'Judul Baru', durationMinutes: '50' });
+  assert.deepStrictEqual([edited.data.assessment.title, edited.data.assessment.durationMinutes], ['Judul Baru', 50]);
+  assert.strictEqual((await edit(examId, { title: ' ' })).status, 422);
+  assert.strictEqual((await edit(examId, { durationMinutes: 0 })).status, 422);
+  assert.strictEqual((await edit(assessmentId, { durationMinutes: 40 })).status, 409, 'exam with scores keeps its duration');
+  assert.strictEqual((await edit(assessmentId, { title: 'Ganti Judul', durationMinutes: 30 })).status, 200);
+  assert.strictEqual((await edit(practiceId, { durationMinutes: 40 })).status, 200, 'practice duration stays editable');
+
   // Hapus asesmen: yang sudah punya nilai diarsipkan, yang belum dihapus.
   const newAssessment = async () => (await call('/api/assessments', { method: 'POST', as: 'admin', body: { classId: 'c1', reviewed: true, config: timerConfig } })).data.assessment.id;
   const remove = (id, as = 'admin') => call(`/api/assessments/${id}`, { method: 'DELETE', as });

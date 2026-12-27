@@ -40,6 +40,7 @@ function adminSummary(record) {
     title: record.title,
     questionCount: record.questionCount,
     stimulusCount: record.stimulusCount,
+    durationMinutes: record.config?.duration_minutes || null,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
   };

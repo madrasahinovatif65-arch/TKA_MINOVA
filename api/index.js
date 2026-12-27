@@ -286,6 +286,43 @@ async function attemptsOf(code) {
   return (await db.get(sessionPath(code)))?.attempts ?? [];
 }
 
+// Durasi yang diisi admin saat impor menggantikan durasi dari file, lalu divalidasi ulang.
+function withDuration(parsed, durationMinutes) {
+  if (durationMinutes === undefined || durationMinutes === '' || !parsed.config || parsed.config.content_type === 'MATERIAL') return parsed;
+  const config = { ...parsed.config, duration_minutes: Number(durationMinutes) };
+  const errors = htmlAssessment.validateConfig(config);
+  const status = parsed.source === 'standard' ? (errors.length ? 'invalid' : 'valid') : parsed.status;
+  return { ...parsed, config, errors, status };
+}
+
+// Hanya judul dan durasi. Soal dan kunci tidak diubah agar nilai lama tetap cocok.
+async function editAssessment(res, id, body) {
+  const record = await db.get(assessmentPath(id));
+  if (!record) return reply(res, 404, { error: 'Asesmen tidak ditemukan.' });
+  if (record.status === 'archived') return reply(res, 409, { error: 'Asesmen arsip tidak bisa diubah.' });
+  const config = { ...record.config };
+  if (body?.title !== undefined) config.title = String(body.title).trim();
+  const duration = body?.durationMinutes === undefined || body.durationMinutes === '' || record.contentType === 'MATERIAL'
+    ? config.duration_minutes : Number(body.durationMinutes);
+  if (duration !== config.duration_minutes) {
+    // Semua peserta ujian harus mendapat waktu yang sama.
+    if (record.contentType === 'EXAM') {
+      let used = (await db.listAll('assessmentAttempts')).some((item) => item.value?.assessmentId === id);
+      if (!used) {
+        const klass = (await state()).classes.find((item) => item.id === record.classId);
+        used = (await mapBatched(klass?.students || [], (student) => db.get(assessmentStartPath(id, student.id)))).some(Boolean);
+      }
+      if (used) return reply(res, 409, { error: 'Durasi Ujian tidak bisa diubah karena sudah ada murid yang mengerjakan.' });
+    }
+    config.duration_minutes = duration;
+  }
+  const errors = htmlAssessment.validateConfig(config);
+  if (errors.length) return reply(res, 422, { error: errors.join(' '), errors });
+  const updated = { ...record, title: config.title, config, updatedAt: Date.now() };
+  await db.set(assessmentPath(id), updated);
+  return reply(res, 200, { assessment: assessmentRecords.adminSummary(updated) });
+}
+
 // Asesmen yang sudah punya nilai tidak dihapus, hanya diarsipkan (terlihat admin saja).
 // Murid yang masih mengerjakan belum punya nilai, jadi tidak menghalangi penghapusan.
 async function deleteAssessment(res, id) {
@@ -881,7 +918,7 @@ async function handler(req, res) {
       if (!klass) return reply(res, 400, { error: 'Pilih kelas tujuan yang tersedia.' });
       const teacher = me.role === 'teacher' ? await db.get(teacherPath(me.teacherId)) : null;
       if (me.role === 'teacher' && (!teacher || teacher.active === false)) return reply(res, 401, { error: 'Akun guru tidak aktif.' });
-      const parsed = htmlAssessment.parseHtml(body.html);
+      const parsed = withDuration(htmlAssessment.parseHtml(body.html), body.durationMinutes);
       if (!parsed.config || parsed.errors?.length) {
         return reply(res, 422, { error: 'Struktur asesmen belum layak diimpor.', inspection: parsed });
       }
@@ -1228,6 +1265,10 @@ async function handler(req, res) {
     const assessmentDetail = pathname.match(/^\/api\/assessments\/(asm_[A-Za-z0-9-]{1,80})$/);
     if (assessmentDetail) {
       if (!me || !['admin', 'teacher'].includes(me.role)) return reply(res, 403, { error: 'Perlu login admin atau guru.' });
+      if (req.method === 'PATCH') {
+        if (me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin yang boleh mengubah asesmen.' });
+        return await editAssessment(res, assessmentDetail[1], await readJson(req));
+      }
       if (req.method === 'DELETE') {
         if (me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin yang boleh menghapus asesmen.' });
         return await deleteAssessment(res, assessmentDetail[1]);
@@ -1248,7 +1289,7 @@ async function handler(req, res) {
       if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
       const body = await readJson(req);
       if (typeof body?.html !== 'string') return reply(res, 400, { error: 'Konten HTML wajib dikirim.' });
-      const result = htmlAssessment.parseHtml(body.html);
+      const result = withDuration(htmlAssessment.parseHtml(body.html), body.durationMinutes);
       // This endpoint is admin-only and inspection-only. It does not save or publish uploads.
       return reply(res, 200, { inspection: result });
     }

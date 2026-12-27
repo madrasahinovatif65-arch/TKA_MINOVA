@@ -1181,6 +1181,26 @@
     </div>
   </div>
 
+  <div id="modal-assessment-edit" class="modal-overlay hidden">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>Edit Asesmen</h3>
+        <button type="button" class="btn-icon" data-close-modal="modal-assessment-edit" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="form-assessment-edit">
+        <div class="modal-body">
+          <div class="form-group"><label for="assessment-edit-title">Judul</label><input id="assessment-edit-title" class="form-control" maxlength="160" required /></div>
+          <div id="assessment-edit-duration-group" class="form-group"><label for="assessment-edit-duration">Durasi (menit)</label><input id="assessment-edit-duration" type="number" min="1" max="75" class="form-control" /></div>
+          <p id="assessment-edit-hint" class="form-hint"></p>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-outline" data-close-modal="modal-assessment-edit">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div id="modal-assessment-create" class="modal-overlay hidden">
     <div class="modal-box">
       <div class="modal-head">
@@ -1276,6 +1296,11 @@
             <input id="assessment-import-filename" type="text" class="form-control" placeholder="Nama berkas HTML" />
           </div>
         </div>
+        <div id="assessment-import-duration-group" class="form-group">
+          <label for="assessment-import-duration">Durasi (menit)</label>
+          <input id="assessment-import-duration" type="number" min="1" max="75" class="form-control" placeholder="Ikuti isi file" />
+          <div class="form-hint">Untuk Latihan dan Ujian, 1–75 menit. Kosongkan untuk mengikuti isi file.</div>
+        </div>
         <div class="form-group">
           <label for="assessment-import-html-file">Muat dari File (.html)</label>
           <input id="assessment-import-html-file" type="file" accept=".html,.htm,text/html" class="form-control" style="padding:7px 10px;" />
@@ -1322,6 +1347,7 @@
           <span class="form-hint">Keduanya aktif setelah status VALID. Tampilan murid tidak menampilkan kunci, timer tidak berjalan, jawaban tidak disimpan, dan tidak bisa dikumpulkan.</span>
         </div>
         <p class="form-hint" style="margin:0 0 10px;">Schema 1.1: PG tepat 4 opsi dan 1 kunci; PGK tepat 3 opsi dan 2–3 kunci; Kategori tepat 3 pernyataan.</p>
+        <iframe id="assessment-import-material-preview" class="hidden" title="Pratinjau materi" sandbox="" style="width:100%; height:320px; border:1px solid var(--border); border-radius:10px;"></iframe>
         <pre id="html-assessment-inspection" class="hidden" style="white-space:pre-wrap; overflow-wrap:anywhere; max-height:340px; overflow:auto; padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-muted); font:12px/1.55 ui-monospace,monospace;"></pre>
         <div class="form-group" style="margin-top:12px;">
           <label style="display:flex; gap:8px; align-items:flex-start; font-weight:500;">

@@ -354,8 +354,9 @@
       putData(data) { return this.request('/data', { method: 'PUT', body: data }); },
 
       // --- Pemeriksaan Asesmen HTML (khusus admin) ---
-      inspectHtmlAssessment(html) { return this.request('/assessment/inspect', { method: 'POST', body: { html } }); },
-      importHtmlAssessment(html, classId, reviewed) { return this.request('/assessments/import', { method: 'POST', body: { html, classId, reviewed } }); },
+      inspectHtmlAssessment(html, durationMinutes) { return this.request('/assessment/inspect', { method: 'POST', body: { html, durationMinutes } }); },
+      importHtmlAssessment(html, classId, reviewed, durationMinutes) { return this.request('/assessments/import', { method: 'POST', body: { html, classId, reviewed, durationMinutes } }); },
+      updateAssessment(id, payload) { return this.request(`/assessments/${encodeURIComponent(id)}`, { method: 'PATCH', body: payload }); },
       createAssessment(config, classId, reviewed) { return this.request('/assessments', { method: 'POST', body: { config, classId, reviewed } }); },
       listHtmlAssessments() { return this.request('/assessments'); },
       deleteAssessment(id) { return this.request(`/assessments/${encodeURIComponent(id)}`, { method: 'DELETE' }); },
@@ -2469,12 +2470,32 @@
     }
 
     function assessmentContentTypeLabel(contentType) {
-      return ({ PRACTICE: 'Latihan', EXAM: 'Try Out', MATERIAL: 'Materi' })[contentType] || 'Tidak dikenali';
+      return ({ PRACTICE: 'Latihan', EXAM: 'Ujian', MATERIAL: 'Materi' })[contentType] || 'Tidak dikenali';
     }
 
     function assessmentDurationLabel(duration) {
       const minutes = Number(duration);
       return Number.isInteger(minutes) && minutes > 0 ? minutes + ' menit' : 'Belum ditentukan';
+    }
+
+    // Materi tidak punya durasi, soal, atau kunci.
+    function applyImportType(contentType) {
+      const material = contentType === 'MATERIAL';
+      $('assessment-import-duration-group').classList.toggle('hidden', material);
+      $('assessment-import-summary-duration').parentElement.classList.toggle('hidden', material);
+      $('assessment-import-summary-questions').parentElement.classList.toggle('hidden', material);
+      $('btn-preview-assessment-runner').classList.toggle('hidden', material);
+      $('assessment-import-material-preview').classList.add('hidden');
+    }
+
+    // File baru berarti durasi dan hasil pemeriksaan lama tidak berlaku.
+    function clearImportInspection() {
+      APP.adminHtmlAssessmentPreview = null;
+      $('assessment-import-duration').value = '';
+      $('btn-preview-assessment-runner').disabled = true;
+      $('btn-preview-assessment-student').disabled = true;
+      resetAssessmentImportSummary();
+      applyImportType();
     }
 
     function resetAssessmentImportSummary() {
@@ -2512,8 +2533,7 @@
       $('html-assessment-import-result').textContent = '';
       $('btn-preview-assessment-runner').disabled = true;
       $('btn-preview-assessment-student').disabled = true;
-      resetAssessmentImportSummary();
-      APP.adminHtmlAssessmentPreview = null;
+      clearImportInspection();
       openModal('modal-assessment-import');
     }
 
@@ -2536,7 +2556,7 @@
           const klass = APP.data.classes.find((item) => String(item.id) === String(classId));
           output.textContent = 'Mengimpor ke kelas ' + (klass?.name || classId) + ' (' + (index + 1) + '/' + classIds.length + ')...';
           try {
-            const response = await ApiClient.importHtmlAssessment(html, classId, true);
+            const response = await ApiClient.importHtmlAssessment(html, classId, true, $('assessment-import-duration').value);
             successes.push({ item: response.assessment || {}, className: klass?.name || classId });
           } catch (err) {
             const inspection = err.payload?.inspection;
@@ -2551,8 +2571,13 @@
           successes.length === classIds.length ? 'IMPOR BERHASIL — SEMUA DRAFT TERSIMPAN' :
             successes.length ? 'IMPOR SEBAGIAN BERHASIL — PERIKSA HASIL PER KELAS' : 'IMPOR GAGAL — TIDAK ADA DRAFT YANG TERSIMPAN',
           'Berhasil: ' + successes.length + ' dari ' + classIds.length + ' kelas',
-          'Jenis asesmen: ' + assessmentContentTypeLabel(APP.adminHtmlAssessmentPreview?.content_type),
-          'Batas waktu: ' + assessmentDurationLabel(APP.adminHtmlAssessmentPreview?.duration_minutes),
+          ...(() => {
+            const saved = successes[0]?.item;
+            const type = saved?.contentType || APP.adminHtmlAssessmentPreview?.content_type;
+            const minutes = saved?.durationMinutes || APP.adminHtmlAssessmentPreview?.duration_minutes;
+            return ['Jenis asesmen: ' + assessmentContentTypeLabel(type),
+              ...(type === 'MATERIAL' ? [] : ['Batas waktu: ' + assessmentDurationLabel(minutes)])];
+          })(),
           ''
         ];
         successes.forEach(({ item, className }) => {
@@ -2573,6 +2598,7 @@
           'Langkah berikutnya: buka Manajemen Asesmen dan terbitkan setiap Draft yang diperlukan.'
         );
         output.textContent = lines.join('\n');
+        if (successes.length && APP.role === 'admin') loadAdminAssessments();
 
         if (successes.length === classIds.length) {
           showToast('Asesmen berhasil diimpor ke ' + successes.length + ' kelas sebagai Draft.', 'success');
@@ -2641,18 +2667,22 @@
       output.classList.remove('hidden');
       output.textContent = 'Memeriksa struktur HTML dan metadata asesmen...';
       try {
-        const response = await ApiClient.inspectHtmlAssessment(html);
+        const response = await ApiClient.inspectHtmlAssessment(html, $('assessment-import-duration').value);
         const result = response.inspection || {};
         const config = result.config || {};
-        APP.adminHtmlAssessmentPreview = result.status === 'valid' && Array.isArray(config.questions) && config.questions.length ? config : null;
-        const validPreview = Boolean(APP.adminHtmlAssessmentPreview);
+        // Format HTML biasa berstatus needs_review; tetap bisa dipratinjau jika tanpa kesalahan.
+        const material = config.content_type === 'MATERIAL';
+        const validPreview = Boolean(result.config) && !(result.errors || []).length;
+        APP.adminHtmlAssessmentPreview = validPreview ? config : null;
+        applyImportType(config.content_type);
+        if (!material && config.duration_minutes) $('assessment-import-duration').value = config.duration_minutes;
         $('btn-preview-assessment-runner').disabled = !validPreview;
         $('btn-preview-assessment-student').disabled = !validPreview;
         const summary = $('assessment-import-summary');
         const hasSummary = Boolean(config.title || config.content_type || config.duration_minutes || config.subject);
         summary.classList.toggle('hidden', !hasSummary);
         $('assessment-import-summary-status').className = validPreview ? 'badge badge-success' : 'badge badge-warning';
-        $('assessment-import-summary-status').textContent = validPreview ? 'VALID' : String(result.status || 'Belum valid').toUpperCase();
+        $('assessment-import-summary-status').textContent = validPreview ? (result.status === 'valid' ? 'VALID' : 'PERIKSA ISI & KUNCI') : 'BELUM VALID';
         $('assessment-import-summary-title').textContent = config.title || '—';
         $('assessment-import-summary-type').textContent = assessmentContentTypeLabel(config.content_type);
         $('assessment-import-summary-duration').textContent = assessmentDurationLabel(config.duration_minutes);
@@ -2718,8 +2748,16 @@
 
     function previewInspectedHtmlAssessment(showAnswerKey = true) {
       const config = APP.adminHtmlAssessmentPreview;
+      if (config?.content_type === 'MATERIAL') {
+        const frame = $('assessment-import-material-preview');
+        frame.srcdoc = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+          + '<style>body{font-family:system-ui,sans-serif;line-height:1.6;margin:12px;overflow-wrap:anywhere}img{max-width:100%;height:auto}</style>'
+          + config.stimuli.map((item) => item.content).join('\n');
+        frame.classList.remove('hidden');
+        return;
+      }
       if (!config || !Array.isArray(config.questions) || !config.questions.length) {
-        showToast('Periksa file terlebih dahulu hingga status VALID.', 'warning');
+        showToast('Periksa file terlebih dahulu hingga tidak ada kesalahan.', 'warning');
         return;
       }
       if (APP.assessmentRunner.timer) clearInterval(APP.assessmentRunner.timer);
@@ -4288,6 +4326,7 @@
     : button('btn-soft', 'preview', 'Pratinjau + Kunci') + button('btn-outline', 'results', 'Lihat hasil')}
             ${item.contentType === 'EXAM' && item.status !== 'archived' ? button('btn-soft', 'access-token', item.accessTokenActive ? 'Kelola Token' : 'Atur Token Try Out') : ''}
             ${item.status === 'archived' ? '' : item.status === 'published' ? button('btn-outline', 'unpublish', 'Tarik terbit') : button('btn-primary', 'publish', 'Terbitkan')}
+            ${item.status === 'archived' ? '' : button('btn-outline', 'edit', 'Edit')}
             ${button('btn-danger', 'delete', 'Hapus', ' style="margin-left:auto;"')}
           </div>
         </article>`;
@@ -4305,12 +4344,43 @@
       }
     }
 
+    function openAssessmentEdit(id) {
+      const item = APP.adminAssessments.find((entry) => entry.id === id);
+      if (!item) return;
+      const material = item.contentType === 'MATERIAL';
+      $('form-assessment-edit').dataset.id = id;
+      $('assessment-edit-title').value = item.title || '';
+      $('assessment-edit-duration').value = item.durationMinutes || '';
+      $('assessment-edit-duration').required = !material;
+      $('assessment-edit-duration-group').classList.toggle('hidden', material);
+      $('assessment-edit-hint').textContent = item.contentType === 'EXAM'
+        ? 'Durasi Ujian terkunci begitu ada murid yang mengerjakan.'
+        : material ? '' : 'Durasi baru berlaku untuk pengerjaan berikutnya.';
+      openModal('modal-assessment-edit');
+    }
+
+    async function saveAssessmentEdit(event) {
+      event.preventDefault();
+      const form = event.target, button = form.querySelector('button[type="submit"]');
+      setButtonLoading(button, true, 'Menyimpan...');
+      try {
+        await ApiClient.updateAssessment(form.dataset.id, {
+          title: $('assessment-edit-title').value, durationMinutes: $('assessment-edit-duration').value,
+        });
+        closeModal('modal-assessment-edit');
+        showToast('Perubahan disimpan.', 'success');
+        await loadAdminAssessments();
+      } catch (err) { showToast(err.message, 'error', 5000); }
+      finally { setButtonLoading(button, false); }
+    }
+
     async function handleAdminAssessmentClick(e) {
       const button = e.target.closest('[data-action]');
       if (!button) return;
       const { action, id, title } = button.dataset;
       if (action === 'preview') return previewSavedAssessment(id, 'admin');
       if (action === 'material') return openMaterial('admin', id);
+      if (action === 'edit') return openAssessmentEdit(id);
       if (action === 'access-token') return openAssessmentAccessTokenModal(id, title);
       if (action === 'results') {
         if (switchAdminSection('quizzes') === false) return;
@@ -5565,10 +5635,7 @@
         const reader = new FileReader();
         reader.onload = () => {
           $('assessment-import-html').value = String(reader.result || '');
-          APP.adminHtmlAssessmentPreview = null;
-          $('btn-preview-assessment-runner').disabled = true;
-          $('btn-preview-assessment-student').disabled = true;
-          resetAssessmentImportSummary();
+          clearImportInspection();
           $('html-assessment-reviewed').checked = false;
           $('html-assessment-import-result').classList.add('hidden');
           $('html-assessment-import-result').textContent = '';
@@ -5684,6 +5751,14 @@
         openAssessmentImportModal();
       });
       $('admin-assessments-grid').addEventListener('click', handleAdminAssessmentClick);
+      $('form-assessment-edit').addEventListener('submit', saveAssessmentEdit);
+      $('assessment-import-html').addEventListener('input', clearImportInspection);
+      $('assessment-import-duration').addEventListener('input', (e) => {
+        const preview = APP.adminHtmlAssessmentPreview;
+        if (!preview) return;
+        preview.duration_minutes = Number(e.target.value);
+        $('assessment-import-summary-duration').textContent = assessmentDurationLabel(preview.duration_minutes);
+      });
       $('form-assessment-access-token').addEventListener('submit', (event) => {
         event.preventDefault();
         const token = $('assessment-access-token-input').value.trim().toUpperCase();
