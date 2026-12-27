@@ -75,8 +75,11 @@ async function call(path, { method = 'GET', body, as } = {}) {
   assert.strictEqual(Object.hasOwn(savedState.data.classes[0].students[0], 'pin'), false, 'student PIN is never returned in app state');
   const blockedLegacyCreation = structuredClone(savedState.data);
   blockedLegacyCreation.quizzes.push({ id: 'q3', classId: 'c1', title: 'Kuis Baru Legacy', duration: 10, html: '<html>baru</html>', published: true });
-  const blockedLegacySave = await call('/api/data', { method: 'PUT', body: blockedLegacyCreation, as: 'admin' });
-  assert.strictEqual(blockedLegacySave.status, 409, 'server rejects new legacy quiz records once classes already exist');
+  const savedLegacyQuiz = await call('/api/data', { method: 'PUT', body: blockedLegacyCreation, as: 'admin' });
+  assert.strictEqual(savedLegacyQuiz.status, 200, 'admin can create a new legacy quiz directly');
+  const stateAfterLegacyCreate = await call('/api/data', { as: 'admin' });
+  assert.ok(stateAfterLegacyCreate.data.quizzes.some((quiz) => quiz.id === 'q3'),
+    'newly created quiz is available in the admin management list');
   const adminHtml = await call('/api/quiz/q1/html', { as: 'admin' });
   assert.strictEqual(adminHtml.status, 200);
   assert.ok(adminHtml.data.html.includes('pecahan'));
