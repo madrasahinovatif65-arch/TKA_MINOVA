@@ -10,6 +10,11 @@ const QUESTION_TYPES = new Set(['MCQ', 'MCMA', 'CATEGORY']);
 const LEVELS = new Set(['KU', 'AP', 'R']);
 const STRUCTURES = new Set(['SINGLE', 'GROUP']);
 const SCORING = new Set(['EXACT']);
+const CATEGORY_LABEL_PAIRS = [
+  ['benar', 'salah'],
+  ['sesuai', 'tidak sesuai'],
+];
+const normalizeCategoryLabel = (value) => String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
 const VOID_TAGS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
 
 function attributes(raw) {
@@ -112,8 +117,8 @@ function validateConfig(config) {
     if (!SCORING.has(q.scoring)) fail('scoring harus EXACT pada versi 1.0: ' + q.id + '.');
 
     if (q.type === 'MCQ' || q.type === 'MCMA') {
-      if (!Array.isArray(q.options) || q.options.length < 2 || q.options.length > 8) {
-        fail('Soal ' + q.id + ' harus memiliki 2–8 opsi.');
+      if (!Array.isArray(q.options) || q.options.length !== 4) {
+        fail('Soal ' + q.id + ' harus memiliki tepat 4 opsi.');
       } else {
         const optionIds = new Set();
         for (const option of q.options) {
@@ -122,18 +127,26 @@ function validateConfig(config) {
         }
         if (!Array.isArray(q.answer) || q.answer.some((id) => !optionIds.has(id)) || new Set(q.answer).size !== q.answer.length) fail('Kunci opsi tidak valid pada soal ' + q.id + '.');
         else if (q.type === 'MCQ' && q.answer.length !== 1) fail('MCQ harus memiliki tepat satu kunci: ' + q.id + '.');
-        else if (q.type === 'MCMA' && q.answer.length < 2) fail('MCMA harus memiliki minimal dua kunci: ' + q.id + '.');
+        else if (q.type === 'MCMA' && q.answer.length !== 2) fail('MCMA harus memiliki tepat dua kunci: ' + q.id + '.');
       }
     } else if (q.type === 'CATEGORY') {
-      if (!Array.isArray(q.categories) || q.categories.length < 2 || q.categories.length > 8) fail('CATEGORY harus memiliki 2–8 kategori: ' + q.id + '.');
+      const categories = Array.isArray(q.categories) ? q.categories : [];
+      if (!Array.isArray(q.categories) || categories.length !== 2) fail('CATEGORY harus memiliki tepat dua kategori: ' + q.id + '.');
       const categoryIds = new Set();
-      for (const category of q.categories || []) {
+      for (const category of categories) {
         if (!category || !ID.test(String(category.id || '')) || categoryIds.has(category.id) || typeof category.label !== 'string' || !category.label.trim()) fail('Kategori tidak valid pada soal ' + q.id + '.');
         else categoryIds.add(category.id);
       }
-      if (!Array.isArray(q.statements) || q.statements.length < 1 || q.statements.length > 30) fail('CATEGORY harus memiliki 1–30 pernyataan: ' + q.id + '.');
+      const categoryLabels = categories.map((category) => normalizeCategoryLabel(category?.label));
+      const hasSupportedPair = categoryLabels.length === 2 && new Set(categoryLabels).size === 2 &&
+        CATEGORY_LABEL_PAIRS.some((pair) => pair.every((label) => categoryLabels.includes(label)));
+      if (categories.length === 2 && !hasSupportedPair) {
+        fail('CATEGORY hanya boleh menggunakan pasangan Benar/Salah atau Sesuai/Tidak Sesuai: ' + q.id + '.');
+      }
+      const statements = Array.isArray(q.statements) ? q.statements : [];
+      if (!Array.isArray(q.statements) || statements.length < 1 || statements.length > 30) fail('CATEGORY harus memiliki 1–30 pernyataan: ' + q.id + '.');
       const statementIds = new Set();
-      for (const statement of q.statements || []) {
+      for (const statement of statements) {
         if (!statement || !ID.test(String(statement.id || '')) || statementIds.has(statement.id) || typeof statement.text !== 'string' || !statement.text.trim() || !categoryIds.has(statement.answer)) fail('Pernyataan/kunci kategori tidak valid pada soal ' + q.id + '.');
         else statementIds.add(statement.id);
       }

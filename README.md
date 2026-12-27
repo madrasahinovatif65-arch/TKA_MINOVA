@@ -91,7 +91,17 @@ Impor menerima Excel/CSV dan memvalidasi nomor absen, ID login, serta PIN. Ekspo
 
 ## Kuis dan riwayat nilai
 
-Pilih **Dashboard Kuis** di sidebar untuk membuat daftar kuis kelas. Hasil dapat dicatat melalui **Catat Nilai** atau **Riwayat Nilai**. Kuis HTML dan asesmen terstruktur mengikuti batas waktu serta aturan pengumpulan yang ditangani server.
+Pilih **Dashboard Kuis** untuk mengelola kuis lama dan riwayatnya. Jalur tersebut dipertahankan untuk kompatibilitas data. Asesmen TKA MINOVA baru menggunakan impor HTML terstandar dan validasi model soal di server.
+
+### Standar model soal Asesmen TKA MINOVA
+
+Asesmen baru hanya menerima tiga model soal:
+
+- **PG (MCQ):** tepat 4 opsi dan tepat 1 jawaban benar.
+- **PGK (MCMA):** tepat 4 opsi dan tepat 2 jawaban benar.
+- **Kategori (CATEGORY):** tepat 2 kategori, dengan pasangan label **Benar/Salah** atau **Sesuai/Tidak Sesuai**.
+
+Kunci jawaban harus merujuk pada ID opsi/kategori yang tersedia. Struktur soal tunggal dan kelompok stimulus, level kognitif, indikator, serta bobot tetap divalidasi oleh server. Builder kuis terstruktur dan kuis HTML lama tidak diperlakukan sebagai format standar asesmen TKA MINOVA.
 
 ## Jawaban kuis HTML
 

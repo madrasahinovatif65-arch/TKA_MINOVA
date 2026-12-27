@@ -416,12 +416,12 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <div class="card-title">Manajemen Kuis &amp; Token Publik</div>
-                <div class="card-subtitle">Kelola kuis terstruktur maupun kuis HTML interaktif</div>
+                <div class="card-title">Manajemen Kuis Lama &amp; Token Publik</div>
+                <div class="card-subtitle">Kuis lama tetap tersedia untuk kompatibilitas. Asesmen TKA MINOVA baru dibuat melalui impor HTML terstandar dengan model PG, PGK, dan Kategori.</div>
               </div>
               <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                <button id="btn-add-quiz-html" class="btn btn-outline btn-sm">+ Kuis HTML</button>
-                <button id="btn-add-quiz-structured" class="btn btn-primary btn-sm">+ Kuis Terstruktur</button>
+                <button id="btn-add-quiz-html" class="btn btn-outline btn-sm">+ Kuis HTML Lama</button>
+                <button id="btn-add-quiz-structured" class="btn btn-primary btn-sm">+ Kuis Terstruktur Lama</button>
               </div>
             </div>
 
@@ -442,7 +442,7 @@
 
             <div id="quizzes-grid-container" class="quiz-grid"></div>
             <div id="quizzes-empty" class="empty-state hidden">
-              Belum ada kuis. Klik <strong>+ Kuis Terstruktur</strong> atau <strong>+ Kuis HTML</strong> untuk mulai membuat.
+              Belum ada kuis lama. Kuis lama hanya untuk kompatibilitas; buat Asesmen TKA MINOVA melalui impor HTML terstandar.
             </div>
           </div>
         </div>
@@ -1272,7 +1272,7 @@
             <div class="card-header" style="margin-top:6px; padding-top:12px; border-top:1px solid var(--border);">
               <div>
                 <div class="card-title" style="font-size:14.5px;">Daftar Pertanyaan</div>
-                <div class="card-subtitle">Mendukung tipe soal terstruktur yang tersedia di aplikasi</div>
+                <div class="card-subtitle">Mode kompatibilitas kuis lama; bukan standar Asesmen TKA MINOVA.</div>
               </div>
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
                 <button type="button" class="btn btn-soft btn-xs" data-add-q="multiple_choice">+ PG</button>
@@ -1287,8 +1287,8 @@
           <div id="quiz-builder-html" class="hidden" style="margin-top:6px; padding-top:12px; border-top:1px solid var(--border);">
             <div class="card-header">
               <div>
-                <div class="card-title" style="font-size:14.5px;">Kode HTML Kuis Interaktif</div>
-                <div class="card-subtitle">Kuis dapat mengirim hasil via <code>window.parent.postMessage({ type: 'TKA_QUIZ_SUBMIT', score: 85, answers: {} }, '*')</code></div>
+                <div class="card-title" style="font-size:14.5px;">Impor Asesmen TKA MINOVA / Kuis HTML Lama</div>
+                <div class="card-subtitle">Asesmen TKA memakai metadata MINOVA dan validasi model resmi. Kuis HTML interaktif lama tetap berada di jalur kompatibilitas yang terpisah.</div>
               </div>
               <button type="button" id="btn-preview-html-inline" class="btn btn-outline btn-xs">Pratinjau HTML</button>
             </div>
@@ -1301,6 +1301,7 @@
               <button type="button" id="btn-inspect-html-assessment" class="btn btn-primary btn-sm">Periksa Struktur &amp; Kunci</button>
               <span class="form-hint">Pemeriksaan hanya untuk admin; file tidak dijalankan atau disimpan oleh fitur ini.</span>
             </div>
+            <p class="form-hint" style="margin:0 0 10px;">Kriteria TKA MINOVA: PG tepat 4 opsi dan 1 kunci; PGK tepat 4 opsi dan 2 kunci; Kategori tepat dua label, yaitu Benar/Salah atau Sesuai/Tidak Sesuai.</p>
             <pre id="html-assessment-inspection" class="hidden" style="white-space:pre-wrap; overflow-wrap:anywhere; max-height:340px; overflow:auto; padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-muted); font:12px/1.55 ui-monospace,monospace;"></pre>
             <div class="form-group" style="margin-top:12px;">
               <label style="display:flex; gap:8px; align-items:flex-start; font-weight:500;">
@@ -1321,7 +1322,7 @@
         </div>
         <div class="modal-foot">
           <button type="button" class="btn btn-outline" data-close-modal="modal-quiz">Batal</button>
-          <button type="submit" class="btn btn-primary">Simpan Kuis</button>
+          <button type="submit" class="btn btn-primary">Simpan Kuis Lama</button>
         </div>
       </form>
     </div>

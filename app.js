@@ -2100,8 +2100,8 @@
       const resolvedMode = editing ? editing.mode : mode;
 
       $('modal-quiz-title').textContent = editing
-        ? `Edit Kuis (${resolvedMode === 'html' ? 'HTML Interaktif' : 'Terstruktur'})`
-        : `Buat Kuis Baru (${resolvedMode === 'html' ? 'HTML Interaktif' : 'Terstruktur'})`;
+        ? `Edit Kuis Lama (${resolvedMode === 'html' ? 'HTML Interaktif' : 'Terstruktur'})`
+        : `Buat Kuis Lama (${resolvedMode === 'html' ? 'HTML Interaktif' : 'Terstruktur'})`;
       $('quiz-edit-id').value = editing ? editing.id : '';
       $('quiz-form-mode').value = resolvedMode;
       $('quiz-form-title').value = editing ? editing.title : '';
