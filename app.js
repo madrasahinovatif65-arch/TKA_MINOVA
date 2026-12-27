@@ -5489,41 +5489,12 @@
         if (delBtn) deleteGrade(delBtn.dataset.deleteGrade);
       });
 
-      // Impor kuis HTML kompatibilitas; asesmen TKA baru menggunakan Builder MINOVA.
-      $('btn-add-quiz-html').addEventListener('click', () => openQuizModal('html'));
-      $('form-quiz').addEventListener('submit', saveQuiz);
-      $('quiz-filter-class').addEventListener('change', renderQuizzes);
-      $('quiz-filter-mode').addEventListener('change', renderQuizzes);
-      $('quiz-filter-status').addEventListener('change', renderQuizzes);
-      $('quiz-filter-search').addEventListener('input', renderQuizzes);
+      // Impor HTML asesmen MINOVA (schema 1.1), terpisah dari kuis kompatibilitas lama.
       $('btn-inspect-html-assessment').addEventListener('click', inspectUploadedHtmlAssessment);
       $('btn-preview-assessment-runner').addEventListener('click', previewInspectedHtmlAssessment);
       $('btn-import-html-assessment').addEventListener('click', importUploadedHtmlAssessment);
       $('btn-preview-html-inline').addEventListener('click', () => {
-        previewHtmlString($('quiz-form-title').value || 'Pratinjau Kuis HTML', $('quiz-form-html').value);
-      });
-
-      $('quizzes-grid-container').addEventListener('click', (e) => {
-        const editBtn = e.target.closest('[data-edit-quiz]');
-        if (editBtn) { openQuizModal(null, editBtn.dataset.editQuiz); return; }
-        const prevBtn = e.target.closest('[data-preview-quiz]');
-        if (prevBtn) { previewExistingQuiz(prevBtn.dataset.previewQuiz); return; }
-        const pubBtn = e.target.closest('[data-toggle-publish]');
-        if (pubBtn) { toggleQuizPublished(pubBtn.dataset.togglePublish); return; }
-        const tokBtn = e.target.closest('[data-open-tokens]');
-        if (tokBtn) { openTokensModal(tokBtn.dataset.openTokens); return; }
-        const attBtn = e.target.closest('[data-open-attempts]');
-        if (attBtn) {
-          switchAdminSection('attempts');
-          initAttemptsSection(attBtn.dataset.openAttempts);
-          return;
-        }
-        const copyBtn = e.target.closest('[data-copy-quiz-id]');
-        if (copyBtn) { copyText(copyBtn.dataset.copyQuizId, 'ID Kuis'); return; }
-        const resetBtn = e.target.closest('[data-reset-quiz]');
-        if (resetBtn) { resetQuizResults(resetBtn.dataset.resetQuiz); return; }
-        const delBtn = e.target.closest('[data-delete-quiz]');
-        if (delBtn) deleteQuiz(delBtn.dataset.deleteQuiz);
+        previewHtmlString($('quiz-form-title').value || 'Pratinjau HTML Asesmen', $('quiz-form-html').value);
       });
 
       $('quiz-form-html').addEventListener('input', () => {
@@ -5555,98 +5526,6 @@
           e.target.value = '';
         });
       }
-
-      // Quiz Builder Questions (Delegates)
-      $$('[data-add-q]').forEach((btn) => {
-        btn.addEventListener('click', () => addDraftQuestion(btn.dataset.addQ));
-      });
-      const qContainer = $('quiz-questions-container');
-      qContainer.addEventListener('click', (e) => {
-        const delQ = e.target.closest('[data-q-delete]');
-        if (delQ) {
-          APP.draftQuestions.splice(Number(delQ.dataset.qDelete), 1);
-          renderDraftQuestions();
-          return;
-        }
-        const moveBtn = e.target.closest('[data-q-move]');
-        if (moveBtn) {
-          const idx = Number(moveBtn.dataset.qIdx);
-          const target = moveBtn.dataset.qMove === 'up' ? idx - 1 : idx + 1;
-          if (target >= 0 && target < APP.draftQuestions.length) {
-            const temp = APP.draftQuestions[idx];
-            APP.draftQuestions[idx] = APP.draftQuestions[target];
-            APP.draftQuestions[target] = temp;
-            renderDraftQuestions();
-          }
-          return;
-        }
-        const addOpt = e.target.closest('[data-add-opt]');
-        if (addOpt) {
-          APP.draftQuestions[Number(addOpt.dataset.qIdx)].options.push('');
-          renderDraftQuestions();
-          return;
-        }
-        const remOpt = e.target.closest('[data-remove-opt]');
-        if (remOpt) {
-          const q = APP.draftQuestions[Number(remOpt.dataset.qIdx)];
-          const oIdx = Number(remOpt.dataset.removeOpt);
-          if (q.options.length > 2) {
-            q.options.splice(oIdx, 1);
-            if (q.type === 'multiple_choice' && q.correctIndex >= q.options.length) q.correctIndex = 0;
-            if (q.type === 'multiple_select') {
-              q.correctIndices = q.correctIndices.filter((n) => n !== oIdx).map((n) => (n > oIdx ? n - 1 : n));
-            }
-            renderDraftQuestions();
-          }
-          return;
-        }
-        const addPair = e.target.closest('[data-add-pair]');
-        if (addPair) {
-          APP.draftQuestions[Number(addPair.dataset.qIdx)].pairs.push({ left: '', right: '' });
-          renderDraftQuestions();
-          return;
-        }
-        const remPair = e.target.closest('[data-remove-pair]');
-        if (remPair) {
-          const q = APP.draftQuestions[Number(remPair.dataset.qIdx)];
-          if (q.pairs.length > 2) {
-            q.pairs.splice(Number(remPair.dataset.removePair), 1);
-            renderDraftQuestions();
-          }
-        }
-      });
-      qContainer.addEventListener('input', (e) => {
-        const el = e.target;
-        if (el.dataset.qIdx === undefined) return;
-        const q = APP.draftQuestions[Number(el.dataset.qIdx)];
-        if (!q) return;
-
-        if (el.dataset.qField === 'prompt') q.prompt = el.value;
-        else if (el.dataset.qField === 'points') q.points = Math.max(1, Number(el.value || 1));
-        else if (el.dataset.qField === 'acceptedAnswers') {
-          q.acceptedAnswers = el.value.split(',').map((s) => s.trim());
-        } else if (el.dataset.optText !== undefined) {
-          q.options[Number(el.dataset.optText)] = el.value;
-        } else if (el.dataset.pairSide) {
-          q.pairs[Number(el.dataset.pairIdx)][el.dataset.pairSide] = el.value;
-        }
-      });
-      qContainer.addEventListener('change', (e) => {
-        const el = e.target;
-        if (el.dataset.qIdx === undefined) return;
-        const q = APP.draftQuestions[Number(el.dataset.qIdx)];
-        if (!q) return;
-
-        if (el.dataset.optCorrect !== undefined) {
-          q.correctIndex = Number(el.dataset.optCorrect);
-        } else if (el.dataset.optMulti !== undefined) {
-          const idx = Number(el.dataset.optMulti);
-          if (el.checked && !q.correctIndices.includes(idx)) q.correctIndices.push(idx);
-          else if (!el.checked) q.correctIndices = q.correctIndices.filter((n) => n !== idx);
-        } else if (el.dataset.qField === 'caseSensitive') {
-          q.caseSensitive = el.checked;
-        }
-      });
 
       // Tokens Modal
       $('btn-token-select-all').addEventListener('click', () => {
@@ -5703,10 +5582,6 @@
       $('teacher-monitoring-grid').addEventListener('click', async (e) => {
         const results = e.target.closest('[data-teacher-results]');
         if (results) { switchPortalSection('teacher', 'analysis'); await loadTeacherResults(results.dataset.teacherResults); }
-      });
-      $('teacher-legacy-quizzes-grid').addEventListener('click', async (e) => {
-        const preview = e.target.closest('[data-teacher-preview-quiz]');
-        if (preview) { await previewExistingQuiz(preview.dataset.teacherPreviewQuiz); return; }
       });
       $('teacher-assessments-grid').addEventListener('click', async (e) => {
         const preview = e.target.closest('[data-teacher-preview]');
@@ -5771,7 +5646,7 @@
       });
       $('btn-create-assessment-import').addEventListener('click', () => {
         closeModal('modal-assessment-create');
-        openQuizModal('html');
+        openAssessmentImportModal();
       });
       $('admin-assessments-grid').addEventListener('click', handleAdminAssessmentClick);
       $('btn-close-assessment-results').addEventListener('click', () => $('admin-assessment-results-panel').classList.add('hidden'));
