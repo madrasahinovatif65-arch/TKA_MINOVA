@@ -33,6 +33,37 @@ function assessmentHtml(subject, key) {
     JSON.stringify(config) + '</script></body></html>';
 }
 
+
+function builderConfig(subject = 'MAT') {
+  return {
+    schema_version: '1.0',
+    content_type: 'PRACTICE',
+    title: 'Asesmen Builder ' + subject,
+    subject,
+    grade: 6,
+    duration_minutes: 25,
+    stimuli: [{ id: 'ST-1', type: 'text', content: 'Stimulus bersama untuk uji builder.' }],
+    questions: [
+      {
+        id: 'Q-1', type: 'MCQ', structure: 'GROUP', stimulus_id: 'ST-1', prompt: 'Pilih satu.',
+        options: [{ id: 'A', text: 'A' }, { id: 'B', text: 'B' }, { id: 'C', text: 'C' }, { id: 'D', text: 'D' }],
+        answer: ['A'], indicator: 'Memahami informasi', cognitive_level: 'KU', points: 1, scoring: 'EXACT',
+      },
+      {
+        id: 'Q-2', type: 'MCMA', structure: 'GROUP', stimulus_id: 'ST-1', prompt: 'Pilih dua.',
+        options: [{ id: 'A', text: 'A' }, { id: 'B', text: 'B' }, { id: 'C', text: 'C' }, { id: 'D', text: 'D' }],
+        answer: ['A', 'C'], indicator: 'Menerapkan konsep', cognitive_level: 'AP', points: 2, scoring: 'EXACT',
+      },
+      {
+        id: 'Q-3', type: 'CATEGORY', structure: 'GROUP', stimulus_id: 'ST-1', prompt: 'Tentukan kategori.',
+        categories: [{ id: 'TRUE', label: 'Benar' }, { id: 'FALSE', label: 'Salah' }],
+        statements: [{ id: 'S1', text: 'Pernyataan satu', answer: 'TRUE' }, { id: 'S2', text: 'Pernyataan dua', answer: 'FALSE' }],
+        indicator: 'Menalar informasi', cognitive_level: 'R', points: 2, scoring: 'EXACT',
+      },
+    ],
+  };
+}
+
 // Materi dan Live Session guru: akses ditolak secara bawaan.
 async function extraChecks(adminCookie) {
   const login = async (identifier, credential, ip) => cookieOf(await call('POST', '/api/login', { identifier, credential }, null, ip));
@@ -135,6 +166,47 @@ async function extraChecks(adminCookie) {
     'teacher cannot publish an unassigned subject assessment');
   assert.equal((await call('POST', '/api/assessments/' + matId + '/publish', { published: true }, teacherCookie)).status, 200,
     'teacher may publish an assigned assessment');
+  const adminBuilderCreate = await call('POST', '/api/assessments', {
+    classId: 'kelas-6a', reviewed: true, config: builderConfig('MAT'),
+    status: 'published', createdBy: 'spoofed-client',
+  }, adminCookie);
+  assert.equal(adminBuilderCreate.status, 201, 'admin can create an assessment through the visual-builder API');
+  assert.equal(adminBuilderCreate.data.assessment.source, 'builder');
+  assert.equal(adminBuilderCreate.data.assessment.status, 'draft', 'builder always saves as draft regardless of client fields');
+  const builderId = adminBuilderCreate.data.assessment.id;
+  assert.equal((await call('GET', '/api/student/assessment/' + builderId, null, adminCookie)).status, 403,
+    'student assessment route remains restricted and the draft is not published');
+
+  assert.equal((await call('POST', '/api/assessments', {
+    classId: 'kelas-6a', reviewed: false, config: builderConfig('MAT'),
+  }, adminCookie)).status, 400, 'visual-builder draft requires explicit review confirmation');
+  const invalidBuilder = builderConfig('MAT');
+  invalidBuilder.questions[1].answer = ['A'];
+  const invalidBuilderResponse = await call('POST', '/api/assessments', {
+    classId: 'kelas-6a', reviewed: true, config: invalidBuilder,
+  }, adminCookie);
+  assert.equal(invalidBuilderResponse.status, 422, 'visual-builder API validates assessment rules server-side');
+  assert.ok(invalidBuilderResponse.data.errors.some((message) => message.includes('tepat dua kunci')));
+
+
+  const materialConfig = builderConfig('MAT');
+  materialConfig.content_type = 'MATERIAL';
+  materialConfig.questions = [];
+  const materialBuilderResponse = await call('POST', '/api/assessments', {
+    classId: 'kelas-6a', reviewed: true, config: materialConfig,
+  }, adminCookie);
+  assert.equal(materialBuilderResponse.status, 422,
+    'visual assessment builder cannot create MATERIAL records');
+
+  const teacherBuilderCreate = await call('POST', '/api/assessments', {
+    classId: 'kelas-6a', reviewed: true, config: builderConfig('MAT'),
+  }, teacherCookie);
+  assert.equal(teacherBuilderCreate.status, 201, 'teacher can create an assessment for an assigned class and subject');
+  const teacherBuilderId = teacherBuilderCreate.data.assessment.id;
+  assert.equal((await call('POST', '/api/assessments', {
+    classId: 'kelas-6a', reviewed: true, config: builderConfig('IND'),
+  }, teacherCookie)).status, 403, 'teacher cannot create an assessment outside assigned subject');
+
 
   const studentLogin = await call('POST', '/api/login', { identifier: 'murid01', credential: '1234' }, null, '192.0.2.3');
   assert.equal(studentLogin.status, 200);
@@ -142,6 +214,8 @@ async function extraChecks(adminCookie) {
   assert.equal((await call('GET', '/api/data', null, studentCookie)).status, 403);
   assert.equal((await call('GET', '/api/teachers', null, studentCookie)).status, 403);
   assert.equal((await call('GET', '/api/assessments', null, studentCookie)).status, 403);
+  assert.equal((await call('POST', '/api/assessments', { classId: 'kelas-6a', reviewed: true, config: builderConfig('MAT') }, studentCookie)).status, 403,
+    'students cannot create assessments through the visual-builder API');
   const forbiddenStudentAttendance = await call('GET', '/api/teacher/attendance/sessions', null, studentCookie);
   assert.equal(forbiddenStudentAttendance.status, 403, 'students cannot access teacher attendance tools');
   const lessonCreated = await call('POST', '/api/teacher/attendance/sessions', {
@@ -200,6 +274,10 @@ async function extraChecks(adminCookie) {
   assert.equal(studentList.status, 200);
   assert.deepEqual(studentList.data.assessments.map((item) => item.id), [matId],
     'student sees only published assessments for own class');
+  assert.equal(studentList.data.assessments.some((item) => item.id === builderId), false,
+    'admin-created visual-builder draft stays hidden from students');
+  assert.equal(studentList.data.assessments.some((item) => item.id === teacherBuilderId), false,
+    'teacher-created visual-builder draft stays hidden from students');
   const studentStart = await call('GET', '/api/student/assessment/' + matId, null, studentCookie);
   assert.equal(studentStart.status, 200);
   assert.equal(studentStart.data.assessment.questions[0].answer, undefined,

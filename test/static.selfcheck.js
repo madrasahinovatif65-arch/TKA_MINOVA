@@ -26,6 +26,14 @@ const status = (url) => new Promise((resolve) => {
     'stimulus iframe only loads embedded images');
   assert.match(app, /pointsBadge\.classList\.add\('hidden'\)/,
     'internal question point weights are hidden from students');
+  assert.match(html, /id="modal-assessment-builder"/, 'visual assessment builder modal exists');
+  assert.match(html, /data-add-assessment-question="MCQ"/, 'builder provides PG question action');
+  assert.match(html, /data-add-assessment-question="MCMA"/, 'builder provides PGK question action');
+  assert.match(html, /data-add-assessment-question="CATEGORY"/, 'builder provides category question action');
+  assert.match(html, /id="assessment-builder-image-file"/, 'builder offers a normal image-file input');
+  assert.match(app, /\$\$\('\[data-add-assessment-question\]'\)\.forEach/, 'all add-question buttons are bound safely');
+  assert.match(app, /function buildAssessmentBuilderConfig\(\)/, 'builder assembles the MINOVA assessment config');
+  assert.match(app, /ApiClient\.createAssessment\(payload\.config/, 'builder persists through the authenticated API');
   assert.match(styles, /\.assessment-stimulus-frame\s*\{[^}]*width:100%[^}]*height:320px/s,
     'visual stimulus iframe has bounded responsive layout');
 

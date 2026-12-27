@@ -1129,3 +1129,39 @@
 .material-viewer { margin-top: 16px; }
 .material-viewer iframe { width: 100%; height: 70vh; border: 1px solid var(--border-color, #d8e2dc); border-radius: 8px; background: #fff; }
 button.selectable-item { width: 100%; text-align: left; font: inherit; }
+
+
+/* Builder Asesmen TKA MINOVA */
+.modal-box.assessment-builder-modal { width: min(980px, calc(100vw - 28px)); max-width: 980px; }
+.assessment-builder-meta { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.assessment-builder-form { display:flex; flex-direction:column; min-height:0; flex:1; }
+.assessment-builder-body { display:grid; gap:18px; }
+.assessment-builder-section { display:grid; gap:12px; padding-bottom:16px; border-bottom:1px solid var(--border); }
+.assessment-builder-section h4 { font-size:14px; margin:0; }
+.assessment-builder-section-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.assessment-builder-add-actions { display:flex; gap:6px; flex-wrap:wrap; }
+.assessment-builder-toggle { white-space:nowrap; }
+.assessment-builder-questions { display:grid; gap:12px; }
+.assessment-builder-question { padding:14px; border:1px solid var(--border); border-radius:10px; background:var(--surface-muted); display:grid; gap:12px; min-width:0; }
+.assessment-builder-question-head { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.assessment-builder-option { display:grid; grid-template-columns:42px minmax(0,1fr); gap:8px; align-items:center; }
+.assessment-builder-option .check-label { display:flex; align-items:center; gap:6px; margin:0; }
+.assessment-builder-statement { display:grid; grid-template-columns:minmax(0,1fr) minmax(140px,.55fr) 30px; gap:8px; align-items:center; }
+.assessment-builder-preview { display:grid; gap:12px; padding:14px; background:var(--surface-muted); border:1px solid var(--border); border-radius:10px; }
+.assessment-builder-preview-item { display:grid; gap:8px; padding:12px; background:var(--surface); border:1px solid var(--border); border-radius:8px; }
+.assessment-builder-preview-options { display:grid; gap:6px; }
+.assessment-builder-preview-choice { padding:8px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface); }
+.assessment-builder-preview-frame { width:100%; min-height:220px; border:1px solid var(--border); border-radius:8px; background:#fff; }
+.assessment-builder-confirm { padding:12px; background:var(--gold-soft); border:1px solid var(--gold-border); border-radius:10px; }
+.assessment-builder-confirm .check-label { align-items:flex-start; }
+@media (max-width:640px) {
+  .modal-box.assessment-builder-modal { width:calc(100vw - 16px); max-width:calc(100vw - 16px); max-height:calc(100dvh - 16px); }
+  .assessment-builder-body { padding:14px; }
+  .assessment-builder-section-head { align-items:stretch; }
+  .assessment-builder-add-actions { width:100%; }
+  .assessment-builder-add-actions .btn { flex:1 1 auto; }
+  .assessment-builder-statement { grid-template-columns:minmax(0,1fr) 30px; }
+  .assessment-builder-statement select { grid-column:1; }
+  .assessment-builder-statement button { grid-column:2; grid-row:1; }
+  .assessment-builder-meta { grid-template-columns:1fr; }
+}

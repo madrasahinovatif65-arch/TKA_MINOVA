@@ -91,7 +91,10 @@ function validateConfig(config) {
     }
     stimulusIds.add(stimulus.id);
     if (!['text', 'html', 'image', 'table', 'chart'].includes(stimulus.type)) fail('Tipe stimulus tidak dikenal: ' + stimulus.id + '.');
-    if (typeof stimulus.content !== 'string' || !stimulus.content.trim() || stimulus.content.length > 100000) fail('Konten stimulus tidak valid: ' + stimulus.id + '.');
+    const hasEmbeddedRasterImage = stimulus.type === 'image' &&
+      /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(stimulus.content || '');
+    const maxContentLength = hasEmbeddedRasterImage ? 600000 : 100000;
+    if (typeof stimulus.content !== 'string' || !stimulus.content.trim() || stimulus.content.length > maxContentLength) fail('Konten stimulus tidak valid: ' + stimulus.id + '.');
   }
   if (isMaterial) {
     if (Array.isArray(config.questions) && config.questions.length) fail('MATERIAL tidak boleh berisi kunci/soal asesmen.');

@@ -778,6 +778,36 @@ async function handler(req, res) {
 
     if (pathname === '/api/assessments') {
       if (!me || !['admin', 'teacher'].includes(me.role)) return reply(res, 403, { error: 'Perlu login admin atau guru.' });
+      if (req.method === 'POST') {
+        const body = await readJson(req);
+        if (body?.reviewed !== true) return reply(res, 400, { error: 'Konfirmasi pemeriksaan soal dan kunci jawaban wajib diberikan.' });
+        const config = body?.config;
+        if (!['PRACTICE', 'EXAM'].includes(config?.content_type)) {
+          return reply(res, 422, { error: 'Builder hanya digunakan untuk asesmen PRACTICE atau EXAM.' });
+        }
+        const errors = htmlAssessment.validateConfig(config);
+        if (errors.length) return reply(res, 422, { error: 'Konfigurasi asesmen belum memenuhi standar MINOVA.', errors });
+        const data = await state();
+        const klass = (data.classes || []).find((item) => item.id === body.classId);
+        if (!klass) return reply(res, 400, { error: 'Pilih kelas tujuan yang tersedia.' });
+        const teacher = me.role === 'teacher' ? await db.get(teacherPath(me.teacherId)) : null;
+        if (me.role === 'teacher' && (!teacher || teacher.active === false)) return reply(res, 401, { error: 'Akun guru tidak aktif.' });
+        if (me.role === 'teacher' && !teacherAuth.canAccess(teacher, { classId: klass.id, subject: config.subject })) {
+          return reply(res, 403, { error: 'Kelas atau mata pelajaran bukan bagian dari penugasan Anda.' });
+        }
+        const serialized = JSON.stringify(config);
+        if (Buffer.byteLength(serialized, 'utf8') > 800 * 1024) return reply(res, 413, { error: 'Data asesmen terlalu besar untuk satu dokumen.' });
+        const id = 'asm_' + crypto.randomUUID();
+        const record = assessmentRecords.createRecord({
+          id, classId: klass.id, className: klass.name,
+          parsed: { source: 'builder', config },
+          sourceHash: crypto.createHash('sha256').update(serialized).digest('hex'),
+          createdAt: Date.now(), createdBy: me.role,
+        });
+        const created = await db.create(assessmentPath(id), record);
+        if (!created) return reply(res, 409, { error: 'Asesmen gagal disimpan karena ID bentrok. Silakan ulangi.' });
+        return reply(res, 201, { assessment: assessmentRecords.adminSummary(record) });
+      }
       if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
       const items = await db.listAll('assessments');
       const teacher = me.role === 'teacher' ? await db.get(teacherPath(me.teacherId)) : null;

@@ -112,9 +112,9 @@
             <span class="nav-group-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
           </button>
           <div class="nav-group-items" id="nav-group-evaluation">
-            <button class="nav-item" data-section="quizzes" aria-label="Manajemen Kuis" title="Manajemen Kuis">
+            <button class="nav-item" data-section="quizzes" aria-label="Manajemen Asesmen" title="Manajemen Asesmen">
               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M9 15h6M9 11h2"/></svg></span>
-              <span class="nav-label">Manajemen Kuis</span>
+              <span class="nav-label">Manajemen Asesmen</span>
               <span id="nav-count-quizzes" class="nav-count">0</span>
             </button>
             <button class="nav-item" data-section="attempts" aria-label="Hasil Kuis" title="Hasil Kuis">
@@ -517,7 +517,10 @@
                 <div class="card-title">Hasil &amp; Analisis Asesmen MINOVA</div>
                 <div class="card-subtitle">Rekap seluruh murid dalam kelas, rincian jawaban, dan tingkat kesulitan butir soal</div>
               </div>
-              <button id="btn-refresh-assessment-results" class="btn btn-outline btn-sm">Segarkan</button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button id="btn-create-assessment" class="btn btn-primary btn-sm">+ Buat Asesmen TKA</button>
+                <button id="btn-refresh-assessment-results" class="btn btn-outline btn-sm">Segarkan</button>
+              </div>
             </div>
             <div class="toolbar">
               <select id="assessment-results-select" class="form-control" style="min-width:260px;">
@@ -723,7 +726,12 @@
           <div id="teacher-material-viewer" class="card material-viewer hidden"><div class="card-title"></div><iframe sandbox="" title="Isi materi"></iframe></div>
         </section>
         <section id="teacher-section-quizzes" class="role-portal-section hidden">
-          <div class="card" style="margin-bottom:16px;"><div class="card-title">Manajemen Kuis dan Asesmen</div><div class="card-subtitle">Daftar asesmen dalam penugasan kelas dan mata pelajaran Anda.</div></div>
+          <div class="card" style="margin-bottom:16px;">
+            <div class="card-header">
+              <div><div class="card-title">Manajemen Asesmen TKA MINOVA</div><div class="card-subtitle">Buat soal sesuai penugasan kelas dan mata pelajaran. Asesmen baru disimpan sebagai draf.</div></div>
+              <button id="btn-teacher-create-assessment" class="btn btn-primary btn-sm" disabled>+ Buat Asesmen</button>
+            </div>
+          </div>
           <div id="teacher-assessments-grid" class="quiz-grid"></div>
           <div id="teacher-assessments-empty" class="empty-state hidden">Belum ada asesmen untuk penugasan Anda.</div>
         </section>
@@ -1221,6 +1229,69 @@
         <div class="modal-foot">
           <button type="button" class="btn btn-outline" data-close-modal="modal-grade">Batal</button>
           <button type="submit" class="btn btn-primary">Simpan Nilai</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Builder Visual Asesmen TKA MINOVA -->
+  <div id="modal-assessment-builder" class="modal-overlay hidden">
+    <div class="modal-box modal-lg assessment-builder-modal">
+      <div class="modal-head">
+        <div><h3>Builder Asesmen TKA MINOVA</h3><p class="form-hint">Susun soal secara visual. Penyimpanan selalu membuat draf.</p></div>
+        <button type="button" class="btn-icon" data-close-modal="modal-assessment-builder" aria-label="Tutup builder">&times;</button>
+      </div>
+      <form id="form-assessment-builder" class="assessment-builder-form">
+        <div class="modal-body assessment-builder-body">
+          <div class="assessment-builder-section">
+            <h4>Informasi Asesmen</h4>
+            <div class="form-row">
+              <div class="form-group"><label for="assessment-builder-title">Judul Asesmen</label><input id="assessment-builder-title" class="form-control" maxlength="160" required placeholder="Contoh: Asesmen Bilangan Pecahan"></div>
+              <div class="form-group"><label for="assessment-builder-class">Kelas dan Mata Pelajaran</label><select id="assessment-builder-class" class="form-control" required></select></div>
+            </div>
+            <div class="form-row assessment-builder-meta">
+              <div class="form-group" id="assessment-builder-subject-wrap"><label for="assessment-builder-subject">Mata Pelajaran</label><select id="assessment-builder-subject" class="form-control"><option value="IND">Bahasa Indonesia</option><option value="MAT">Matematika</option></select></div>
+              <div class="form-group"><label for="assessment-builder-content-type">Jenis Asesmen</label><select id="assessment-builder-content-type" class="form-control"><option value="EXAM">Ujian</option><option value="PRACTICE">Latihan</option></select></div>
+              <div class="form-group"><label for="assessment-builder-duration">Durasi (menit)</label><input id="assessment-builder-duration" type="number" class="form-control" min="1" max="240" value="30" required></div>
+            </div>
+          </div>
+          <div class="assessment-builder-section">
+            <div class="assessment-builder-section-head">
+              <div><h4>Stimulus Bersama (Opsional)</h4><p class="form-hint">Soal kelompok memakai stimulus yang sama. Minimal dua soal harus menggunakannya.</p></div>
+              <label class="check-label assessment-builder-toggle"><input type="checkbox" id="assessment-builder-stimulus-enabled"> Gunakan stimulus</label>
+            </div>
+            <div id="assessment-builder-stimulus-fields" class="hidden">
+              <div class="form-group"><label for="assessment-builder-stimulus-type">Jenis Stimulus</label><select id="assessment-builder-stimulus-type" class="form-control"><option value="text">Teks</option><option value="html">HTML / visual</option><option value="table">Tabel</option><option value="chart">Grafik / diagram</option><option value="image">Gambar (data URI)</option></select></div>
+              <div class="form-group" id="assessment-builder-stimulus-content-wrap"><label for="assessment-builder-stimulus-content">Isi Stimulus</label><textarea id="assessment-builder-stimulus-content" class="form-control" rows="5" maxlength="100000" placeholder="Tuliskan teks, atau masukkan HTML/SVG untuk tabel dan grafik khusus."></textarea><p class="form-hint">Skrip dan sumber eksternal tidak dijalankan pada tampilan murid.</p></div>
+              <div class="form-group hidden" id="assessment-builder-image-wrap"><label for="assessment-builder-image-file">Pilih Gambar Stimulus</label><input id="assessment-builder-image-file" type="file" class="form-control" accept="image/png,image/jpeg,image/gif,image/webp"><p class="form-hint">Format PNG, JPG, GIF, atau WebP. Ukuran maksimal 400 KB.</p><p id="assessment-builder-image-name" class="form-hint" role="status"></p></div>
+            </div>
+          </div>
+          <div class="assessment-builder-section">
+            <div class="assessment-builder-section-head">
+              <div><h4>Butir Soal</h4><p class="form-hint">PG: 4 opsi / 1 kunci • PGK: 4 opsi / 2 kunci • Kategori: dua label.</p></div>
+              <div class="assessment-builder-add-actions">
+                <button type="button" class="btn btn-soft btn-xs" data-add-assessment-question="MCQ">+ PG</button>
+                <button type="button" class="btn btn-soft btn-xs" data-add-assessment-question="MCMA">+ PGK</button>
+                <button type="button" class="btn btn-soft btn-xs" data-add-assessment-question="CATEGORY">+ Kategori</button>
+              </div>
+            </div>
+            <div id="assessment-builder-questions" class="assessment-builder-questions"></div>
+          </div>
+          <div class="assessment-builder-section">
+            <div class="assessment-builder-section-head">
+              <div><h4>Pratinjau Murid</h4><p class="form-hint">Pratinjau tidak menampilkan kunci, indikator, level kognitif, atau bobot internal.</p></div>
+              <button type="button" id="btn-assessment-builder-preview" class="btn btn-outline btn-sm" aria-expanded="false">Lihat Pratinjau</button>
+            </div>
+            <div id="assessment-builder-preview" class="assessment-builder-preview hidden"></div>
+          </div>
+          <div class="assessment-builder-confirm">
+            <label class="check-label"><input type="checkbox" id="assessment-builder-reviewed" required> Saya telah memeriksa isi soal, seluruh opsi, stimulus, dan kunci jawaban. Simpan sebagai draf.</label>
+            <p id="assessment-builder-result" class="form-hint hidden" role="status"></p>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-outline" data-close-modal="modal-assessment-builder">Batal</button>
+          <button id="btn-save-assessment-builder" type="submit" class="btn btn-primary">Simpan Draf Asesmen</button>
         </div>
       </form>
     </div>
