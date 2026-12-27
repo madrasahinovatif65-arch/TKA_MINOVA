@@ -147,6 +147,15 @@ async function htmlOf(quiz) {
   return quiz.html || (await db.get(quizHtmlPath(quiz.id)))?.html || '';
 }
 
+// Membaca banyak dokumen bersamaan, dibatasi per kelompok agar Firestore tidak dibanjiri.
+async function mapBatched(items, fn, size = 20) {
+  const out = [];
+  for (let i = 0; i < items.length; i += size) out.push(...await Promise.all(items.slice(i, i + size).map(fn)));
+  return out;
+}
+// Semua kredensial sekali baca, bukan satu panggilan per murid.
+const credentialsByPath = async () => new Map((await db.listAll('userCredentials')).map((item) => [item.path, item.value]));
+
 const session = (req) => auth.verify(auth.readCookie(req, COOKIE));
 async function currentSession(req) {
   const me = session(req);
@@ -230,9 +239,10 @@ async function migrateStudentCredentials() {
   for (const klass of (Array.isArray(data.classes) ? data.classes : [])) {
     for (const student of (Array.isArray(klass.students) ? klass.students : [])) {
       const path = studentCredentialPath(klass.id, student.id);
-      const existing = await db.get(path);
       const legacyPin = String(student.pin ?? '');
-      if (!existing?.pinHash && pinAuth.isValidPin(legacyPin, 'student')) {
+      const hasLegacyPin = pinAuth.isValidPin(legacyPin, 'student');
+      const existing = hasLegacyPin ? await db.get(path) : null;
+      if (hasLegacyPin && !existing?.pinHash) {
         const record = { role: 'student', classId: klass.id, studentId: student.id, pinHash: await pinAuth.hashPin(legacyPin, 'student'), authVersion: nextAuthVersion(), active: true, migratedAt: Date.now() };
         if (!existing) await db.create(path, record);
         else await db.set(path, record);
@@ -248,8 +258,9 @@ async function handleState(req, res) {
   if (req.method === 'GET') {
     const data = await migrateStudentCredentials();
     const projection = JSON.parse(JSON.stringify(data));
+    const credentials = await credentialsByPath();
     for (const klass of (projection.classes || [])) for (const student of (klass.students || [])) {
-      const credential = await db.get(studentCredentialPath(klass.id, student.id));
+      const credential = credentials.get(studentCredentialPath(klass.id, student.id));
       student.pinConfigured = Boolean(credential?.pinHash);
     }
     return reply(res, 200, projection);
@@ -263,6 +274,7 @@ async function handleState(req, res) {
   const teachers = await db.listAll('teachers');
   const teacherIds = new Set(teachers.map((item) => String(item.value?.username || item.value?.id || '').toLowerCase()));
   const adminId = adminUsername().toLowerCase();
+  const credentials = await credentialsByPath();
   const credentialUpdates = [];
   const retainedStudentKeys = new Set();
   for (const klass of classes) {
@@ -273,7 +285,7 @@ async function handleState(req, res) {
       if (idLower === adminId || teacherIds.has(idLower)) return reply(res, 409, { error: 'ID login murid bertabrakan dengan akun admin atau guru: ' + student.id });
       const path = studentCredentialPath(klass.id, student.id);
       retainedStudentKeys.add(path);
-      const existing = await db.get(path);
+      const existing = credentials.get(path);
       const suppliedPin = typeof student.pin === 'string' ? student.pin : '';
       if (suppliedPin) {
         if (!pinAuth.isValidPin(suppliedPin, 'student')) return reply(res, 400, { error: 'PIN murid harus tepat 4 digit angka.' });
@@ -372,9 +384,9 @@ async function handleLogin(req, res) {
 async function handleStudentQuizzes(req, res, me) {
   const data = await state();
   const submitted = new Set();
-  for (const quiz of data.quizzes.filter((q) => q.classId === me.classId && q.published && available(q))) {
+  await mapBatched(data.quizzes.filter((q) => q.classId === me.classId && q.published && available(q)), async (quiz) => {
     if (await db.get(quizAttemptPath(me.classId, quiz.id, me.studentId))) submitted.add(quiz.id);
-  }
+  });
   return reply(res, 200, {
     student: { name: me.name, number: me.number, className: data.classes.find((c) => c.id === me.classId)?.name || '' },
     quizzes: data.quizzes
@@ -613,22 +625,20 @@ async function handler(req, res) {
       const data = await state();
       if (req.method === 'GET') {
         const items = await db.listAll('lessonAttendance');
-        const sessions = [];
-        for (const item of items) {
-          const record = item.value;
-          if (!teacherAuth.canAccess(teacher, record)) continue;
+        const own = items.map((item) => item.value).filter((record) => teacherAuth.canAccess(teacher, record));
+        const sessions = await mapBatched(own, async (record) => {
           const klass = data.classes.find((entry) => entry.id === record.classId);
           const roster = (klass?.students || []).slice().sort((a, b) => a.number - b.number);
           const attendanceRows = await db.listAll('lessonAttendance/' + record.id + '/records');
           const attendance = new Map(attendanceRows.map((row) => [row.value.studentId, row.value]));
-          sessions.push({
+          return {
             ...record, className: klass?.name || '',
             students: roster.map((student) => ({
               studentId: student.id, name: student.name, number: student.number,
               attendance: attendance.get(student.id) || null,
             })),
-          });
-        }
+          };
+        });
         sessions.sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.createdAt || 0) - (a.createdAt || 0));
         return reply(res, 200, { sessions });
       }
@@ -707,20 +717,18 @@ async function handler(req, res) {
       if (!me || me.role !== 'student') return reply(res, 403, { error: 'Khusus akun murid.' });
       if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
       const items = await db.listAll('lessonAttendance');
-      const sessions = [];
-      for (const item of items) {
-        const record = item.value;
-        if (record.classId !== me.classId) continue;
+      const own = items.map((item) => item.value).filter((record) => record.classId === me.classId);
+      const sessions = await mapBatched(own, async (record) => {
         const attendance = await db.get('lessonAttendance/' + record.id + '/records/' + me.studentId);
-        sessions.push({
+        return {
           id: record.id, topic: record.topic, subject: record.subject, date: record.date,
           checkInOpen: record.checkInOpen === true,
           status: attendance?.status || (record.checkInOpenedAt ? 'not_checked_in' : 'not_open'),
           submittedAt: attendance?.submittedAt || null,
           verifiedAt: attendance?.verifiedAt || null,
           note: attendance?.note || '',
-        });
-      }
+        };
+      });
       sessions.sort((a, b) => String(b.date).localeCompare(String(a.date)));
       return reply(res, 200, { sessions });
     }
@@ -879,16 +887,15 @@ async function handler(req, res) {
         record && record.status === 'published' && record.classId === me.classId &&
         ['PRACTICE', 'EXAM'].includes(record.contentType)
       );
-      const assessments = [];
-      for (const record of visible) {
+      const assessments = await mapBatched(visible, async (record) => {
         const attempt = await db.get(assessmentAttemptPath(record.id, me.studentId));
-        assessments.push({
+        return {
           id: record.id, title: record.title, subject: record.subject, grade: record.grade,
           contentType: record.contentType, questionCount: record.questionCount,
           durationMinutes: record.config.duration_minutes, submitted: Boolean(attempt),
           result: assessmentRuntime.studentAttempt(attempt),
-        });
-      }
+        };
+      });
       return reply(res, 200, { assessments });
     }
 
@@ -946,15 +953,14 @@ async function handler(req, res) {
       const data = await state();
       const klass = (data.classes || []).find((item) => item.id === record.classId);
       if (!klass) return reply(res, 409, { error: 'Kelas asesmen tidak ditemukan pada data madrasah.' });
-      const participants = [];
-      for (const student of (klass.students || [])) {
+      const participants = await mapBatched(klass.students || [], async (student) => {
         const attempt = await db.get(assessmentAttemptPath(record.id, student.id));
         const start = attempt ? null : await db.get(assessmentStartPath(record.id, student.id));
-        participants.push({
+        return {
           studentId: student.id, name: student.name, number: student.number,
           startedAt: start?.startedAt || null, attempt,
-        });
-      }
+        };
+      });
       return reply(res, 200, {
         assessment: assessmentRecords.adminSummary(record),
         analysis: assessmentRuntime.analyzeAssessment(record.config, participants),
