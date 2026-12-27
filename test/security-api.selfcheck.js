@@ -195,6 +195,15 @@ async function extraChecks(adminCookie) {
     'teacher can open the assigned assessment after publication');
   assert.equal((await call('GET', '/api/assessments/' + matId + '/results', null, teacherCookie)).status, 200,
     'teacher can inspect results after publication');
+  const teacherToken = await call('POST', '/api/assessments/' + matId + '/access-token', { generate: true }, teacherCookie);
+  assert.equal(teacherToken.status, 201, 'assigned teacher can generate the shared Try Out token');
+  assert.match(teacherToken.data.token, /^[A-Z]{6}$/, 'teacher-generated token is six uppercase letters');
+  const teacherTokenMeta = await call('GET', '/api/assessments/' + matId + '/access-token', null, teacherCookie);
+  assert.equal(teacherTokenMeta.status, 200);
+  assert.equal(teacherTokenMeta.data.accessToken.active, true);
+  assert.equal(Object.hasOwn(teacherTokenMeta.data.accessToken, 'tokenHash'), false, 'teacher token metadata never exposes its hash');
+  assert.equal((await call('POST', '/api/assessments/' + matId + '/access-token', { generate: true }, secondTeacherCookie)).status, 404,
+    'teacher assigned to another subject cannot create or rotate this Try Out token');
   const adminBuilderCreate = await call('POST', '/api/assessments', {
     classId: 'kelas-6a', reviewed: true, config: builderConfig('MAT'),
     status: 'published', createdBy: 'spoofed-client',
@@ -203,6 +212,8 @@ async function extraChecks(adminCookie) {
   assert.equal(adminBuilderCreate.data.assessment.source, 'builder');
   assert.equal(adminBuilderCreate.data.assessment.status, 'draft', 'builder always saves as draft regardless of client fields');
   const builderId = adminBuilderCreate.data.assessment.id;
+  assert.equal((await call('GET', '/api/assessments/' + builderId + '/access-token', null, adminCookie)).status, 404,
+    'PRACTICE assessments do not have a Try Out token');
   assert.equal((await call('GET', '/api/student/assessment/' + builderId, null, adminCookie)).status, 403,
     'student assessment route remains restricted and the draft is not published');
 
@@ -290,9 +301,14 @@ async function extraChecks(adminCookie) {
   const unauthorizedAttendance = await call('POST', '/api/teacher/attendance/sessions/' + lessonId + '/open', {}, studentCookie);
   assert.equal(unauthorizedAttendance.status, 403, 'students cannot open teacher attendance sessions');
 
+  const studentAssessmentBeforeToken = await call('GET', '/api/student/assessment/' + matId, null, studentCookie);
+  assert.equal(studentAssessmentBeforeToken.status, 403, 'student cannot retrieve Try Out questions before validating the class token');
+  const studentQuestionResponse = await call('POST', '/api/student/assessment/' + matId + '/start', {
+    token: teacherToken.data.token,
+  }, studentCookie);
+  assert.equal(studentQuestionResponse.status, 200, 'student can start the Try Out with the class token after login');
   const studentAssessment = await call('GET', '/api/student/assessment/' + matId, null, studentCookie);
   assert.equal(studentAssessment.status, 200);
-  assert.equal(studentAssessment.data.deadline, null, 'reading assessment content does not begin the timer');
   const studentQuestion = studentAssessment.data.assessment.questions[0];
   assert.equal(studentQuestion.answer, undefined, 'student assessment payload excludes answer keys');
   for (const privateField of ['points', 'scoring', 'indicator', 'cognitive_level']) {

@@ -92,6 +92,23 @@ const quizAttemptPath = (classId, quizId, studentId) => `quizAttempts/${classId}
 const quizTokenPath = (digest) => `quizTokens/${digest}`;
 const quizHtmlPath = (quizId) => `quizHtml/${quizId}`;
 const assessmentPath = (assessmentId) => `assessments/${assessmentId}`;
+const assessmentAccessPath = (assessmentId) => `assessmentAccess/${assessmentId}`;
+function assessmentTokenDigest(token) {
+  const secret = process.env.PIN_PEPPER;
+  if (process.env.VERCEL && (!secret || secret.length < 32)) throw new Error('PIN_PEPPER wajib dikonfigurasi minimal 32 karakter untuk keamanan token Try Out.');
+  if (secret && process.env.SESSION_SECRET && secret === process.env.SESSION_SECRET) {
+    throw new Error('PIN_PEPPER dan SESSION_SECRET harus berbeda.');
+  }
+  return crypto.createHmac('sha256', secret || 'tka-minova-local-pin-pepper-dev-only').update(token).digest('hex');
+}
+const normalizeAssessmentToken = (value) => typeof value === 'string' ? value.trim().toUpperCase() : '';
+function generateAssessmentToken() {
+  return Array.from({ length: 6 }, () => String.fromCharCode(65 + crypto.randomInt(0, 26))).join('');
+}
+const assessmentAccessSummary = (access) => ({
+  configured: Boolean(access?.tokenHash), active: Boolean(access?.tokenHash && access.active),
+  createdAt: access?.createdAt || null, updatedAt: access?.updatedAt || null,
+});
 const teacherPath = (teacherId) => `teachers/${teacherId}`;
 const studentCredentialPath = (classId, studentId) => 'userCredentials/student_' + crypto.createHash('sha256').update(String(classId) + ':' + String(studentId)).digest('hex').slice(0, 40);
 const adminCredentialPath = () => 'userCredentials/admin';
@@ -104,11 +121,15 @@ const isCurrentAssessmentRecord = (record) => Boolean(record && record.config?.s
 const QUIZ_GRACE_MS = 30 * 1000;
 const hasHtml = (quiz) => Boolean(quiz && (quiz.html || quiz.hasHtml));
 const available = (quiz) => Boolean(quiz && (hasHtml(quiz) || (quizLib.isStructured(quiz) && Array.isArray(quiz.questions) && quiz.questions.length > 0)));
-async function getOrCreateStartRecord(path, durationMinutes) {
+async function getOrCreateStartRecord(path, durationMinutes, extra = {}) {
   const existing = await db.get(path);
-  if (existing?.deadline) return existing;
+  if (existing?.deadline) {
+    const merged = { ...existing, ...extra };
+    if (Object.keys(extra).some((key) => existing[key] !== extra[key])) await db.set(path, merged);
+    return merged;
+  }
   const now = Date.now();
-  const proposed = { startedAt: now, deadline: now + Math.max(1, Number(durationMinutes) || 30) * 60000 };
+  const proposed = { startedAt: now, deadline: now + Math.max(1, Number(durationMinutes) || 30) * 60000, ...extra };
   await db.create(path, proposed);
   const stored = await db.get(path);
   return stored?.deadline ? stored : proposed;
@@ -270,12 +291,15 @@ async function deleteAssessment(res, id) {
   if (!record) return reply(res, 404, { error: 'Asesmen tidak ditemukan.' });
   // Arsipkan lebih dulu agar tidak ada jawaban baru yang masuk selama pemeriksaan.
   await db.set(assessmentPath(id), { ...record, status: 'archived', archivedAt: Date.now() });
+  const access = await db.get(assessmentAccessPath(id));
+  if (access?.active) await db.set(assessmentAccessPath(id), { ...access, active: false, disabledAt: Date.now() });
   const attempts = (await db.listAll('assessmentAttempts')).filter((item) => item.value?.assessmentId === id);
   // Nilai 0 tetap merupakan nilai sah; hanya skor numerik yang menjaga asesmen tetap diarsipkan.
   const graded = attempts.some((item) => typeof item.value?.score === 'number' && Number.isFinite(item.value.score));
   if (graded) return reply(res, 200, { archived: true });
   // Bersihkan jawaban yang belum menghasilkan nilai bersama asesmennya.
   await mapBatched(attempts.map((item) => item.path), (path) => db.delete(path));
+  await db.delete(assessmentAccessPath(id));
   await db.delete(assessmentPath(id));
   return reply(res, 200, { deleted: true });
 }
@@ -909,9 +933,16 @@ async function handler(req, res) {
       const items = await db.listAll('assessments');
       const teacher = me.role === 'teacher' ? await db.get(teacherPath(me.teacherId)) : null;
       if (me.role === 'teacher' && (!teacher || teacher.active === false)) return reply(res, 401, { error: 'Akun guru tidak aktif.' });
-      const assessments = items.map((item) => item.value)
+      const records = items.map((item) => item.value)
         .filter((record) => me.role === 'admin' || (record.status === 'published' && teacherAuth.canAccess(teacher, record)))
-        .map((record) => assessmentRecords.adminSummary(record)).filter(Boolean);
+        .filter(Boolean);
+      const assessments = await mapBatched(records, async (record) => {
+        const access = record.contentType === 'EXAM' ? await db.get(assessmentAccessPath(record.id)) : null;
+        return { ...assessmentRecords.adminSummary(record),
+          accessTokenConfigured: Boolean(access?.tokenHash),
+          accessTokenActive: Boolean(access?.tokenHash && access.active && access.classId === record.classId),
+        };
+      });
       return reply(res, 200, { assessments });
     }
 
@@ -940,6 +971,54 @@ async function handler(req, res) {
       record.updatedAt = Date.now();
       await db.set(assessmentPath(record.id), record);
       return reply(res, 200, { assessment: assessmentRecords.adminSummary(record) });
+    }
+
+
+
+    const assessmentAccessToken = pathname.match(/^\/api\/assessments\/(asm_[A-Za-z0-9-]{1,80})\/access-token$/);
+    if (assessmentAccessToken) {
+      if (!me || !['admin', 'teacher'].includes(me.role)) return reply(res, 403, { error: 'Hanya admin atau guru mapel.' });
+      const record = await db.get(assessmentPath(assessmentAccessToken[1]));
+      if (!record || record.status === 'archived' || record.contentType !== 'EXAM') return reply(res, 404, { error: 'Penugasan Try Out tidak ditemukan.' });
+      if (me.role === 'teacher') {
+        const teacher = await db.get(teacherPath(me.teacherId));
+        if (!teacher || teacher.active === false) return reply(res, 401, { error: 'Akun guru tidak aktif.' });
+        if (record.status !== 'published' || !teacherAuth.canAccess(teacher, record)) return reply(res, 404, { error: 'Try Out bukan bagian dari penugasan Anda.' });
+      }
+      const path = assessmentAccessPath(record.id);
+      if (req.method === 'GET') {
+        const access = await db.get(path);
+        return reply(res, 200, { accessToken: assessmentAccessSummary(access) });
+      }
+      if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
+      const body = await readJson(req);
+      const existing = await db.get(path);
+      if (body?.active === false) {
+        if (!existing?.tokenHash) return reply(res, 404, { error: 'Token Try Out belum dibuat.' });
+        const disabled = { ...existing, active: false, disabledAt: Date.now(), updatedAt: Date.now(), updatedBy: me.role === 'teacher' ? me.teacherId : 'admin' };
+        await db.set(path, disabled);
+        return reply(res, 200, { accessToken: assessmentAccessSummary(disabled) });
+      }
+      let token = '', tokenHash = '';
+      const generationAttempts = body?.generate === true ? 5 : 1;
+      for (let attempt = 0; attempt < generationAttempts; attempt += 1) {
+        token = body?.generate === true ? generateAssessmentToken() : normalizeAssessmentToken(body?.token);
+        if (!/^[A-Z]{6}$/.test(token)) return reply(res, 400, { error: 'Token harus tepat 6 huruf kapital A–Z.' });
+        tokenHash = assessmentTokenDigest(token);
+        const otherActive = (await db.listAll('assessmentAccess')).some((item) =>
+          item.value?.assessmentId !== record.id && item.value?.active === true && item.value?.tokenHash === tokenHash
+        );
+        if (!otherActive) break;
+        if (attempt === generationAttempts - 1) return reply(res, 409, { error: 'Token sudah digunakan oleh penugasan Try Out lain. Gunakan token berbeda.' });
+      }
+      const now = Date.now();
+      const access = {
+        assessmentId: record.id, classId: record.classId, tokenHash, active: true,
+        createdAt: existing?.createdAt || now, createdBy: existing?.createdBy || (me.role === 'teacher' ? me.teacherId : 'admin'),
+        updatedAt: now, updatedBy: me.role === 'teacher' ? me.teacherId : 'admin',
+      };
+      await db.set(path, access);
+      return reply(res, existing?.tokenHash ? 200 : 201, { accessToken: assessmentAccessSummary(access), token });
     }
 
     if (pathname === '/api/student/materials') {
@@ -979,12 +1058,14 @@ async function handler(req, res) {
       const assessments = await mapBatched(visible, async (record) => {
         const attempt = await db.get(assessmentAttemptPath(record.id, me.studentId));
         const start = attempt ? null : await db.get(assessmentStartPath(record.id, me.studentId));
+        const access = record.contentType === 'EXAM' ? await db.get(assessmentAccessPath(record.id)) : null;
         return {
           id: record.id, title: record.title, subject: record.subject, grade: record.grade,
           contentType: record.contentType, questionCount: record.questionCount,
           durationMinutes: record.config.duration_minutes, submitted: Boolean(attempt),
           started: Boolean(start?.deadline),
           expired: Boolean(start?.deadline && Date.now() > start.deadline + 30000),
+          accessTokenActive: Boolean(access?.tokenHash && access.active && access.classId === record.classId),
           result: assessmentRuntime.studentAttempt(attempt),
         };
       });
@@ -1001,9 +1082,29 @@ async function handler(req, res) {
       if (await db.get(assessmentAttemptPath(record.id, me.studentId))) {
         return reply(res, 409, { error: 'Jawaban asesmen ini sudah dikirim.' });
       }
-      const start = await getOrCreateStartRecord(
-        assessmentStartPath(record.id, me.studentId), record.config.duration_minutes
-      );
+      const startPath = assessmentStartPath(record.id, me.studentId);
+      let currentStart = await db.get(startPath);
+      // Attempts that were already started before shared Try Out tokens existed remain resumable.
+      if (record.contentType === 'EXAM' && currentStart?.deadline && !currentStart.accessGranted) {
+        currentStart = { ...currentStart, accessGranted: true, accessGrantedAt: currentStart.startedAt || Date.now(), accessGrantSource: 'pre-token-attempt' };
+        await db.set(startPath, currentStart);
+      }
+      const extra = {};
+      if (record.contentType === 'EXAM' && !currentStart?.accessGranted) {
+        const reservation = await reserveLoginAttempt(req, `tryout:${record.id}:${me.studentId}`);
+        if (!reservation) return reply(res, 429, { error: 'Terlalu banyak percobaan token. Coba lagi setelah 15 menit.' }, { 'Retry-After': '900' });
+        const body = await readJson(req);
+        const token = normalizeAssessmentToken(body?.token);
+        if (!/^[A-Z]{6}$/.test(token)) return reply(res, 400, { error: 'Masukkan token Try Out 6 huruf kapital.' });
+        const access = await db.get(assessmentAccessPath(record.id));
+        const valid = Boolean(access?.active && access.classId === me.classId && access.assessmentId === record.id &&
+          auth.equals(access.tokenHash || '', assessmentTokenDigest(token)));
+        if (!valid) return reply(res, 401, { error: 'Token Try Out tidak sesuai atau sudah dinonaktifkan.' });
+        await reservation.release();
+        extra.accessGranted = true;
+        extra.accessGrantedAt = Date.now();
+      }
+      const start = await getOrCreateStartRecord(startPath, record.config.duration_minutes, extra);
       if (Date.now() > start.deadline + 30000) return reply(res, 410, { error: 'Waktu asesmen ini telah berakhir.' });
       return reply(res, 200, { started: true, startedAt: start.startedAt, deadline: start.deadline });
     }
@@ -1016,17 +1117,29 @@ async function handler(req, res) {
           !['PRACTICE', 'EXAM'].includes(record.contentType)) return reply(res, 404, { error: 'Asesmen tidak tersedia.' });
       const attemptPath = assessmentAttemptPath(record.id, me.studentId);
       const existing = await db.get(attemptPath);
+      let start = await db.get(assessmentStartPath(record.id, me.studentId));
+      if (record.contentType === 'EXAM' && !existing && start?.deadline && !start.accessGranted) {
+        start = { ...start, accessGranted: true, accessGrantedAt: start.startedAt || Date.now(), accessGrantSource: 'pre-token-attempt' };
+        await db.set(assessmentStartPath(record.id, me.studentId), start);
+      }
+      if (record.contentType === 'EXAM' && !existing && !start?.accessGranted) {
+        return reply(res, 403, { error: 'Masukkan token Try Out sebelum membuka soal.' });
+      }
       if (req.method === 'GET') {
-        const start = await db.get(assessmentStartPath(record.id, me.studentId));
         if (!existing && start?.deadline && Date.now() > start.deadline + 30000) return reply(res, 410, { error: 'Waktu asesmen ini telah berakhir.' });
         const projection = assessmentRecords.studentProjection(record);
         return reply(res, 200, { assessment: projection.assessment, submitted: Boolean(existing), result: assessmentRuntime.studentAttempt(existing), started: Boolean(start?.deadline), deadline: start?.deadline || null });
       }
       if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
       if (existing) return reply(res, 409, { error: 'Jawaban asesmen ini sudah dikirim.' });
-      const start = await db.get(assessmentStartPath(record.id, me.studentId));
-      if (!start?.deadline) return reply(res, 409, { error: 'Waktu pengerjaan belum dimulai. Buka kembali asesmen terlebih dahulu.' });
-      if (Date.now() > start.deadline + 30000) return reply(res, 410, { error: 'Waktu pengerjaan asesmen telah berakhir.' });
+      let submitStart = await db.get(assessmentStartPath(record.id, me.studentId));
+      if (record.contentType === 'EXAM' && submitStart?.deadline && !submitStart.accessGranted) {
+        submitStart = { ...submitStart, accessGranted: true, accessGrantedAt: submitStart.startedAt || Date.now(), accessGrantSource: 'pre-token-attempt' };
+        await db.set(assessmentStartPath(record.id, me.studentId), submitStart);
+      }
+      if (record.contentType === 'EXAM' && !submitStart?.accessGranted) return reply(res, 403, { error: 'Token Try Out belum divalidasi.' });
+      if (!submitStart?.deadline) return reply(res, 409, { error: 'Waktu pengerjaan belum dimulai. Buka kembali asesmen terlebih dahulu.' });
+      if (Date.now() > submitStart.deadline + 30000) return reply(res, 410, { error: 'Waktu pengerjaan asesmen telah berakhir.' });
       const body = await readJson(req);
       const responses = body?.responses;
       if (!responses || typeof responses !== 'object' || Array.isArray(responses) ||

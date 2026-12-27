@@ -116,10 +116,6 @@
               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M9 15h6M9 11h2"/></svg></span>
               <span class="nav-label">Manajemen Asesmen</span>
             </button>
-            <button class="nav-item" data-section="attempts" aria-label="Riwayat Kuis" title="Riwayat Kuis">
-              <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span>
-              <span class="nav-label">Riwayat Kuis</span>
-            </button>
             <button class="nav-item" data-section="teachers" aria-label="Akun Guru Mapel" title="Akun Guru Mapel">
               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></svg></span>
               <span class="nav-label">Akun Guru Mapel</span>
@@ -172,7 +168,7 @@
               <div id="stat-students" class="stat-value">0</div>
             </div>
             <div class="card stat-card gold-top">
-              <div class="stat-label">Kuis Dipublikasikan</div>
+              <div class="stat-label">Asesmen MINOVA Terbit</div>
               <div id="stat-quizzes" class="stat-value">0</div>
             </div>
             <div class="card stat-card gold-top">
@@ -416,17 +412,17 @@
               </div>
               <button id="btn-create-assessment" class="btn btn-primary btn-sm">+ Buat Asesmen</button>
             </div>
-            <div class="toolbar legacy-quiz-filters" style="margin-top:12px;">
+            <div class="toolbar assessment-filters" style="margin-top:12px;">
               <div class="form-group">
-                <label for="quiz-filter-mode">Jenis Asesmen / Format</label>
+                <label for="quiz-filter-mode">Jenis Asesmen</label>
                 <select id="quiz-filter-mode" class="form-control">
                   <option value="all">Semua Jenis</option>
-                  <option value="structured">Terstruktur</option>
-                  <option value="html">HTML Interaktif</option>
+                  <option value="PRACTICE">Latihan</option>
+                  <option value="EXAM">Ujian</option>
                 </select>
               </div>
               <div class="form-group">
-                <label for="quiz-filter-class">Jenis Kelas / Kelas Tujuan</label>
+                <label for="quiz-filter-class">Kelas Tujuan</label>
                 <select id="quiz-filter-class" class="form-control"></select>
               </div>
               <div class="form-group">
@@ -435,15 +431,14 @@
                   <option value="all">Semua Status</option>
                   <option value="published">Terbit</option>
                   <option value="draft">Draf</option>
+                  <option value="archived">Arsip</option>
                 </select>
               </div>
               <div class="form-group">
                 <label for="quiz-filter-search">Pencarian</label>
-                <input id="quiz-filter-search" type="search" class="form-control" placeholder="Cari judul atau petunjuk kuis..." />
+                <input id="quiz-filter-search" type="search" class="form-control" placeholder="Cari judul, kelas, atau mata pelajaran..." />
               </div>
             </div>
-            <div id="quizzes-grid-container" class="quiz-grid"></div>
-            <div id="quizzes-empty" class="empty-state hidden">Tidak ada kuis yang sesuai dengan filter.</div>
             <div id="admin-assessments-grid" class="quiz-grid" style="margin-top:14px;"></div>
             <div id="admin-assessments-empty" class="empty-state hidden"></div>
           </div>
@@ -490,66 +485,6 @@
           </div>
         </div>
 
-        <!-- ================= SECTION: QUIZ ATTEMPTS ================= -->
-        <div id="section-attempts" class="admin-section hidden">
-          <div class="card" style="margin-bottom:16px;">
-            <div class="card-header">
-              <div>
-                <div class="card-title">Hasil Pengerjaan Kuis</div>
-                <div class="card-subtitle">Pantau status pengerjaan, skor, dan waktu pengumpulan kuis murid.</div>
-              </div>
-              <button id="btn-refresh-attempts" class="btn btn-outline btn-sm">Muat Ulang Hasil</button>
-            </div>
-
-            <div class="toolbar">
-              <select id="attempt-quiz-select" class="form-control" style="min-width:260px;"></select>
-              <select id="attempt-status-filter" class="form-control">
-                <option value="all">Semua Status</option>
-                <option value="submitted">Selesai</option>
-                <option value="in_progress">Sedang Dikerjakan</option>
-              </select>
-              <input id="attempt-search" type="search" class="form-control search-input" placeholder="Cari nama murid atau sumber akses..." />
-            </div>
-
-            <div class="stats-grid" style="margin-bottom:14px;">
-              <div class="card stat-card">
-                <div class="stat-label">Total Pengerjaan</div>
-                <div id="att-stat-total" class="stat-value">0</div>
-              </div>
-              <div class="card stat-card">
-                <div class="stat-label">Selesai</div>
-                <div id="att-stat-completed" class="stat-value">0</div>
-              </div>
-              <div class="card stat-card">
-                <div class="stat-label">Rata-rata Skor</div>
-                <div id="att-stat-avg" class="stat-value">-</div>
-              </div>
-              <div class="card stat-card">
-                <div class="stat-label">Sedang Dikerjakan</div>
-                <div id="att-stat-progress" class="stat-value">0</div>
-              </div>
-            </div>
-
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Peserta / Murid</th>
-                    <th>Mode</th>
-                    <th>Status</th>
-                    <th style="width:95px;">Skor</th>
-                    <th>Waktu Kumpul</th>
-                    <th style="width:120px; text-align:right;">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody id="attempts-table-body"></tbody>
-              </table>
-            </div>
-            <div id="attempts-empty" class="empty-state hidden" style="margin-top:12px;">
-              Pilih kuis terlebih dahulu atau belum ada pengerjaan yang masuk.
-            </div>
-          </div>
-        </div>
         <div id="section-teachers" class="admin-section hidden">
           <div class="two-col-grid">
             <div class="card">
@@ -800,7 +735,7 @@
       <aside class="role-portal-sidebar" aria-label="Menu Murid">
         <button class="role-portal-nav active" data-portal-role="student" data-portal-section="dashboard"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg></span>Beranda</button>
         <button class="role-portal-nav" data-portal-role="student" data-portal-section="materials"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v16" /><path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" /></svg></span>Materi Belajar</button>
-        <button class="role-portal-nav" data-portal-role="student" data-portal-section="quizzes"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><path d="M12 11h4" /><path d="M12 16h4" /><path d="M8 11h.01" /><path d="M8 16h.01" /></svg></span>Kuis dan Asesmen</button>
+        <button class="role-portal-nav" data-portal-role="student" data-portal-section="quizzes"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><path d="M12 11h4" /><path d="M12 16h4" /><path d="M8 11h.01" /><path d="M8 16h.01" /></svg></span>Asesmen MINOVA</button>
         <button class="role-portal-nav" data-portal-role="student" data-portal-section="attendance"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v3" /><path d="M16 2v3" /><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18" /><path d="m9 15 2 2 4-4" /></svg></span>Kehadiran</button>
         <button class="role-portal-nav" data-portal-role="student" data-portal-section="results"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="M18 17V9" /><path d="M13 17V5" /><path d="M8 17v-3" /></svg></span>Hasil Belajar</button>
         <button class="role-portal-nav" data-portal-role="student" data-portal-section="profile"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg></span>Profil</button>
@@ -809,7 +744,7 @@
         <section id="student-section-dashboard" class="role-portal-section">
           <div class="card portal-todo"><div class="card-title">Perlu dikerjakan</div><div id="student-todo" class="portal-todo-list">Memuat...</div></div>
           <div class="stats-grid">
-            <div class="card stat-card"><div class="stat-label">Kuis dan Asesmen</div><div id="student-stat-available" class="stat-value">0</div></div>
+            <div class="card stat-card"><div class="stat-label">Asesmen MINOVA</div><div id="student-stat-available" class="stat-value">0</div></div>
             <div class="card stat-card"><div class="stat-label">Sudah Dikerjakan</div><div id="student-stat-done" class="stat-value">0</div></div>
           </div>
         </section>
@@ -818,7 +753,7 @@
           <div id="student-material-viewer" class="card material-viewer hidden"><div class="card-title"></div><iframe sandbox="" title="Isi materi"></iframe></div>
         </section>
         <section id="student-section-quizzes" class="role-portal-section hidden">
-          <div class="card" style="margin-bottom:16px;"><div class="card-title">Kuis dan Asesmen Kelas Anda</div><div class="card-subtitle">Kerjakan kegiatan yang telah dipublikasikan oleh guru.</div><div class="form-hint" style="margin-top:8px;">Asesmen memakai layar satu soal per halaman. Timer setiap murid hanya mulai saat murid itu sendiri menekan Mulai.</div></div>
+          <div class="card" style="margin-bottom:16px;"><div class="card-title">Asesmen MINOVA Kelas Anda</div><div class="card-subtitle">Kerjakan kegiatan yang telah dipublikasikan oleh guru.</div><div class="form-hint" style="margin-top:8px;">Asesmen memakai layar satu soal per halaman. Timer setiap murid hanya mulai saat murid itu sendiri menekan Mulai.</div></div>
           <div id="student-quizzes-grid" class="quiz-grid"></div>
           <div id="student-quizzes-empty" class="empty-state hidden">Belum ada kuis atau asesmen yang dipublikasikan untuk kelas Anda saat ini.</div>
         </section>
@@ -1320,91 +1255,6 @@
     </div>
   </div>
 
-  <!-- Dialog editor kuis lama: durasi, publikasi, petunjuk, soal, dan HTML -->
-  <div id="modal-quiz" class="modal-overlay hidden">
-    <div class="modal-box modal-lg">
-      <div class="modal-head">
-        <div>
-          <h3 id="modal-quiz-title">Edit Kuis Lama</h3>
-          <p class="form-hint">Dialog khusus data kuis lama. Batas waktu pengerjaan maksimal 240 menit.</p>
-        </div>
-        <button type="button" class="btn-icon" data-close-modal="modal-quiz" aria-label="Tutup editor kuis">&times;</button>
-      </div>
-      <form id="form-quiz" style="display:flex;flex-direction:column;min-height:0;flex:1;">
-        <div class="modal-body">
-          <input type="hidden" id="quiz-edit-id" />
-          <input type="hidden" id="quiz-form-mode" value="html" />
-          <div class="form-row-3">
-            <div class="form-group">
-              <label for="quiz-form-title">Judul Kuis</label>
-              <input id="quiz-form-title" type="text" class="form-control" maxlength="160" placeholder="Contoh: Evaluasi Bab 1" required />
-            </div>
-            <div class="form-group">
-              <label for="quiz-form-class">Kelas Tujuan</label>
-              <select id="quiz-form-class" class="form-control" required></select>
-            </div>
-            <div class="form-group">
-              <label for="quiz-form-duration">Batas Waktu Pengerjaan (menit)</label>
-              <input id="quiz-form-duration" type="number" min="1" max="240" step="1" value="30" class="form-control" required />
-              <div class="form-hint">Minimal 1 menit, maksimal 240 menit (4 jam).</div>
-            </div>
-          </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label for="quiz-form-status">Status Publikasi</label>
-              <select id="quiz-form-status" class="form-control">
-                <option value="published">Terbit — tersedia untuk murid</option>
-                <option value="draft">Draf — disembunyikan dari murid</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="quiz-form-description">Petunjuk / Deskripsi</label>
-              <input id="quiz-form-description" type="text" maxlength="500" class="form-control" placeholder="Petunjuk singkat untuk murid" />
-            </div>
-          </div>
-          <div id="quiz-builder-structured">
-            <div class="card-header" style="margin-top:6px;padding-top:12px;border-top:1px solid var(--border);">
-              <div>
-                <div class="card-title" style="font-size:14.5px;">Daftar Pertanyaan Terstruktur</div>
-                <div class="card-subtitle">Editor untuk memperbaiki soal dari kuis lama.</div>
-              </div>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button type="button" class="btn btn-soft btn-xs" data-add-q="multiple_choice">+ PG</button>
-                <button type="button" class="btn btn-soft btn-xs" data-add-q="multiple_select">+ PG Kompleks</button>
-                <button type="button" class="btn btn-soft btn-xs" data-add-q="short_answer">+ Isian Singkat</button>
-                <button type="button" class="btn btn-soft btn-xs" data-add-q="matching">+ Menjodohkan</button>
-              </div>
-            </div>
-            <div id="quiz-questions-container"></div>
-          </div>
-          <div id="quiz-builder-html" class="hidden" style="margin-top:6px;padding-top:12px;border-top:1px solid var(--border);">
-            <div class="card-header">
-              <div>
-                <div class="card-title" style="font-size:14.5px;">Konten HTML Interaktif</div>
-                <div class="card-subtitle">HTML lama tetap dijalankan pada runner kompatibilitas murid, bukan sebagai asesmen MINOVA schema 1.1.</div>
-              </div>
-              <button type="button" id="btn-preview-html-inline" class="btn btn-outline btn-xs">Pratinjau HTML</button>
-            </div>
-            <div class="form-group">
-              <label for="quiz-form-html-file">Unggah Berkas HTML (opsional)</label>
-              <input id="quiz-form-html-file" type="file" accept=".html,.htm,text/html" class="form-control" />
-              <div class="form-hint">Maksimal 900 KB. Konten dimuat ke editor untuk diperiksa sebelum disimpan.</div>
-            </div>
-            <div class="form-group">
-              <label for="quiz-form-html">Kode HTML</label>
-              <textarea id="quiz-form-html" class="form-control mono" rows="12" maxlength="900000" placeholder="<!DOCTYPE html>..."></textarea>
-            </div>
-          </div>
-        </div>
-        <div class="modal-foot">
-          <button type="button" class="btn btn-outline" data-close-modal="modal-quiz">Batal</button>
-          <button type="submit" class="btn btn-primary">Simpan Kuis</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- Modal Impor HTML Asesmen MINOVA -->
   <div id="modal-assessment-import" class="modal-overlay hidden">
     <div class="modal-box modal-lg">
       <div class="modal-head">
@@ -1460,125 +1310,67 @@
     </div>
   </div>
 
-  <!-- Dialog pengelolaan kuis kompatibilitas lama -->
-  <div id="modal-quiz" class="modal-overlay hidden">
-    <div class="modal-box modal-lg">
+  <!-- Pengelolaan token Try Out MINOVA: satu token untuk satu asesmen dan kelas -->
+  <div id="modal-assessment-access-token" class="modal-overlay hidden">
+    <div class="modal-box">
       <div class="modal-head">
-        <h3 id="modal-quiz-title">Tambah Kuis HTML Lama</h3>
-        <button type="button" class="btn-icon" data-close-modal="modal-quiz" aria-label="Tutup">&times;</button>
+        <h3 id="assessment-access-token-title">Token Try Out</h3>
+        <button type="button" class="btn-icon" data-close-modal="modal-assessment-access-token" aria-label="Tutup">&times;</button>
       </div>
-      <form id="form-quiz" style="display:flex;flex-direction:column;min-height:0;flex:1;">
+      <div class="modal-body">
+        <div class="alert alert-info">
+          Satu token digunakan bersama oleh murid pada kelas penugasan asesmen ini. Token terdiri dari 6 huruf kapital A–Z dan tidak kedaluwarsa otomatis. Murid tetap harus login menggunakan akun dan PIN.
+        </div>
+        <div id="assessment-access-token-status" class="alert alert-info" role="status">Memuat status token...</div>
+        <form id="form-assessment-access-token">
+          <div class="form-group">
+            <label for="assessment-access-token-input">Tetapkan token sendiri</label>
+            <input id="assessment-access-token-input" class="form-control" type="text" maxlength="6" minlength="6"
+              pattern="[A-Za-z]{6}" autocomplete="off" autocapitalize="characters" spellcheck="false"
+              placeholder="Contoh: ABKMNP" style="text-transform:uppercase;letter-spacing:.16em;font-weight:700;" />
+            <div class="form-hint">Masukkan tepat 6 huruf. Huruf kecil otomatis diubah menjadi kapital.</div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-full">Simpan Token Manual</button>
+        </form>
+        <button type="button" id="btn-generate-assessment-access-token" class="btn btn-outline btn-full" style="margin-top:8px;">Generate Token Otomatis</button>
+        <div id="assessment-access-token-issued" class="card hidden" style="margin-top:14px;">
+          <div class="card-title">Token berhasil dibuat</div>
+          <div id="assessment-access-token-value" class="mono" style="font-size:28px;font-weight:800;letter-spacing:.18em;text-align:center;padding:10px 4px;"></div>
+          <button type="button" id="btn-copy-assessment-access-token" class="btn btn-soft btn-full">Salin Token</button>
+          <p class="form-hint">Salin dan bagikan token kepada murid kelas yang dituju. Token tidak ditampilkan kembali setelah dialog ditutup. Generate atau tetapkan token baru bila terlupa.</p>
+        </div>
+        <button type="button" id="btn-disable-assessment-access-token" class="btn btn-danger btn-full" style="margin-top:14px;" disabled>Nonaktifkan Token</button>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-outline" data-close-modal="modal-assessment-access-token">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Verifikasi token Try Out oleh murid yang telah login -->
+  <div id="modal-student-assessment-token" class="modal-overlay hidden">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>Masuk Try Out</h3>
+        <button type="button" class="btn-icon" data-close-modal="modal-student-assessment-token" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="form-student-assessment-token">
         <div class="modal-body">
-          <input type="hidden" id="quiz-edit-id" />
-          <input type="hidden" id="quiz-form-mode" value="html" />
-          <div class="form-row-3">
-            <div class="form-group"><label for="quiz-form-title">Judul Kuis</label><input id="quiz-form-title" type="text" class="form-control" maxlength="160" required placeholder="Contoh: Evaluasi Bab 1" /></div>
-            <div class="form-group"><label for="quiz-form-class">Kelas Tujuan</label><select id="quiz-form-class" class="form-control" required></select></div>
-            <div class="form-group"><label for="quiz-form-duration">Batas Waktu (menit)</label><input id="quiz-form-duration" type="number" min="1" max="240" step="1" value="30" class="form-control" required /><div class="form-hint">Minimal 1 menit, maksimal 240 menit (4 jam).</div></div>
+          <p id="student-assessment-token-title" class="card-title">Try Out</p>
+          <p class="form-hint">Masukkan token 6 huruf kapital yang diberikan guru. Token hanya berlaku untuk kelas dan Try Out yang ditugaskan kepada akunmu.</p>
+          <div class="form-group">
+            <label for="student-assessment-token-value">Token Try Out</label>
+            <input id="student-assessment-token-value" class="form-control" type="text" maxlength="6" minlength="6"
+              pattern="[A-Za-z]{6}" autocomplete="off" autocapitalize="characters" spellcheck="false"
+              placeholder="6 HURUF" required style="text-transform:uppercase;letter-spacing:.18em;font-size:22px;font-weight:800;text-align:center;" />
           </div>
-          <div class="form-row">
-            <div class="form-group"><label for="quiz-form-status">Status Publikasi</label><select id="quiz-form-status" class="form-control"><option value="draft">Draf — disembunyikan dari murid</option><option value="published">Terbit — tersedia untuk murid</option></select></div>
-            <div class="form-group"><label for="quiz-form-description">Deskripsi / Petunjuk Pengerjaan</label><input id="quiz-form-description" type="text" maxlength="500" class="form-control" placeholder="Petunjuk singkat untuk murid" /></div>
-          </div>
-          <div id="quiz-builder-html" style="margin-top:8px;padding-top:12px;border-top:1px solid var(--border);">
-            <div class="form-group"><label for="quiz-form-html-file">Muat HTML dari berkas (opsional)</label><input id="quiz-form-html-file" type="file" accept=".html,.htm,text/html" class="form-control" style="padding:7px 10px;" /><div class="form-hint">Maksimal 900 KB. Berkas dimuat ke editor dan tidak diterbitkan sebelum disimpan.</div></div>
-            <div class="form-group"><label for="quiz-form-html">Konten HTML Kuis</label><textarea id="quiz-form-html" class="form-control mono" rows="14" placeholder="Tempelkan konten HTML kuis interaktif di sini..." required></textarea></div>
-            <button type="button" id="btn-preview-html-inline" class="btn btn-outline btn-sm">Pratinjau HTML</button>
-          </div>
+          <div id="student-assessment-token-error" class="alert alert-danger hidden" role="alert"></div>
         </div>
         <div class="modal-foot">
-          <button type="button" class="btn btn-outline" data-close-modal="modal-quiz">Batal</button>
-          <button type="submit" class="btn btn-primary">Simpan Kuis</button>
+          <button type="button" class="btn btn-outline" data-close-modal="modal-student-assessment-token">Batal</button>
+          <button type="submit" class="btn btn-primary">Verifikasi dan Mulai</button>
         </div>
       </form>
-    </div>
-  </div>
-
-  <!-- Modal Pratinjau HTML -->
-  <div id="modal-preview-html" class="modal-overlay hidden">
-    <div class="modal-box modal-lg">
-      <div class="modal-head">
-        <h3 id="modal-preview-title">Pratinjau Kuis HTML</h3>
-        <button class="btn-icon" data-close-modal="modal-preview-html">&times;</button>
-      </div>
-      <div class="modal-body">
-        <section id="preview-answer-key-panel" class="card hidden" style="margin-bottom:14px;">
-          <div class="card-title">Kunci Jawaban — Khusus Admin/Guru</div>
-          <div id="preview-answer-key-content"></div>
-        </section>
-        <iframe id="preview-html-frame" class="preview-frame" sandbox="allow-scripts allow-forms"></iframe>
-      </div>
-      <div class="modal-foot">
-        <button type="button" class="btn btn-outline" data-close-modal="modal-preview-html">Tutup</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal Token Publik Kuis -->
-  <div id="modal-tokens" class="modal-overlay hidden">
-    <div class="modal-box modal-lg">
-      <div class="modal-head">
-        <h3 id="modal-tokens-title">Token Akses Publik Kuis</h3>
-        <button class="btn-icon" data-close-modal="modal-tokens">&times;</button>
-      </div>
-      <div class="modal-body">
-        <div class="alert alert-info" style="margin-bottom:14px;">
-          Token 24 karakter memungkinkan murid membuka kuis tanpa login. Berlaku 30 hari, sekali pakai, dan nilainya hanya ditampilkan saat dibuat.
-        </div>
-
-        <div class="card" style="margin-bottom:16px; background:var(--surface-muted);">
-          <div class="card-header" style="margin-bottom:10px;">
-            <div class="card-title" style="font-size:14px;">Buat Token untuk Murid</div>
-            <div style="display:flex; gap:6px;">
-              <button type="button" id="btn-token-select-all" class="btn btn-outline btn-xs">Pilih Semua</button>
-              <button type="button" id="btn-token-generate" class="btn btn-primary btn-xs">Buat Token Terpilih</button>
-            </div>
-          </div>
-          <div id="token-students-checklist" class="student-checklist"></div>
-        </div>
-
-        <div class="card-header" style="margin-bottom:8px;">
-          <div class="card-title" style="font-size:14px;">Daftar Token Terbuat</div>
-          <button type="button" id="btn-token-refresh" class="btn btn-outline btn-xs">Segarkan</button>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Murid</th>
-                <th>Token (24 Karakter)</th>
-                <th>Status</th>
-                <th>Kedaluwarsa</th>
-                <th style="text-align:right;">Salin</th>
-              </tr>
-            </thead>
-            <tbody id="tokens-table-body"></tbody>
-          </table>
-        </div>
-        <div id="tokens-empty" class="empty-state hidden" style="margin-top:10px;">
-          Belum ada token yang dibuat untuk kuis ini.
-        </div>
-      </div>
-      <div class="modal-foot">
-        <button type="button" class="btn btn-outline" data-close-modal="modal-tokens">Tutup</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal Detail Pengerjaan Kuis -->
-  <div id="modal-attempt-detail" class="modal-overlay hidden">
-    <div class="modal-box modal-lg">
-      <div class="modal-head">
-        <h3 id="modal-attempt-title">Detail Pengerjaan</h3>
-        <button class="btn-icon" data-close-modal="modal-attempt-detail">&times;</button>
-      </div>
-      <div class="modal-body">
-        <div id="attempt-detail-meta" class="alert alert-info"></div>
-        <div id="attempt-detail-questions"></div>
-      </div>
-      <div class="modal-foot">
-        <button type="button" class="btn btn-outline" data-close-modal="modal-attempt-detail">Tutup</button>
-      </div>
     </div>
   </div>
 
