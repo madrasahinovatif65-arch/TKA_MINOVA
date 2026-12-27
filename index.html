@@ -121,10 +121,6 @@
               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span>
               <span class="nav-label">Riwayat Kuis</span>
             </button>
-            <button class="nav-item" data-section="assessment-results" aria-label="Analisis Asesmen" title="Analisis Asesmen">
-              <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 16v-4M12 16V8M17 16v-7"/></svg></span>
-              <span class="nav-label">Analisis Asesmen</span>
-            </button>
             <button class="nav-item" data-section="teachers" aria-label="Akun Guru Mapel" title="Akun Guru Mapel">
               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></svg></span>
               <span class="nav-label">Akun Guru Mapel</span>
@@ -416,13 +412,10 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <div class="card-title">Manajemen Kuis</div>
-                <div class="card-subtitle">Admin dapat mengedit, menerbitkan, menyembunyikan, melihat kunci jawaban, serta menghapus kuis. Penghapusan bersifat permanen dan menghapus seluruh jawaban serta nilai terkait. Asesmen TKA baru tetap dibuat melalui Builder MINOVA.</div>
+                <div class="card-title">Kuis Lama (Kompatibilitas)</div>
+                <div class="card-subtitle">Kuis terdahulu tetap tersedia untuk dikelola dan hasilnya tetap terjaga. Asesmen baru dibuat melalui alur asesmen MINOVA di bawah.</div>
               </div>
-              <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                <button id="btn-add-quiz-html" class="btn btn-outline btn-sm">+ Impor HTML Kuis</button>
-                <button id="btn-create-assessment-from-quizzes" class="btn btn-primary btn-sm">+ Buat Asesmen TKA</button>
-              </div>
+              <button id="btn-add-quiz-html" class="btn btn-outline btn-sm">+ Impor Kuis HTML Lama</button>
             </div>
 
             <div class="toolbar">
@@ -441,16 +434,56 @@
             </div>
 
             <div id="quizzes-grid-container" class="quiz-grid"></div>
-            <div id="quizzes-empty" class="empty-state hidden">
-              Belum ada kuis. Impor HTML atau buat asesmen baru melalui Builder MINOVA.
-            </div>
+            <div id="quizzes-empty" class="empty-state hidden">Belum ada kuis lama.</div>
           </div>
 
           <div class="card" style="margin-top:16px;">
-            <div class="card-title">Asesmen TKA</div>
-            <div class="card-subtitle">Asesmen yang sudah punya nilai murid tidak dihapus permanen, tetapi diarsipkan dan hanya terlihat oleh admin.</div>
+            <div class="card-header">
+              <div>
+                <div class="card-title">Asesmen MINOVA</div>
+                <div class="card-subtitle">Susun soal di aplikasi atau impor HTML berformat MINOVA. Asesmen yang sudah punya nilai murid diarsipkan, bukan dihapus.</div>
+              </div>
+              <button id="btn-create-assessment" class="btn btn-primary btn-sm">+ Buat Asesmen</button>
+            </div>
             <div id="admin-assessments-grid" class="quiz-grid" style="margin-top:14px;"></div>
             <div id="admin-assessments-empty" class="empty-state hidden"></div>
+          </div>
+          <div id="admin-assessment-results-panel" class="card hidden" style="margin-top:16px;">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Hasil &amp; Analisis Asesmen MINOVA</div>
+                <div class="card-subtitle">Rekap seluruh murid dalam kelas, rincian jawaban, dan tingkat kesulitan butir soal</div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button id="btn-refresh-assessment-results" class="btn btn-outline btn-sm">Segarkan</button>
+                <button id="btn-close-assessment-results" class="btn btn-outline btn-sm">Tutup Hasil</button>
+              </div>
+            </div>
+            <div class="toolbar">
+              <select id="assessment-results-select" class="form-control" style="min-width:260px;">
+                <option value="">Memuat daftar asesmen...</option>
+              </select>
+              <button id="btn-preview-selected-assessment" class="btn btn-outline btn-sm">Pratinjau Soal + Kunci</button>
+            </div>
+            <p id="assessment-results-meta" class="form-hint" style="margin:0 0 12px;"></p>
+            <div id="assessment-results-summary" class="stats-grid" style="margin-bottom:16px;"></div>
+            <div id="assessment-results-empty" class="empty-state hidden">Pilih asesmen untuk melihat hasil.</div>
+            <h3 style="font-size:15px; margin:18px 0 10px;">Rekap Hasil Murid</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Absen</th><th>Nama Murid</th><th>Status</th><th>Nilai</th><th>Waktu Kumpul</th></tr></thead>
+                <tbody id="assessment-results-participants"></tbody>
+              </table>
+            </div>
+            <div id="assessment-results-analytics"></div>
+            <h3 style="font-size:15px; margin:22px 0 10px;">Analisis Butir Soal</h3>
+            <p class="form-hint" style="margin-bottom:10px;">Indeks kemudahan = persentase murid yang menjawab benar. Kategori: ≥70% mudah, 40–69,9% sedang, dan &lt;40% sulit. Kategori ini bersifat deskriptif untuk membantu refleksi guru.</p>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>No.</th><th>Pertanyaan</th><th>Indikator</th><th>Level</th><th>Benar</th><th>Indeks</th><th>Kategori</th><th>Kunci</th></tr></thead>
+                <tbody id="assessment-results-items"></tbody>
+              </table>
+            </div>
           </div>
           <div id="admin-material-viewer" class="card hidden" style="margin-top:16px;">
             <div class="card-title">Materi</div>
@@ -518,50 +551,6 @@
             </div>
           </div>
         </div>
-
-
-        <!-- ================= SECTION: MINOVA ASSESSMENT RESULTS ================= -->
-        <div id="section-assessment-results" class="admin-section hidden">
-          <div class="card" style="margin-bottom:16px;">
-            <div class="card-header">
-              <div>
-                <div class="card-title">Hasil &amp; Analisis Asesmen MINOVA</div>
-                <div class="card-subtitle">Rekap seluruh murid dalam kelas, rincian jawaban, dan tingkat kesulitan butir soal</div>
-              </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <button id="btn-create-assessment" class="btn btn-primary btn-sm">+ Buat Asesmen TKA</button>
-                <button id="btn-refresh-assessment-results" class="btn btn-outline btn-sm">Segarkan</button>
-              </div>
-            </div>
-            <div class="toolbar">
-              <select id="assessment-results-select" class="form-control" style="min-width:260px;">
-                <option value="">Memuat daftar asesmen...</option>
-              </select>
-              <button id="btn-preview-selected-assessment" class="btn btn-outline btn-sm">Pratinjau Soal + Kunci</button>
-            </div>
-            <p id="assessment-results-meta" class="form-hint" style="margin:0 0 12px;"></p>
-            <div id="assessment-results-summary" class="stats-grid" style="margin-bottom:16px;"></div>
-            <div id="assessment-results-empty" class="empty-state hidden">Pilih asesmen untuk melihat hasil.</div>
-            <h3 style="font-size:15px; margin:18px 0 10px;">Rekap Hasil Murid</h3>
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th>Absen</th><th>Nama Murid</th><th>Status</th><th>Nilai</th><th>Waktu Kumpul</th></tr></thead>
-                <tbody id="assessment-results-participants"></tbody>
-              </table>
-            </div>
-            <div id="assessment-results-analytics"></div>
-            <h3 style="font-size:15px; margin:22px 0 10px;">Analisis Butir Soal</h3>
-            <p class="form-hint" style="margin-bottom:10px;">Indeks kemudahan = persentase murid yang menjawab benar. Kategori: ≥70% mudah, 40–69,9% sedang, dan &lt;40% sulit. Kategori ini bersifat deskriptif untuk membantu refleksi guru.</p>
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th>No.</th><th>Pertanyaan</th><th>Indikator</th><th>Level</th><th>Benar</th><th>Indeks</th><th>Kategori</th><th>Kunci</th></tr></thead>
-                <tbody id="assessment-results-items"></tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-
-
         <div id="section-teachers" class="admin-section hidden">
           <div class="two-col-grid">
             <div class="card">
@@ -1259,6 +1248,19 @@
           <button type="submit" class="btn btn-primary">Simpan Nilai</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <div id="modal-assessment-create" class="modal-overlay hidden">
+    <div class="modal-box">
+      <div class="modal-head">
+        <div><h3>Buat Asesmen</h3><p class="form-hint">Pilih cara membuat asesmen MINOVA. Keduanya menggunakan penilaian dan analisis hasil yang sama.</p></div>
+        <button type="button" class="btn-icon" data-close-modal="modal-assessment-create" aria-label="Tutup">&times;</button>
+      </div>
+      <div class="modal-body">
+        <button type="button" id="btn-create-assessment-builder" class="btn btn-primary btn-full" style="margin-bottom:10px;">Susun Soal di MINOVA</button>
+        <button type="button" id="btn-create-assessment-import" class="btn btn-outline btn-full">Impor HTML MINOVA</button>
+      </div>
     </div>
   </div>
 
