@@ -3266,7 +3266,6 @@
       $('assessment-runner-progress').textContent = `${answered} dari ${assessment.questions.length} soal terjawab`;
       $('assessment-runner-progress-fill').style.width = `${Math.round(answered / assessment.questions.length * 100)}%`;
       $('assessment-runner-number').textContent = `Soal ${idx + 1} / ${assessment.questions.length}`;
-      $('assessment-runner-points').textContent = `${q.points} poin`;
       $('assessment-runner-prompt').textContent = q.prompt || '';
 
       const stimulus = q.structure === 'GROUP'
