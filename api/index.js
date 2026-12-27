@@ -93,7 +93,14 @@ const quizTokenPath = (digest) => `quizTokens/${digest}`;
 const quizHtmlPath = (quizId) => `quizHtml/${quizId}`;
 const assessmentPath = (assessmentId) => `assessments/${assessmentId}`;
 const assessmentAccessPath = (assessmentId) => `assessmentAccess/${assessmentId}`;
-const assessmentTokenDigest = (token) => crypto.createHash('sha256').update(token).digest('hex');
+function assessmentTokenDigest(token) {
+  const secret = process.env.PIN_PEPPER;
+  if (process.env.VERCEL && (!secret || secret.length < 32)) throw new Error('PIN_PEPPER wajib dikonfigurasi minimal 32 karakter untuk keamanan token Try Out.');
+  if (secret && process.env.SESSION_SECRET && secret === process.env.SESSION_SECRET) {
+    throw new Error('PIN_PEPPER dan SESSION_SECRET harus berbeda.');
+  }
+  return crypto.createHmac('sha256', secret || 'tka-minova-local-pin-pepper-dev-only').update(token).digest('hex');
+}
 const normalizeAssessmentToken = (value) => typeof value === 'string' ? value.trim().toUpperCase() : '';
 function generateAssessmentToken() {
   return Array.from({ length: 6 }, () => String.fromCharCode(65 + crypto.randomInt(0, 26))).join('');
