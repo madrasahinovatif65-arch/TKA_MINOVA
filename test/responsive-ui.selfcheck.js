@@ -68,6 +68,8 @@ assert.ok(app.includes("if (state.returnModal) openModal(state.returnModal);"), 
 console.log('self-check passed: HTML editor modal closes for preview and reopens on return');
 
 assert.ok(app.includes('ApiClient.deleteQuiz(quizId)') && app.includes("method: 'DELETE'"), 'admin must permanently delete a quiz through a protected server route');
+assert.ok(app.includes("${item.status === 'archived' ? '' : `<button class=\"btn btn-primary btn-sm\""), 'archived TKA assessments hide only publish controls');
+assert.ok(app.includes('data-action="delete" ${data}>Hapus</button>'), 'admin delete action remains available on archived TKA assessments');
 assert.ok(app.includes('function saveQuiz(e)') && app.includes('Simpan Perubahan Kuis'), 'admin must be able to edit and save existing quizzes');
 assert.ok(app.includes('ApiClient.getQuizPreview(quizId)') && app.includes('Pratinjau + Kunci'), 'admin quiz preview must present a dedicated answer-key panel');
 assert.ok(app.includes('ApiClient.getAssessmentDetail(id)') && app.includes('data-teacher-preview'), 'teacher must be able to preview assigned saved assessments with answer keys');
