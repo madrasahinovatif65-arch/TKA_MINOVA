@@ -383,6 +383,7 @@
       importHtmlAssessment(html, classId, reviewed) { return this.request('/assessments/import', { method: 'POST', body: { html, classId, reviewed } }); },
       createAssessment(config, classId, reviewed) { return this.request('/assessments', { method: 'POST', body: { config, classId, reviewed } }); },
       listHtmlAssessments() { return this.request('/assessments'); },
+      deleteAssessment(id) { return this.request(`/assessments/${encodeURIComponent(id)}`, { method: 'DELETE' }); },
       getTeacherQuizzes() { return this.request('/teacher/quizzes'); },
       getTeacherClasses() { return this.request('/teacher/classes'); },
       getTeacherAttendanceSessions() { return this.request('/teacher/attendance/sessions'); },
@@ -542,6 +543,7 @@
       // Hook refresh data per seksi (terdefinisi di Kelompok 4)
       if (sectionName === 'quizzes' && typeof renderQuizzes === 'function') {
         renderQuizzes();
+        loadAdminAssessments();
       } else if (sectionName === 'attempts' && typeof initAttemptsSection === 'function') {
         initAttemptsSection();
       } else if (sectionName === 'assessment-results' && typeof initAssessmentResultsSection === 'function') {
@@ -4196,6 +4198,62 @@
     }
 
 
+    async function loadAdminAssessments() {
+      const grid = $('admin-assessments-grid'), empty = $('admin-assessments-empty');
+      try {
+        const list = (await ApiClient.listHtmlAssessments()).assessments || [];
+        const badges = { published: ['badge-success', 'Terbit'], archived: ['badge-muted', 'Arsip'], draft: ['badge-warning', 'Draf'] };
+        grid.innerHTML = list.sort((a, b) => b.createdAt - a.createdAt).map((item) => {
+          const [tone, label] = badges[item.status] || badges.draft;
+          const material = item.contentType === 'MATERIAL';
+          const data = `data-id="${esc(item.id)}" data-title="${esc(item.title)}"`;
+          return `
+        <article class="card teacher-assessment-card">
+          <div class="card-title">${esc(item.title)}</div>
+          <div class="card-subtitle">${esc(item.className)} • ${item.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia'} • ${material ? 'Materi' : `${esc(item.questionCount)} soal`} • dibuat ${esc(new Date(item.createdAt).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }))}</div>
+          <div><span class="badge ${tone}">${label}</span></div>
+          <div class="teacher-assessment-actions">
+            ${material ? `<button class="btn btn-outline btn-sm" data-action="material" ${data}>Lihat isi</button>`
+    : `<button class="btn btn-outline btn-sm" data-action="preview" ${data}>Pratinjau + Kunci</button>
+            <button class="btn btn-outline btn-sm" data-action="results" ${data}>Lihat hasil</button>`}
+            ${item.status === 'archived' ? '' : `<button class="btn btn-primary btn-sm" data-action="${item.status === 'published' ? 'unpublish' : 'publish'}" ${data}>${item.status === 'published' ? 'Tarik terbit' : 'Terbitkan'}</button>
+            <button class="btn btn-danger btn-sm" data-action="delete" ${data}>Hapus</button>`}
+          </div>
+        </article>`;
+        }).join('');
+        empty.textContent = 'Belum ada Asesmen TKA.';
+        empty.classList.toggle('hidden', list.length > 0);
+      } catch (err) {
+        grid.innerHTML = '';
+        empty.textContent = `Gagal memuat Asesmen TKA: ${err.message}`;
+        empty.classList.remove('hidden');
+      }
+    }
+
+    async function handleAdminAssessmentClick(e) {
+      const button = e.target.closest('[data-action]');
+      if (!button) return;
+      const { action, id, title } = button.dataset;
+      if (action === 'preview') return previewSavedAssessment(id, 'admin');
+      if (action === 'material') return openMaterial('admin', id);
+      if (action === 'results') {
+        APP.assessmentResultsCurrent = { assessment: { id } };
+        return switchAdminSection('assessment-results');
+      }
+      if (action === 'delete' && !window.confirm(`Hapus "${title}"?\n\nJika sudah ada murid yang mengerjakan, asesmen diarsipkan (hanya admin yang bisa melihat). Jika belum, dihapus permanen.`)) return;
+      button.disabled = true;
+      try {
+        if (action === 'delete') {
+          const result = await ApiClient.deleteAssessment(id);
+          showToast(result.archived ? 'Sudah ada murid yang mengerjakan, jadi asesmen diarsipkan.' : 'Asesmen dihapus.', 'success', 4000);
+        } else {
+          await ApiClient.setAssessmentPublished(id, action === 'publish');
+          showToast(action === 'publish' ? 'Asesmen diterbitkan.' : 'Asesmen ditarik dari portal murid.', 'success');
+        }
+      } catch (err) { showToast(err.message, 'error'); }
+      await loadAdminAssessments();
+    }
+
     async function initAssessmentResultsSection() {
       const select = $('assessment-results-select');
       if (!select) return;
@@ -4208,7 +4266,7 @@
         APP.assessmentResultsList = response.assessments || [];
         const options = APP.assessmentResultsList.filter((item) => item.contentType !== 'MATERIAL');
         select.innerHTML = '<option value="">-- Pilih asesmen --</option>' + options.map((item) =>
-          `<option value="${esc(item.id)}">${esc(item.title)} — ${esc(item.className || '')} (${esc(item.status)})</option>`).join('');
+          `<option value="${esc(item.id)}">${esc(item.title)} — ${esc(item.className || '')} (${esc({ published: 'Terbit', archived: 'Arsip' }[item.status] || 'Draf')})</option>`).join('');
         if (!options.length) {
           $('assessment-results-empty').textContent = 'Belum ada asesmen latihan atau ujian yang diimpor.';
           $('assessment-results-empty').classList.remove('hidden');
@@ -5177,7 +5235,10 @@
         closeModal('modal-assessment-builder');
         showToast('Draf asesmen berhasil disimpan. Periksa kembali sebelum diterbitkan.', 'success', 4000);
         if (APP.role === 'teacher') await loadTeacherPortal();
-        else if (APP.role === 'admin') await initAssessmentResultsSection();
+        else if (APP.role === 'admin') {
+          if (APP.currentSection === 'quizzes') await loadAdminAssessments();
+          else await initAssessmentResultsSection();
+        }
       } catch (error) {
         const details = Array.isArray(error.errors) ? '\n' + error.errors.join('\n') : '';
         result.textContent = (error.message || 'Gagal menyimpan asesmen.') + details;
@@ -5699,6 +5760,7 @@
       // Hasil dan analisis asesmen MINOVA
       $('btn-create-assessment').addEventListener('click', openAssessmentBuilder);
       $('btn-create-assessment-from-quizzes').addEventListener('click', openAssessmentBuilder);
+      $('admin-assessments-grid').addEventListener('click', handleAdminAssessmentClick);
       $('btn-teacher-create-assessment').addEventListener('click', openAssessmentBuilder);
       $('form-assessment-builder').addEventListener('submit', saveAssessmentBuilder);
       $$('[data-add-assessment-question]').forEach((button) => {

@@ -209,6 +209,33 @@ async function call(path, { method = 'GET', body, as } = {}) {
   const aniAssessmentResume = await call(`/api/student/assessment/${assessmentId}`, { as: 'ani' });
   assert.strictEqual(aniAssessmentResume.data.deadline, aniAssessmentStart.data.deadline, 'Ani gets her own stable deadline when she starts');
 
+  // Hapus asesmen: yang sudah dikerjakan diarsipkan, yang belum dihapus.
+  const newAssessment = async () => (await call('/api/assessments', { method: 'POST', as: 'admin', body: { classId: 'c1', reviewed: true, config: timerConfig } })).data.assessment.id;
+  const remove = (id, as = 'admin') => call(`/api/assessments/${id}`, { method: 'DELETE', as });
+  assert.strictEqual((await remove(assessmentId, 'ani')).status, 403, 'student cannot delete assessments');
+  assert.deepStrictEqual((await remove(assessmentId)).data, { archived: true }, 'assessment with answers is archived');
+  assert.strictEqual((await call(`/api/assessments/${assessmentId}`, { as: 'admin' })).data.assessment.status, 'archived');
+  assert.strictEqual((await call(`/api/assessments/${assessmentId}/results`, { as: 'admin' })).status, 200, 'admin keeps archived results');
+  assert.strictEqual((await call(`/api/assessments/${assessmentId}/publish`, { method: 'POST', body: { published: true }, as: 'admin' })).status, 404);
+  assert.ok(!(await call('/api/student/assessments', { as: 'ani' })).data.assessments.some((a) => a.id === assessmentId), 'student does not see archive');
+  assert.strictEqual((await call(`/api/student/assessment/${assessmentId}`, { as: 'ani' })).status, 404);
+
+  assert.strictEqual((await call('/api/teachers', { method: 'POST', as: 'admin', body: { username: 'guru.arsip', name: 'Guru', pin: '123456', assignments: [{ classId: 'c1', subject: 'MAT' }] } })).status, 201);
+  assert.strictEqual((await call('/api/login', { method: 'POST', body: { identifier: 'guru.arsip', credential: '123456' }, as: 'guru' })).status, 200);
+  assert.ok(!(await call('/api/assessments', { as: 'guru' })).data.assessments.some((a) => a.id === assessmentId), 'teacher does not see archive');
+  assert.strictEqual((await call(`/api/assessments/${assessmentId}`, { as: 'guru' })).status, 404);
+  assert.strictEqual((await call(`/api/assessments/${assessmentId}/results`, { as: 'guru' })).status, 404);
+
+  const unused = await newAssessment();
+  assert.strictEqual((await remove(unused, 'guru')).status, 403, 'teacher cannot delete assessments');
+  assert.deepStrictEqual((await remove(unused)).data, { deleted: true });
+  assert.strictEqual((await call(`/api/assessments/${unused}`, { as: 'admin' })).status, 404);
+
+  const inProgress = await newAssessment();
+  await call(`/api/assessments/${inProgress}/publish`, { method: 'POST', body: { published: true }, as: 'admin' });
+  assert.strictEqual((await call(`/api/student/assessment/${inProgress}/start`, { method: 'POST', as: 'ani' })).status, 200);
+  assert.deepStrictEqual((await remove(inProgress)).data, { archived: true }, 'assessment in progress is archived, not deleted');
+
   assert.strictEqual((await call('/api/student/quizzes', { as: 'admin' })).status, 403, 'admin is not a student');
   assert.strictEqual((await call('/api/quiz/q1/publish', { method: 'POST', body: { published: false }, as: 'ani' })).status, 403, 'student cannot publish');
 

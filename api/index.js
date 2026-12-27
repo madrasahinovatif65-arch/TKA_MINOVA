@@ -263,6 +263,23 @@ async function attemptsOf(code) {
   return (await db.get(sessionPath(code)))?.attempts ?? [];
 }
 
+// Asesmen yang sudah dikerjakan murid tidak dihapus, hanya diarsipkan (terlihat admin saja).
+async function deleteAssessment(res, id) {
+  const record = await db.get(assessmentPath(id));
+  if (!record) return reply(res, 404, { error: 'Asesmen tidak ditemukan.' });
+  // Arsipkan lebih dulu agar tidak ada jawaban baru yang masuk selama pemeriksaan.
+  await db.set(assessmentPath(id), { ...record, status: 'archived', archivedAt: Date.now() });
+  let used = (await db.listAll('assessmentAttempts')).some((item) => item.value?.assessmentId === id);
+  if (!used) {
+    // Murid yang sedang mengerjakan belum punya jawaban terkirim, tetapi drafnya ada di perangkat.
+    const klass = (await state()).classes.find((item) => item.id === record.classId);
+    used = (await mapBatched(klass?.students || [], (student) => db.get(assessmentStartPath(id, student.id)))).some(Boolean);
+  }
+  if (used) return reply(res, 200, { archived: true });
+  await db.delete(assessmentPath(id));
+  return reply(res, 200, { deleted: true });
+}
+
 // Admin-only: the full app state is the teacher's data, never sent to students.
 async function migrateStudentCredentials() {
   const data = (await db.get(STATE)) || { classes: [], sessions: [], quizzes: [], grades: [] };
@@ -893,7 +910,7 @@ async function handler(req, res) {
       const teacher = me.role === 'teacher' ? await db.get(teacherPath(me.teacherId)) : null;
       if (me.role === 'teacher' && (!teacher || teacher.active === false)) return reply(res, 401, { error: 'Akun guru tidak aktif.' });
       const assessments = items.map((item) => item.value)
-        .filter((record) => me.role === 'admin' || teacherAuth.canAccess(teacher, record))
+        .filter((record) => me.role === 'admin' || (record.status !== 'archived' && teacherAuth.canAccess(teacher, record)))
         .map((record) => assessmentRecords.adminSummary(record)).filter(Boolean);
       return reply(res, 200, { assessments });
     }
@@ -903,7 +920,7 @@ async function handler(req, res) {
       if (!me || !['admin', 'teacher'].includes(me.role)) return reply(res, 403, { error: 'Hanya admin atau guru mapel.' });
       if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
       const body = await readJson(req), record = await db.get(assessmentPath(assessmentPublish[1]));
-      if (!record) return reply(res, 404, { error: 'Asesmen tidak ditemukan.' });
+      if (!record || record.status === 'archived') return reply(res, 404, { error: 'Asesmen tidak ditemukan.' });
       if (me.role === 'teacher') {
         const teacher = await db.get(teacherPath(me.teacherId));
         if (!teacherAuth.canAccess(teacher, record)) return reply(res, 403, { error: 'Asesmen ini bukan bagian dari penugasan Anda.' });
@@ -944,7 +961,7 @@ async function handler(req, res) {
       if (allowed && me.role === 'student') allowed = record.status === 'published' && record.classId === me.classId;
       if (allowed && me.role === 'teacher') {
         const teacher = await db.get(teacherPath(me.teacherId));
-        allowed = Boolean(teacher) && teacher.active !== false && teacherAuth.canAccess(teacher, record);
+        allowed = Boolean(teacher) && teacher.active !== false && record.status !== 'archived' && teacherAuth.canAccess(teacher, record);
       }
       if (!allowed) return reply(res, 404, { error: 'Materi tidak tersedia.' });
       // Konten mentah: klien wajib menampilkannya di iframe sandbox tanpa skrip.
@@ -1031,7 +1048,7 @@ async function handler(req, res) {
       if (!me || !['admin', 'teacher'].includes(me.role)) return reply(res, 403, { error: 'Hanya admin atau guru mapel.' });
       if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
       const record = await db.get(assessmentPath(assessmentResults[1]));
-      if (!record) return reply(res, 404, { error: 'Asesmen tidak ditemukan.' });
+      if (!record || (record.status === 'archived' && me.role !== 'admin')) return reply(res, 404, { error: 'Asesmen tidak ditemukan.' });
       if (me.role === 'teacher') {
         const teacher = await db.get(teacherPath(me.teacherId));
         if (!teacherAuth.canAccess(teacher, record)) return reply(res, 403, { error: 'Asesmen ini bukan bagian dari penugasan Anda.' });
@@ -1056,9 +1073,13 @@ async function handler(req, res) {
     const assessmentDetail = pathname.match(/^\/api\/assessments\/(asm_[A-Za-z0-9-]{1,80})$/);
     if (assessmentDetail) {
       if (!me || !['admin', 'teacher'].includes(me.role)) return reply(res, 403, { error: 'Perlu login admin atau guru.' });
+      if (req.method === 'DELETE') {
+        if (me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin yang boleh menghapus asesmen.' });
+        return await deleteAssessment(res, assessmentDetail[1]);
+      }
       if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
       const record = await db.get(assessmentPath(assessmentDetail[1]));
-      if (!record) return reply(res, 404, { error: 'Asesmen tidak ditemukan.' });
+      if (!record || (record.status === 'archived' && me.role !== 'admin')) return reply(res, 404, { error: 'Asesmen tidak ditemukan.' });
       if (me.role === 'teacher') {
         const teacher = await db.get(teacherPath(me.teacherId));
         if (!teacherAuth.canAccess(teacher, record)) return reply(res, 403, { error: 'Asesmen ini bukan bagian dari penugasan Anda.' });
