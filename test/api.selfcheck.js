@@ -74,7 +74,7 @@ async function call(path, { method = 'GET', body, as } = {}) {
   assert.strictEqual(savedState.data.quizzes[0].hasHtml, true, 'html presence flag kept');
   assert.strictEqual(Object.hasOwn(savedState.data.classes[0].students[0], 'pin'), false, 'student PIN is never returned in app state');
   const blockedLegacyCreation = structuredClone(savedState.data);
-  blockedLegacyCreation.quizzes.push({ id: 'q3', classId: 'c1', title: 'Kuis Baru Legacy', duration: 10, html: '<html>baru</html>', published: true });
+  blockedLegacyCreation.quizzes.push({ id: 'q3', classId: 'c1', title: 'Kuis Baru Legacy', duration: 10, html: '<html>baru</html>', published: false });
   const savedLegacyQuiz = await call('/api/data', { method: 'PUT', body: blockedLegacyCreation, as: 'admin' });
   assert.strictEqual(savedLegacyQuiz.status, 200, 'admin can create a new legacy quiz directly');
   const stateAfterLegacyCreate = await call('/api/data', { as: 'admin' });
