@@ -2531,8 +2531,8 @@
       populateClassDropdowns();
       $('quiz-form-class').value = APP.selectedClassId || APP.data.classes[0].id;
       $('quiz-form-title').value = '';
-      $('quiz-form-html').value = '';
-      $('quiz-form-html-file').value = '';
+      $('assessment-import-html').value = '';
+      $('assessment-import-html-file').value = '';
       $('html-assessment-reviewed').checked = false;
       $('html-assessment-inspection').classList.add('hidden');
       $('html-assessment-inspection').textContent = '';
@@ -2544,8 +2544,8 @@
     }
 
     async function importUploadedHtmlAssessment() {
-      const html = $('quiz-form-html').value || '';
-      const classId = $('quiz-form-class').value;
+      const html = $('assessment-import-html').value || '';
+      const classId = $('assessment-import-class').value;
       const reviewed = $('html-assessment-reviewed').checked;
       const button = $('btn-import-html-assessment');
       const output = $('html-assessment-import-result');
@@ -2626,7 +2626,7 @@
     }
 
     async function inspectUploadedHtmlAssessment() {
-      const html = $('quiz-form-html').value || '';
+      const html = $('assessment-import-html').value || '';
       const output = $('html-assessment-inspection');
       const button = $('btn-inspect-html-assessment');
       if (!html.trim()) {
@@ -5492,38 +5492,43 @@
       $('btn-preview-assessment-runner').addEventListener('click', previewInspectedHtmlAssessment);
       $('btn-import-html-assessment').addEventListener('click', importUploadedHtmlAssessment);
       $('btn-preview-html-inline').addEventListener('click', () => {
-        previewHtmlString($('quiz-form-title').value || 'Pratinjau HTML Asesmen', $('quiz-form-html').value);
+        previewHtmlString($('quiz-form-title').value || 'Pratinjau Kuis HTML', $('quiz-form-html').value);
       });
 
-      $('quiz-form-html').addEventListener('input', () => {
-        APP.adminHtmlAssessmentPreview = null;
-        $('btn-preview-assessment-runner').disabled = true;
-        $('html-assessment-reviewed').checked = false;
-        $('html-assessment-import-result').classList.add('hidden');
+      $('quiz-form-html-file').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (file.size > 900 * 1024) { showToast('Ukuran file HTML maksimal 900 KB.', 'warning'); e.target.value = ''; return; }
+        const reader = new FileReader();
+        reader.onload = () => {
+          $('quiz-form-html').value = String(reader.result || '');
+          if (!$('quiz-form-title').value.trim()) $('quiz-form-title').value = file.name.replace(/\\.html?$/i, '');
+          showToast('File HTML dimuat ke dialog kuis lama.', 'success', 2000);
+        };
+        reader.onerror = () => showToast('Gagal membaca file HTML.', 'error');
+        reader.readAsText(file);
+        e.target.value = '';
       });
 
-      const htmlFileInput = $('quiz-form-html-file');
-      if (htmlFileInput) {
-        htmlFileInput.addEventListener('change', (e) => {
-          const file = e.target.files?.[0];
-          if (!file) return;
-          if (file.size > 900 * 1024) { showToast('Ukuran file HTML maksimal 900 KB.', 'warning'); e.target.value = ''; return; }
-          const reader = new FileReader();
-          reader.onload = () => {
-            $('quiz-form-html').value = String(reader.result || '');
-            APP.adminHtmlAssessmentPreview = null;
-            $('btn-preview-assessment-runner').disabled = true;
-            $('html-assessment-reviewed').checked = false;
-            $('html-assessment-import-result').classList.add('hidden');
-            $('html-assessment-import-result').textContent = '';
-            if (!$('quiz-form-title').value.trim()) $('quiz-form-title').value = file.name.replace(/\.html?$/i, '');
-            showToast('File HTML dimuat ke editor. Periksa kembali sebelum impor.', 'success', 2000);
-          };
-          reader.onerror = () => showToast('Gagal membaca file HTML.', 'error');
-          reader.readAsText(file);
-          e.target.value = '';
-        });
-      }
+      $('assessment-import-html-file').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (file.size > 900 * 1024) { showToast('Ukuran file HTML maksimal 900 KB.', 'warning'); e.target.value = ''; return; }
+        const reader = new FileReader();
+        reader.onload = () => {
+          $('assessment-import-html').value = String(reader.result || '');
+          APP.adminHtmlAssessmentPreview = null;
+          $('btn-preview-assessment-runner').disabled = true;
+          $('html-assessment-reviewed').checked = false;
+          $('html-assessment-import-result').classList.add('hidden');
+          $('html-assessment-import-result').textContent = '';
+          if (!$('assessment-import-filename').value.trim()) $('assessment-import-filename').value = file.name.replace(/\\.html?$/i, '');
+          showToast('File HTML asesmen dimuat. Periksa struktur dan kunci sebelum impor.', 'success', 2000);
+        };
+        reader.onerror = () => showToast('Gagal membaca file HTML.', 'error');
+        reader.readAsText(file);
+        e.target.value = '';
+      });
 
       // Tokens Modal
       $('btn-token-select-all').addEventListener('click', () => {
