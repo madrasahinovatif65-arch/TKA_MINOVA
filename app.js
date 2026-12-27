@@ -4482,7 +4482,7 @@
       setButtonLoading(button, true, 'Menyimpan...');
       let saved = 0;
       let failure = '';
-      for (const tr of ready) {
+      const saveRow = async (tr) => {
         const status = tr.querySelector('select').value;
         const note = tr.querySelector('input').value;
         try {
@@ -4491,7 +4491,9 @@
           if (tr.querySelector('select').value === status && tr.querySelector('input').value === note) delete tr.dataset.dirty;
           saved += 1;
         } catch (err) { failure = err.message; }
-      }
+      };
+      // Lima murid sekaligus, bukan antre satu per satu.
+      for (let i = 0; i < ready.length; i += 5) await Promise.all(ready.slice(i, i + 5).map(saveRow));
       setButtonLoading(button, false);
       APP.selectedTeacherAttendanceId = sessionId;
       await loadTeacherAttendance();

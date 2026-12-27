@@ -5,11 +5,15 @@ process.env.FIREBASE_PROJECT_ID = 'fake';
 process.env.ADMIN_PASSWORD = 'demo-admin-pass';
 const store = require('../api/_firestore.js');
 const docs = new Map();
-let calls = 0;
+let calls = 0, active = 0, peak = 0;
 const copy = (v) => (v === undefined ? null : JSON.parse(JSON.stringify(v)));
 const list = (key) => [...docs].filter(([p]) => p.startsWith(key + '/') && !p.slice(key.length + 1).includes('/'));
 store.getJson = async (key) => { calls++; return copy(docs.get(key)); };
-store.setJson = async (key, value) => { calls++; docs.set(key, copy(value)); };
+store.setJson = async (key, value) => {
+  calls++; peak = Math.max(peak, ++active);
+  await new Promise((resolve) => setImmediate(resolve));
+  docs.set(key, copy(value)); active--;
+};
 store.createJson = async (key, value) => { calls++; if (docs.has(key)) { const e = Error('exists'); e.status = 409; throw e; } docs.set(key, copy(value)); };
 store.deleteJson = async (key) => { calls++; docs.delete(key); };
 store.listAllJson = async (key) => { calls++; return list(key).map(([path, value]) => ({ path, value: copy(value) })); };
@@ -31,6 +35,11 @@ async function call(method, url, body, cookie) {
   const roster = students.map(({ pin, ...student }) => student);
   const stateWith = (list) => ({ classes: [{ id: 'k6', name: '6A', students: list }], sessions: [], quizzes: [], grades: [] });
   assert.equal((await call('PUT', '/api/data', stateWith(students), cookie)).status, 200);
+
+  // PIN baru untuk banyak murid ditulis bersamaan, maksimal 20.
+  peak = 0;
+  assert.equal((await call('PUT', '/api/data', stateWith(students), cookie)).status, 200);
+  assert.ok(peak > 1 && peak <= 20, 'tulis PIN bersamaan: ' + peak);
 
   const load = await call('GET', '/api/data', null, cookie);
   assert.ok(load.calls <= 4, 'muat data memakai ' + load.calls + ' panggilan');

@@ -266,15 +266,14 @@ async function handleState(req, res) {
     return reply(res, 200, projection);
   }
   if (req.method !== 'PUT') return reply(res, 405, { error: 'Method not allowed' });
-  const previous = await migrateStudentCredentials();
   const input = await readJson(req);
   if (!input || typeof input !== 'object' || JSON.stringify(input).length > limit) return reply(res, 400, { error: 'Invalid app state' });
   const body = JSON.parse(JSON.stringify(input));
   const classes = Array.isArray(body.classes) ? body.classes : [];
-  const teachers = await db.listAll('teachers');
+  // Kredensial yang baru dimigrasi mungkin belum terbaca; itu aman karena muridnya ada di `previous`.
+  const [previous, teachers, credentials] = await Promise.all([migrateStudentCredentials(), db.listAll('teachers'), credentialsByPath()]);
   const teacherIds = new Set(teachers.map((item) => String(item.value?.username || item.value?.id || '').toLowerCase()));
   const adminId = adminUsername().toLowerCase();
-  const credentials = await credentialsByPath();
   const credentialUpdates = [];
   const retainedStudentKeys = new Set();
   for (const klass of classes) {
@@ -289,7 +288,7 @@ async function handleState(req, res) {
       const suppliedPin = typeof student.pin === 'string' ? student.pin : '';
       if (suppliedPin) {
         if (!pinAuth.isValidPin(suppliedPin, 'student')) return reply(res, 400, { error: 'PIN murid harus tepat 4 digit angka.' });
-        credentialUpdates.push({ path, record: { role: 'student', classId: klass.id, studentId: student.id, pinHash: await pinAuth.hashPin(suppliedPin, 'student'), authVersion: nextAuthVersion(), active: true, updatedAt: Date.now() } });
+        credentialUpdates.push({ path, pin: suppliedPin, classId: klass.id, studentId: student.id });
       } else if (!existing?.pinHash) {
         const existedBefore = (previous.classes || []).some((oldClass) => oldClass.id === klass.id &&
           (oldClass.students || []).some((oldStudent) => oldStudent.id === student.id));
@@ -299,7 +298,9 @@ async function handleState(req, res) {
       delete student.pinConfigured;
     }
   }
-  for (const update of credentialUpdates) await db.set(update.path, update.record);
+  await mapBatched(credentialUpdates, async ({ path, pin, classId, studentId }) => {
+    await db.set(path, { role: 'student', classId, studentId, pinHash: await pinAuth.hashPin(pin, 'student'), authVersion: nextAuthVersion(), active: true, updatedAt: Date.now() });
+  });
   if (Array.isArray(body.quizzes)) {
     const previousQuizzes = previous.quizzes || [];
     const kept = new Set(body.quizzes.filter((q) => q && typeof q.id === 'string').map((q) => q.id));
@@ -310,10 +311,9 @@ async function handleState(req, res) {
     }
   }
   await db.set(STATE, body);
-  for (const klass of (previous.classes || [])) for (const student of (klass.students || [])) {
-    const path = studentCredentialPath(klass.id, student.id);
-    if (!retainedStudentKeys.has(path)) await db.delete(path);
-  }
+  const removed = (previous.classes || []).flatMap((klass) => (klass.students || []).map((student) => studentCredentialPath(klass.id, student.id)))
+    .filter((path) => !retainedStudentKeys.has(path));
+  await mapBatched(removed, (path) => db.delete(path));
   return reply(res, 200, { ok: true });
 }
 
