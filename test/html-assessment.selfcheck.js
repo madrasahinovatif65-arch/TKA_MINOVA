@@ -16,12 +16,12 @@ const config = {
   questions: [
     {
       id: 'Q-1', type: 'MCQ', structure: 'GROUP', stimulus_id: 'ST-1',
-      prompt: 'Pilih satu jawaban.', options: [{ id: 'A', text: 'Satu' }, { id: 'B', text: 'Dua' }],
+      prompt: 'Pilih satu jawaban.', options: [{ id: 'A', text: 'Satu' }, { id: 'B', text: 'Dua' }, { id: 'C', text: 'Tiga' }, { id: 'D', text: 'Empat' }],
       answer: ['A'], indicator: 'Memahami informasi', cognitive_level: 'KU', points: 1, scoring: 'EXACT',
     },
     {
       id: 'Q-2', type: 'MCMA', structure: 'GROUP', stimulus_id: 'ST-1',
-      prompt: 'Pilih semua jawaban.', options: [{ id: 'A', text: 'Satu' }, { id: 'B', text: 'Dua' }, { id: 'C', text: 'Tiga' }],
+      prompt: 'Pilih semua jawaban.', options: [{ id: 'A', text: 'Satu' }, { id: 'B', text: 'Dua' }, { id: 'C', text: 'Tiga' }, { id: 'D', text: 'Empat' }],
       answer: ['A', 'C'], indicator: 'Menerapkan konsep', cognitive_level: 'AP', points: 2, scoring: 'EXACT',
     },
     {
@@ -89,6 +89,55 @@ assert.equal(publishedProjection.assessment.questions[2].statements[0].answer, u
 assert.equal(publishedProjection.assessment.stimuli[0].content, 'Bacalah stimulus.');
 
 
+
+const invalidMcqOptionCount = structuredClone(config);
+invalidMcqOptionCount.questions[0].options.pop();
+assert.ok(validateConfig(invalidMcqOptionCount).some((message) => message.includes('tepat 4 opsi')),
+  'MCQ must have exactly four options');
+
+const invalidMcqKeyCount = structuredClone(config);
+invalidMcqKeyCount.questions[0].answer = ['A', 'B'];
+assert.ok(validateConfig(invalidMcqKeyCount).some((message) => message.includes('MCQ harus memiliki tepat satu kunci')),
+  'MCQ must have exactly one correct option');
+
+const invalidMcmaOptionCount = structuredClone(config);
+invalidMcmaOptionCount.questions[1].options.pop();
+assert.ok(validateConfig(invalidMcmaOptionCount).some((message) => message.includes('tepat 4 opsi')),
+  'MCMA must have exactly four options');
+
+const invalidMcmaOneKey = structuredClone(config);
+invalidMcmaOneKey.questions[1].answer = ['A'];
+assert.ok(validateConfig(invalidMcmaOneKey).some((message) => message.includes('MCMA harus memiliki tepat dua kunci')),
+  'MCMA must have exactly two correct options');
+
+const invalidMcmaThreeKeys = structuredClone(config);
+invalidMcmaThreeKeys.questions[1].answer = ['A', 'B', 'C'];
+assert.ok(validateConfig(invalidMcmaThreeKeys).some((message) => message.includes('MCMA harus memiliki tepat dua kunci')),
+  'MCMA cannot have more than two correct options');
+
+const invalidCategoryCount = structuredClone(config);
+invalidCategoryCount.questions[2].categories.push({ id: 'MAYBE', label: 'Mungkin' });
+assert.ok(validateConfig(invalidCategoryCount).some((message) => message.includes('tepat dua kategori')),
+  'CATEGORY must have exactly two categories');
+
+const invalidCategoryLabels = structuredClone(config);
+invalidCategoryLabels.questions[2].categories = [
+  { id: 'YES', label: 'Ya' }, { id: 'NO', label: 'Tidak' },
+];
+invalidCategoryLabels.questions[2].statements.forEach((statement, index) => { statement.answer = index ? 'NO' : 'YES'; });
+assert.ok(validateConfig(invalidCategoryLabels).some((message) => message.includes('pasangan Benar/Salah atau Sesuai/Tidak Sesuai')),
+  'CATEGORY must use one of the two supported label pairs');
+
+const matchingCategoryPair = structuredClone(config);
+matchingCategoryPair.questions[2].categories = [
+  { id: 'MATCH', label: 'Sesuai' }, { id: 'NOT_MATCH', label: 'Tidak Sesuai' },
+];
+matchingCategoryPair.questions[2].statements.forEach((statement, index) => {
+  statement.answer = index ? 'NOT_MATCH' : 'MATCH';
+});
+assert.deepEqual(validateConfig(matchingCategoryPair), [],
+  'CATEGORY also accepts the Sesuai/Tidak Sesuai pair');
+
 const duplicate = structuredClone(config);
 duplicate.questions[1].answer = ['A', 'A'];
 assert.ok(validateConfig(duplicate).some((message) => message.includes('Kunci opsi tidak valid')));
@@ -109,6 +158,8 @@ const semanticHtml = `<!doctype html>
   <p data-minova-prompt>Pertanyaan?</p>
   <label data-option-id="A" data-answer="true">Jawaban benar</label>
   <label data-option-id="B">Jawaban lain</label>
+  <label data-option-id="C">Pilihan ketiga</label>
+  <label data-option-id="D">Pilihan keempat</label>
 </section>
 </body></html>`;
 const semantic = parseHtml(semanticHtml);
@@ -130,6 +181,7 @@ const semanticComplexHtml = `<!doctype html>
   <label data-option-id="A" data-answer="true">Pilihan A</label>
   <label data-option-id="B">Pilihan B</label>
   <label data-option-id="C" data-answer="true">Pilihan C</label>
+  <label data-option-id="D">Pilihan D</label>
 </section>
 <section data-minova-question data-question-id="Q-CAT" data-question-type="CATEGORY" data-structure="GROUP" data-stimulus-id="ST-READ" data-indicator="Mengevaluasi informasi" data-cognitive-level="R" data-points="2">
   <p data-minova-prompt>Tentukan kategori pernyataan.</p>
