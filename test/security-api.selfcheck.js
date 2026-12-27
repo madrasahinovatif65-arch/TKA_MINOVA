@@ -192,6 +192,10 @@ async function extraChecks(adminCookie) {
   assert.equal(teacherList.status, 200);
   assert.deepEqual(teacherList.data.assessments.map((item) => item.id), [],
     'teacher does not see assigned assessments while they are drafts');
+  assert.equal((await call('GET', '/api/assessments/' + matId, null, teacherCookie)).status, 404,
+    'teacher cannot open a draft assessment by guessing its ID');
+  assert.equal((await call('GET', '/api/assessments/' + matId + '/results', null, teacherCookie)).status, 404,
+    'teacher cannot inspect results for a draft assessment');
   assert.equal((await call('POST', '/api/assessments/' + indId + '/publish', { published: true }, teacherCookie)).status, 403,
     'teacher cannot publish an unassigned subject assessment');
   assert.equal((await call('POST', '/api/assessments/' + matId + '/publish', { published: true }, teacherCookie)).status, 200,
@@ -199,6 +203,10 @@ async function extraChecks(adminCookie) {
   const publishedTeacherList = await call('GET', '/api/assessments', null, teacherCookie);
   assert.deepEqual(publishedTeacherList.data.assessments.map((item) => item.id), [matId],
     'teacher sees an assigned assessment after it is published');
+  assert.equal((await call('GET', '/api/assessments/' + matId, null, teacherCookie)).status, 200,
+    'teacher can open the assigned assessment after publication');
+  assert.equal((await call('GET', '/api/assessments/' + matId + '/results', null, teacherCookie)).status, 200,
+    'teacher can inspect results after publication');
   const adminBuilderCreate = await call('POST', '/api/assessments', {
     classId: 'kelas-6a', reviewed: true, config: builderConfig('MAT'),
     status: 'published', createdBy: 'spoofed-client',
