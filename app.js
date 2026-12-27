@@ -3298,7 +3298,8 @@
           await loadStudentPortal();
           return;
         }
-        const assessment = res.assessment;
+        // Proyeksi murid tidak memuat id; tanpa ini pengiriman jawaban menuju /undefined.
+        const assessment = res.assessment && { ...res.assessment, id };
         if (!assessment || !Array.isArray(assessment.questions) || !assessment.questions.length) {
           throw new Error('Konten asesmen belum lengkap.');
         }
