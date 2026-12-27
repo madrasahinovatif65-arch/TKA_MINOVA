@@ -88,12 +88,21 @@ assert.ok(html.includes('id="assessment-import-summary"')
 'import inspection dialog must show assessment type and time limit');
 assert.ok(html.includes('id="btn-preview-assessment-student"') && html.includes('Lihat sebagai Murid'),
 'import dialog must offer a student-style preview action');
-assert.ok(app.includes("{ id: 'assessment-import-class', all: null }")
-  && app.includes("const classSelect = $('assessment-import-class')"),
-'import class selector must be populated and selected without legacy form fields');
+assert.ok(html.includes('id="assessment-import-class-list"')
+  && html.includes('id="assessment-import-class-selection-count"')
+  && !html.includes('id="assessment-import-class"'),
+'import class picker must display visible checkboxes rather than a single dropdown');
+assert.ok(app.includes('function renderAssessmentImportClassOptions(preferredClassIds = null)')
+  && app.includes('APP.data.classes')
+  && app.includes('data-assessment-import-class'),
+'import class checkboxes must be rendered from the loaded class records');
+assert.ok(app.includes('function getSelectedAssessmentImportClassIds()')
+  && app.includes('for (const [index, classId] of classIds.entries())'),
+'import must target every checked class independently');
 assert.ok(!app.includes("$('quiz-form-class').value = APP.selectedClassId")
-  && !app.includes("$('quiz-form-title').value = ''"),
-'import dialog opening must not access removed legacy quiz form controls');
+  && !app.includes("$('quiz-form-title').value = ''")
+  && !app.includes("$('assessment-import-class').value"),
+'import dialog opening must not access removed legacy or dropdown controls');
 assert.ok(app.includes("assessmentContentTypeLabel(config.content_type)")
   && app.includes("assessmentDurationLabel(config.duration_minutes)"),
 'import inspection must format content type and duration in the metadata summary');
