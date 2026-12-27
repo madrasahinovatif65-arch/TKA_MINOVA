@@ -3164,14 +3164,25 @@
           }).join('')}`;
       } else if (q.type === 'CATEGORY') {
         const categories = q.categories || [];
-        area.innerHTML = (q.statements || []).map((statement, statementIndex) => `
-          <div class="assessment-category-row">
-            <div><strong>${statementIndex + 1}.</strong> ${esc(statement.text)}</div>
-            <select class="form-control" data-assessment-category="${esc(statement.id)}" ${disabled ? 'disabled' : ''}>
-              <option value="">Pilih kategori</option>
-              ${categories.map((category) => `<option value="${esc(category.id)}" ${value?.[statement.id] === category.id ? 'selected' : ''}>${esc(category.label)}</option>`).join('')}
-            </select>
-          </div>`).join('');
+        area.innerHTML = `
+          <div class="category-matrix-wrap">
+            <table class="category-matrix">
+              <thead><tr>
+                <th scope="col">Pernyataan</th>
+                ${categories.map((category) => `<th scope="col">${esc(category.label)}</th>`).join('')}
+              </tr></thead>
+              <tbody>${(q.statements || []).map((statement, statementIndex) => `
+                <tr>
+                  <th scope="row">${statementIndex + 1}. ${esc(statement.text)}</th>
+                  ${categories.map((category) => `<td><label>
+                    <input type="radio" name="assessment-${esc(q.id)}-${esc(statement.id)}" value="${esc(category.id)}"
+                      data-assessment-category="${esc(statement.id)}" aria-label="${esc(category.label)}"
+                      ${value?.[statement.id] === category.id ? 'checked' : ''} ${disabled ? 'disabled' : ''} />
+                  </label></td>`).join('')}
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>`;
       } else {
         area.textContent = 'Jenis soal belum didukung pada viewer ini.';
       }
@@ -4776,7 +4787,10 @@
         } else if (e.target.matches('[data-assessment-category]')) {
           state.answers[q.id] = { ...(state.answers[q.id] || {}), [e.target.dataset.assessmentCategory]: e.target.value };
           saveDraft(draftKey('asm', state.assessment.id), state.deadline, state.answers);
+          const { name, value } = e.target;
           renderAssessmentQuestion();
+          [...$('assessment-runner-answer').querySelectorAll('[data-assessment-category]')]
+            .find((el) => el.name === name && el.value === value)?.focus();
         }
       });
       $('assessment-runner-prev').addEventListener('click', () => {

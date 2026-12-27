@@ -139,6 +139,15 @@ function validateConfig(config) {
       }
     }
   }
+  const groupUsage = new Map();
+  for (const q of config.questions) {
+    if (q?.structure === 'GROUP' && stimulusIds.has(q.stimulus_id)) {
+      groupUsage.set(q.stimulus_id, (groupUsage.get(q.stimulus_id) || 0) + 1);
+    }
+  }
+  for (const [id, count] of groupUsage) {
+    if (count < 2) fail('Stimulus GROUP harus dipakai minimal 2 butir soal: ' + id + '.');
+  }
   return errors;
 }
 

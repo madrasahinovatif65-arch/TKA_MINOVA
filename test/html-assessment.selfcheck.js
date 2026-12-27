@@ -65,6 +65,11 @@ const duplicate = structuredClone(config);
 duplicate.questions[1].answer = ['A', 'A'];
 assert.ok(validateConfig(duplicate).some((message) => message.includes('Kunci opsi tidak valid')));
 
+const lonelyGroup = structuredClone(config);
+lonelyGroup.questions = [lonelyGroup.questions[0]];
+assert.ok(validateConfig(lonelyGroup).some((message) => message.includes('minimal 2 butir soal: ST-1')),
+  'GROUP stimulus used by only one question must be rejected');
+
 const broken = standardHtml.replace('"grade":6', '"grade":5');
 assert.equal(parseHtml(broken).status, 'invalid');
 
@@ -72,7 +77,7 @@ const semanticHtml = `<!doctype html>
 <html lang="id" data-subject="MAT" data-grade="6" data-duration-minutes="20" data-content-type="EXAM">
 <head><title>HTML biasa</title></head><body>
 <section data-minova-stimulus data-stimulus-id="ST-1" data-stimulus-type="text">Bacaan contoh.</section>
-<section data-minova-question data-question-id="Q-1" data-question-type="MCQ" data-structure="GROUP" data-stimulus-id="ST-1" data-indicator="Membaca informasi" data-cognitive-level="KU" data-points="1">
+<section data-minova-question data-question-id="Q-1" data-question-type="MCQ" data-structure="SINGLE" data-indicator="Membaca informasi" data-cognitive-level="KU" data-points="1">
   <p data-minova-prompt>Pertanyaan?</p>
   <label data-option-id="A" data-answer="true">Jawaban benar</label>
   <label data-option-id="B">Jawaban lain</label>
@@ -83,6 +88,7 @@ assert.equal(semantic.source, 'semantic');
 assert.equal(semantic.status, 'needs_review', 'ordinary HTML always requires teacher review');
 assert.equal(semantic.config.questions[0].answer[0], 'A');
 assert.equal(semantic.config.questions[0].prompt, 'Pertanyaan?');
+assert.deepEqual(semantic.errors, []);
 assert.ok(semantic.warnings.length);
 
 
