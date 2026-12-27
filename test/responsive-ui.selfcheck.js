@@ -68,8 +68,8 @@ assert.ok(app.includes("if (state.returnModal) openModal(state.returnModal);"), 
 console.log('self-check passed: HTML editor modal closes for preview and reopens on return');
 
 assert.ok(!html.includes('id="quizzes-grid-container"') && html.includes('id="admin-assessments-grid"') && !html.includes('Kuis Tersimpan (Format Lama)') && !html.includes('btn-add-quiz-html'), 'admin management displays only the MINOVA assessment grid');
-assert.ok(html.includes('id="modal-quiz"') && html.includes('id="quiz-form-duration"') && html.includes('max="240"'), 'legacy quiz editor must expose a bounded duration setting');
-assert.ok(html.includes('id="quiz-filter-mode"') && html.includes('id="quiz-filter-class"') && html.includes('id="quiz-filter-status"') && html.includes('id="quiz-filter-search"'), 'legacy quiz list must expose type, class, status, and search filters');
+assert.ok(!html.includes('id="modal-quiz"') && !html.includes('id="modal-tokens"') && !html.includes('id="section-attempts"') && !html.includes('data-section="attempts"'), 'legacy quiz editor, token, and attempts screens are removed from the admin UI');
+assert.ok(html.includes('id="quiz-filter-mode"') && html.includes('id="quiz-filter-class"') && html.includes('id="quiz-filter-status"') && html.includes('id="quiz-filter-search"'), 'MINOVA assessment management must expose type, class, status, and search filters');
 assert.ok(app.includes("if (!Number.isInteger(rawDuration) || rawDuration < 1 || rawDuration > 240)"), 'legacy quiz duration must be validated from 1 to 240 minutes');
 assert.ok(!html.includes('Kuis Kelas untuk Dipratinjau') && !html.includes('teacher-legacy-quizzes-grid'), 'teacher legacy quiz preview section is removed');
 assert.ok(!app.includes('getTeacherQuizzes()') && !app.includes('teacher-legacy-quizzes-grid') && !app.includes('data-teacher-preview-quiz'), 'teacher legacy preview client and renderer are removed');
