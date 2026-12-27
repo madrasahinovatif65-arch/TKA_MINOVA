@@ -164,21 +164,16 @@ async function call(path, { method = 'GET', body, as } = {}) {
         indicator: 'Menalar informasi', cognitive_level: 'R', points: 1, scoring: 'EXACT' },
     ],
   };
-  const materialConfig = {
-    schema_version: '1.1', content_type: 'MATERIAL', title: 'Materi Pecahan', subject: 'MAT',
-    grade: 6, duration_minutes: 0,
-    stimuli: [{ id: 'M-1', type: 'text', content: '<h1>Materi Pecahan</h1><p>Isi materi.</p>' }],
-    questions: [],
-  };
-  const materialCreated = await call('/api/assessments', {
-    method: 'POST', as: 'admin', body: { classId: 'c1', reviewed: true, config: materialConfig },
+  const materialHtml = '<!doctype html><html data-content-type="MATERIAL" data-subject="MAT" data-grade="6"><head><title>Materi Pecahan</title></head><body><section data-minova-material data-material-id="M-1"><h1>Materi Pecahan</h1><p>Isi materi.</p></section></body></html>';
+  const materialCreated = await call('/api/assessments/import', {
+    method: 'POST', as: 'admin', body: { classId: 'c1', reviewed: true, html: materialHtml },
   });
-  assert.strictEqual(materialCreated.status, 201, 'valid material is created');
+  assert.strictEqual(materialCreated.status, 201, 'valid MINOVA material is imported');
   const materialId = materialCreated.data.assessment.id;
   assert.strictEqual((await call(`/api/assessments/${materialId}/publish`, { method: 'POST', body: { published: true }, as: 'admin' })).status, 200);
   const studentMaterials = await call('/api/student/materials', { as: 'ani' });
   assert.ok(studentMaterials.data.materials.some((item) => item.id === materialId), 'student material list uses the lightweight class index');
-  assert.strictEqual((await call(`/api/materials/${materialId}`, { as: 'ani' })).data.blocks[0], materialConfig.stimuli[0].content,
+  assert.strictEqual((await call(`/api/materials/${materialId}`, { as: 'ani' })).data.blocks[0], '<h1>Materi Pecahan</h1><p>Isi materi.</p>',
     'student can fetch the full material content after it is selected');
   assert.strictEqual((await call(`/api/assessments/${materialId}/publish`, { method: 'POST', body: { published: false }, as: 'admin' })).status, 200);
   assert.ok(!(await call('/api/student/materials', { as: 'ani' })).data.materials.some((item) => item.id === materialId),
