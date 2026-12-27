@@ -2496,7 +2496,7 @@
       }
 
       if (source.length > MAX_PAYLOAD_BYTES) {
-        warnings.push('Ukuran HTML melampaui batas parser 1 MiB. Hapus salinan payload base64 yang tidak diperlukan dari body atau gunakan aset eksternal; jangan hapus referensi stimulus di minova-config.');
+        warnings.push('Ukuran HTML melampaui batas parser 1 MiB. Hapus salinan payload base64 yang tidak diperlukan dari body atau kompres gambar; pertahankan referensi stimulus di minova-config.');
       }
 
       const serializedConfig = JSON.stringify(config || {});
@@ -2507,7 +2507,7 @@
         // Fall back to character length in browsers without TextEncoder.
       }
       if (configBytes > 800 * 1024) {
-        warnings.push('Ukuran konfigurasi hasil parsing melampaui 800 KiB; endpoint impor membatasi config pada 800 KiB. Kurangi duplikasi data biner atau gunakan aset eksternal tanpa menghapus referensi stimulus yang masih dipakai.');
+        warnings.push('Ukuran konfigurasi hasil parsing melampaui 800 KiB; endpoint impor membatasi config pada 800 KiB. Kurangi duplikasi atau kompres data gambar tanpa menghapus referensi stimulus yang masih dipakai.');
       }
       return warnings;
     }
