@@ -2617,6 +2617,7 @@
       $('assessment-runner-result').classList.add('hidden');
       $('assessment-runner-content').classList.remove('hidden');
       $('assessment-runner-time-alert').classList.add('hidden');
+      closeModal('modal-quiz');
       switchView('assessment-runner');
       renderAssessmentQuestion();
     }

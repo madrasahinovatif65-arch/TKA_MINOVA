@@ -61,3 +61,7 @@ console.log('self-check passed: HTML import -> parsed interactive preview -> MIN
 
 assert.ok(app.includes("if (!state.active || state.previewOnly || state.submitting || state.submitted) return;"), 'admin preview must never submit answers');
 assert.ok(app.includes("active: true, previewOnly: true, returnView: 'admin'"), 'admin preview must return to the admin shell containing its editor modal');
+
+assert.ok(app.includes("closeModal('modal-quiz');\n      switchView('assessment-runner');"), 'opening the student-style preview must automatically close the HTML editor modal');
+assert.ok(app.includes("if (state.returnModal) openModal(state.returnModal);"), 'returning from preview must reopen the HTML editor modal');
+console.log('self-check passed: HTML editor modal closes for preview and reopens on return');
