@@ -1154,49 +1154,13 @@ async function handler(req, res) {
     const resetMatch = pathname.match(/^\/api\/quiz\/([\w-]{1,80})\/reset-results$/);
     if (resetMatch) return await handleResetQuizResults(req, res, me, resetMatch[1]);
 
-    if (pathname === '/api/teacher/quizzes') {
-      if (!me || me.role !== 'teacher') return reply(res, 403, { error: 'Hanya guru.' });
-      if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
-      const teacher = await db.get(teacherPath(me.teacherId));
-      if (!teacher || teacher.active === false) return reply(res, 401, { error: 'Akun guru tidak aktif.' });
-      const data = await state();
-      const quizzes = (data.quizzes || []).filter((quiz) => {
-        if (!available(quiz) || !quiz.published) return false;
-        const klass = (data.classes || []).find((item) => item.id === quiz.classId);
-        const rawSubject = String(quiz.subject || klass?.subject || '').toLowerCase();
-        const subject = rawSubject.includes('mat') ? 'MAT'
-          : (rawSubject.includes('ind') || rawSubject.includes('bahasa') ? 'IND' : '');
-        return Boolean(subject && teacherAuth.canAccess(teacher, { classId: quiz.classId, subject }));
-      }).map((quiz) => {
-        const klass = (data.classes || []).find((item) => item.id === quiz.classId);
-        const rawSubject = String(quiz.subject || klass?.subject || '').toLowerCase();
-        const subject = rawSubject.includes('mat') ? 'MAT' : 'IND';
-        return {
-          id: quiz.id, title: quiz.title, classId: quiz.classId, className: klass?.name || '',
-          subject, mode: quizLib.isStructured(quiz) ? 'structured' : 'html',
-          duration: Number(quiz.duration || quiz.durationMinutes) || 30, published: Boolean(quiz.published),
-        };
-      });
-      return reply(res, 200, { quizzes });
-    }
-
     const quizPreviewMatch = pathname.match(/^\/api\/quiz\/([\w-]{1,80})\/preview$/);
     if (quizPreviewMatch) {
-      if (!me || !['admin', 'teacher'].includes(me.role)) return reply(res, 403, { error: 'Hanya admin atau guru.' });
+      if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
       if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
       const data = await state();
       const quiz = data.quizzes.find((q) => q.id === quizPreviewMatch[1]);
       if (!quiz) return reply(res, 404, { error: 'Kuis tidak ditemukan.' });
-      if (me.role === 'teacher') {
-        const teacher = await db.get(teacherPath(me.teacherId));
-        const klass = (data.classes || []).find((item) => item.id === quiz.classId);
-        const rawSubject = String(quiz.subject || klass?.subject || '').toLowerCase();
-        const subject = rawSubject.includes('mat') ? 'MAT' : (rawSubject.includes('ind') || rawSubject.includes('bahasa') ? 'IND' : '');
-        const allowed = Boolean(teacher && teacher.active !== false && subject &&
-          (teacher.assignments || []).some((item) => item.classId === quiz.classId && item.subject === subject));
-        if (!allowed) return reply(res, 403, { error: 'Kuis ini bukan bagian dari penugasan Anda.' });
-        if (!quiz.published) return reply(res, 404, { error: 'Kuis tidak tersedia.' });
-      }
       const html = quizLib.isStructured(quiz) ? '' : await htmlOf(quiz);
       const parsed = html ? htmlAssessment.parseHtml(html) : null;
       return reply(res, 200, {
