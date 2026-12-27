@@ -583,3 +583,106 @@ textarea.form-control { min-height: 92px; }
     min-height: 36px;
   }
 }
+
+
+/* Student assessment runner: clear answer targets, status, and review navigation. */
+.assessment-sidebar { min-width: 0; }
+.assessment-runner-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 12px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+.assessment-runner-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.assessment-legend-dot {
+  display: inline-block;
+  flex: 0 0 9px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #cbd5e1;
+}
+.assessment-legend-dot.is-answered { background: #059669; }
+.assessment-legend-dot.is-flagged { background: #d97706; }
+.q-nav-pill {
+  position: relative;
+  min-width: 40px;
+  min-height: 42px;
+  touch-action: manipulation;
+}
+.q-nav-pill.flagged::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border: 1px solid #fff;
+  border-radius: 50%;
+  background: #f59e0b;
+}
+.q-nav-pill.current { outline: 2px solid var(--primary-deep); outline-offset: 1px; }
+.assessment-question-card { scroll-margin-top: 100px; }
+.assessment-question-head { flex-wrap: wrap; }
+.assessment-question-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+.assessment-question-status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.assessment-question-status.is-answered {
+  border-color: #a7f3d0;
+  background: #ecfdf5;
+  color: #065f46;
+}
+.assessment-question-status.is-flagged {
+  border-color: #fcd34d;
+  background: #fffbeb;
+  color: #92400e;
+}
+#assessment-runner-flag { min-height: 38px; touch-action: manipulation; }
+#assessment-runner-flag.is-flagged {
+  border-color: #f59e0b;
+  background: #fffbeb;
+  color: #92400e;
+}
+.runner-option {
+  user-select: none;
+  touch-action: manipulation;
+}
+.runner-option input[type="radio"],
+.runner-option input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  cursor: pointer;
+}
+.category-matrix td label { min-height: 50px; touch-action: manipulation; }
+.category-matrix input { cursor: pointer; }
+
+@media (max-width: 640px) {
+  .assessment-question-tools { width: 100%; justify-content: space-between; margin-left: 0; }
+  .assessment-question-tools #assessment-runner-flag { flex: 1 1 auto; }
+  .assessment-runner-legend { gap: 7px 10px; }
+  .assessment-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}

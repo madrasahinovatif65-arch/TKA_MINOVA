@@ -84,7 +84,7 @@
       studentProfile: null,
       studentQuizzes: [],
       studentAssessments: [],
-      assessmentRunner: { active: false, assessment: null, answers: {}, currentIndex: 0, deadline: null, timer: null, submitting: false, submitted: false },
+      assessmentRunner: { active: false, assessment: null, answers: {}, markedDoubt: [], currentIndex: 0, deadline: null, timer: null, submitting: false, submitted: false },
       studentHistory: [],
 
       // Quiz Runner state (Structured & HTML)
@@ -2465,7 +2465,8 @@
           'Jumlah stimulus: ' + (item.stimulusCount ?? 0),
           'Sumber: ' + (item.source || '-'),
           'Kunci jawaban tersimpan di server dan tidak dikirim ke murid.',
-          'Asesmen belum dipublikasikan dan belum dapat dikerjakan murid.'
+          'Asesmen belum dipublikasikan dan belum dapat dikerjakan murid.',
+          'Langkah berikutnya: buka Manajemen Asesmen dan terbitkan; murid mengerjakan dari Portal Murid > Asesmen MINOVA.'
         ].join('\n');
         showToast('Asesmen berhasil diimpor sebagai Draft.', 'success');
       } catch (err) {
@@ -2571,7 +2572,9 @@
             return warnings.length ? warnings : ['Tidak ada peringatan tambahan.'];
           })(),
           '',
-          'Catatan: pemeriksaan ini tidak menyimpan, menerbitkan, atau menjalankan file HTML.'
+          'Catatan: pemeriksaan ini tidak menyimpan, menerbitkan, atau menjalankan file HTML.',
+          'Status VALID hanya memastikan struktur/schema dapat dibaca; belum menjadikan HTML ini layar ujian interaktif.',
+          'Berkas unggahan adalah berkas privat guru/backend. Setelah impor dan publikasi, murid mengerjakan melalui Portal Murid > Asesmen MINOVA.'
         ];
         output.textContent = lines.join('\n');
         if (result.status === 'valid') showToast('Struktur asesmen valid. Tetap periksa isi dan kunci sebelum digunakan.', 'success');
@@ -3170,9 +3173,11 @@
           throw new Error('Konten asesmen belum lengkap.');
         }
         if (APP.assessmentRunner.timer) clearInterval(APP.assessmentRunner.timer);
+        const assessmentDraft = loadAssessmentDraft(draftKey('asm', assessment.id), Number(res.deadline));
         APP.assessmentRunner = {
-          active: true, assessment, answers: loadDraft(draftKey('asm', assessment.id), Number(res.deadline)), currentIndex: 0,
-          deadline: Number(res.deadline), timer: null, submitting: false, submitted: false
+          active: true, assessment, answers: assessmentDraft.answers,
+          markedDoubt: assessmentDraft.markedDoubt.filter((id) => assessment.questions.some((question) => question.id === id)),
+          currentIndex: 0, deadline: Number(res.deadline), timer: null, submitting: false, submitted: false
         };
         $('assessment-runner-title').textContent = assessment.title || 'Asesmen MINOVA';
         $('assessment-runner-meta').textContent = `${assessment.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia'} • Kelas 6 • ${assessment.questions.length} soal`;
@@ -3267,11 +3272,12 @@
       state.currentIndex = idx;
       const q = assessment.questions[idx], value = state.answers[q.id];
       const nav = assessment.questions.map((item, i) => `
-        <button type="button" class="q-nav-pill ${assessmentAnswered(item) ? 'answered' : ''} ${i === idx ? 'current' : ''}"
+        <button type="button" class="q-nav-pill ${assessmentAnswered(item) ? 'answered' : ''} ${assessmentMarkedDoubt(item) ? 'flagged' : ''} ${i === idx ? 'current' : ''}"
           data-assessment-goto="${i}" aria-label="Buka soal ${i + 1}">${i + 1}</button>`).join('');
       $('assessment-runner-nav').innerHTML = nav;
       const answered = assessment.questions.filter(assessmentAnswered).length;
-      $('assessment-runner-progress').textContent = `${answered} dari ${assessment.questions.length} soal terjawab`;
+      const flaggedCount = assessment.questions.filter(assessmentMarkedDoubt).length;
+      $('assessment-runner-progress').textContent = `${answered} dari ${assessment.questions.length} soal terjawab · ${flaggedCount} ditandai ragu`;
       $('assessment-runner-progress-fill').style.width = `${Math.round(answered / assessment.questions.length * 100)}%`;
       $('assessment-runner-number').textContent = `Soal ${idx + 1} / ${assessment.questions.length}`;
       $('assessment-runner-prompt').textContent = q.prompt || '';
@@ -3287,6 +3293,17 @@
       pointsBadge.classList.add('hidden');
 
       const disabled = state.submitting || state.submitted;
+      const answeredCurrent = assessmentAnswered(q);
+      const flaggedCurrent = assessmentMarkedDoubt(q);
+      const statusElement = $('assessment-runner-status');
+      statusElement.textContent = (answeredCurrent ? 'Terjawab' : 'Belum dijawab') + (flaggedCurrent ? ' · Ditandai ragu' : '');
+      statusElement.classList.toggle('is-answered', answeredCurrent);
+      statusElement.classList.toggle('is-flagged', flaggedCurrent);
+      const flagButton = $('assessment-runner-flag');
+      flagButton.textContent = flaggedCurrent ? 'Hapus Tanda Ragu' : 'Tandai Ragu-ragu';
+      flagButton.classList.toggle('is-flagged', flaggedCurrent);
+      flagButton.setAttribute('aria-pressed', String(flaggedCurrent));
+      flagButton.disabled = disabled;
       const area = $('assessment-runner-answer');
       if (q.type === 'MCQ' || q.type === 'MCMA') {
         const multiple = q.type === 'MCMA';
@@ -3329,6 +3346,41 @@
       $('assessment-runner-prev').disabled = idx === 0;
       $('assessment-runner-next').classList.toggle('hidden', idx === assessment.questions.length - 1);
       $('assessment-runner-submit').classList.toggle('hidden', idx !== assessment.questions.length - 1);
+    }
+
+    function assessmentMarkedDoubt(question) {
+      return Array.isArray(APP.assessmentRunner.markedDoubt) && APP.assessmentRunner.markedDoubt.includes(question.id);
+    }
+
+    function saveAssessmentRunnerDraft() {
+      const state = APP.assessmentRunner;
+      if (!state.assessment?.id) return;
+      saveAssessmentDraft(draftKey('asm', state.assessment.id), state.deadline, state.answers, state.markedDoubt);
+    }
+
+    function toggleAssessmentDoubt() {
+      const state = APP.assessmentRunner;
+      const question = state.assessment?.questions?.[state.currentIndex];
+      if (!question || state.submitting || state.submitted) return;
+      const marked = new Set(Array.isArray(state.markedDoubt) ? state.markedDoubt : []);
+      if (marked.has(question.id)) marked.delete(question.id);
+      else marked.add(question.id);
+      state.markedDoubt = [...marked];
+      saveAssessmentRunnerDraft();
+      renderAssessmentQuestion();
+      $('assessment-runner-flag')?.focus();
+    }
+
+    function navigateAssessmentQuestion(index) {
+      const state = APP.assessmentRunner;
+      const total = state.assessment?.questions?.length || 0;
+      const target = Number(index);
+      if (!state.active || state.submitting || state.submitted || !Number.isInteger(target) || target < 0 || target >= total) return;
+      state.currentIndex = target;
+      renderAssessmentQuestion();
+      if (window.matchMedia && window.matchMedia('(max-width: 760px)').matches) {
+        $('assessment-runner-question-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
     }
 
     function startAssessmentCountdown() {
@@ -3633,6 +3685,23 @@
         const draft = JSON.parse(localStorage.getItem(key));
         return draft?.deadline === deadline ? draft.answers || {} : {};
       } catch { return {}; }
+    }
+
+    function saveAssessmentDraft(key, deadline, answers, markedDoubt) {
+      try {
+        localStorage.setItem(key, JSON.stringify({ deadline, answers, markedDoubt: Array.isArray(markedDoubt) ? markedDoubt : [] }));
+      } catch { /* penyimpanan lokal mungkin diblokir */ }
+    }
+
+    function loadAssessmentDraft(key, deadline) {
+      try {
+        const draft = JSON.parse(localStorage.getItem(key));
+        if (draft?.deadline !== deadline) return { answers: {}, markedDoubt: [] };
+        return {
+          answers: draft.answers && typeof draft.answers === 'object' && !Array.isArray(draft.answers) ? draft.answers : {},
+          markedDoubt: Array.isArray(draft.markedDoubt) ? draft.markedDoubt.filter((id) => typeof id === 'string') : []
+        };
+      } catch { return { answers: {}, markedDoubt: [] }; }
     }
 
     // Draf Live Session menyimpan nama dan batas waktu, sehingga muat ulang tidak memberi waktu tambahan.
@@ -5545,9 +5614,9 @@
       $('assessment-runner-nav').addEventListener('click', (e) => {
         const btn = e.target.closest('[data-assessment-goto]');
         if (!btn) return;
-        APP.assessmentRunner.currentIndex = Number(btn.dataset.assessmentGoto);
-        renderAssessmentQuestion();
+        navigateAssessmentQuestion(btn.dataset.assessmentGoto);
       });
+      $('assessment-runner-flag').addEventListener('click', toggleAssessmentDoubt);
       $('assessment-runner-answer').addEventListener('change', (e) => {
         const state = APP.assessmentRunner;
         const q = state.assessment?.questions?.[state.currentIndex];
@@ -5557,11 +5626,11 @@
             const picked = [...$('assessment-runner-answer').querySelectorAll('[data-assessment-choice]:checked')].map((el) => el.value);
             state.answers[q.id] = picked;
           } else state.answers[q.id] = e.target.value;
-          saveDraft(draftKey('asm', state.assessment.id), state.deadline, state.answers);
+          saveAssessmentRunnerDraft();
           renderAssessmentQuestion();
         } else if (e.target.matches('[data-assessment-category]')) {
           state.answers[q.id] = { ...(state.answers[q.id] || {}), [e.target.dataset.assessmentCategory]: e.target.value };
-          saveDraft(draftKey('asm', state.assessment.id), state.deadline, state.answers);
+          saveAssessmentRunnerDraft();
           const { name, value } = e.target;
           renderAssessmentQuestion();
           [...$('assessment-runner-answer').querySelectorAll('[data-assessment-category]')]
@@ -5569,10 +5638,10 @@
         }
       });
       $('assessment-runner-prev').addEventListener('click', () => {
-        if (APP.assessmentRunner.currentIndex > 0) { APP.assessmentRunner.currentIndex--; renderAssessmentQuestion(); }
+        navigateAssessmentQuestion(APP.assessmentRunner.currentIndex - 1);
       });
       $('assessment-runner-next').addEventListener('click', () => {
-        if (APP.assessmentRunner.currentIndex < APP.assessmentRunner.assessment.questions.length - 1) { APP.assessmentRunner.currentIndex++; renderAssessmentQuestion(); }
+        navigateAssessmentQuestion(APP.assessmentRunner.currentIndex + 1);
       });
       $('assessment-runner-submit').addEventListener('click', () => submitStudentAssessment(false));
       $('assessment-runner-exit').addEventListener('click', exitAssessmentRunner);
