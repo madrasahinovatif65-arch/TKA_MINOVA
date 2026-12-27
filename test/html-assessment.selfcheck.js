@@ -68,7 +68,7 @@ for (const question of publicData.questions) {
 // HTML, table, chart, and image stimulus payloads remain available to the isolated renderer.
 const visualConfig = structuredClone(config);
 visualConfig.stimuli = [
-  { id: 'ST-HTML', type: 'html', content: '<article><h2>Informasi</h2><p><strong>Teks tebal</strong></p></article>' },
+  { id: 'ST-1', type: 'html', content: '<article><h2>Informasi</h2><p><strong>Teks tebal</strong></p></article>' },
   { id: 'ST-TABLE', type: 'table', content: '<table><tr><th>Hari</th><td>Senin</td></tr></table>' },
   { id: 'ST-CHART', type: 'chart', content: '<svg viewBox="0 0 10 10"><rect width="8" height="5"/></svg>' },
   { id: 'ST-IMAGE', type: 'image', content: 'data:image/png;base64,AA==' },
