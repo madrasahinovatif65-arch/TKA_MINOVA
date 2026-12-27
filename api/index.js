@@ -92,6 +92,35 @@ const quizAttemptPath = (classId, quizId, studentId) => `quizAttempts/${classId}
 const quizTokenPath = (digest) => `quizTokens/${digest}`;
 const quizHtmlPath = (quizId) => `quizHtml/${quizId}`;
 const assessmentPath = (assessmentId) => `assessments/${assessmentId}`;
+const studentMaterialIndexPath = (classId, materialId) => `studentMaterialIndex/${classId}/items/${materialId}`;
+const studentMaterialIndexMetaPath = (classId) => `studentMaterialIndexMeta/${classId}`;
+const studentMaterialSummary = (record) => ({
+  id: record.id, title: record.title, subject: record.subject, publishedAt: record.publishedAt || 0,
+});
+async function syncStudentMaterialIndex(record) {
+  if (!record?.id || !record?.classId) return;
+  const path = studentMaterialIndexPath(record.classId, record.id);
+  if (isCurrentAssessmentRecord(record) && record.contentType === 'MATERIAL' && record.status === 'published') {
+    await db.set(path, studentMaterialSummary(record));
+  } else {
+    await db.delete(path);
+  }
+}
+async function listStudentMaterials(classId) {
+  const markerPath = studentMaterialIndexMetaPath(classId);
+  if (!await db.get(markerPath)) {
+    // Backfill satu kali untuk materi yang sudah terbit sebelum indeks tersedia.
+    const existing = (await db.listAll('assessments')).map((item) => item.value)
+      .filter((record) => isCurrentAssessmentRecord(record) && record.status === 'published'
+        && record.classId === classId && record.contentType === 'MATERIAL');
+    await mapBatched(existing, (record) => db.set(studentMaterialIndexPath(classId, record.id), studentMaterialSummary(record)));
+    await db.set(markerPath, { ready: true, updatedAt: Date.now() });
+  }
+  return (await db.listAll(`studentMaterialIndex/${classId}/items`))
+    .map((item) => item.value)
+    .filter((item) => item?.id)
+    .sort((a, b) => b.publishedAt - a.publishedAt);
+}
 const assessmentAccessPath = (assessmentId) => `assessmentAccess/${assessmentId}`;
 function assessmentTokenDigest(token) {
   const secret = process.env.PIN_PEPPER;
@@ -320,6 +349,7 @@ async function editAssessment(res, id, body) {
   if (errors.length) return reply(res, 422, { error: errors.join(' '), errors });
   const updated = { ...record, title: config.title, config, updatedAt: Date.now() };
   await db.set(assessmentPath(id), updated);
+  if (updated.contentType === 'MATERIAL') await syncStudentMaterialIndex(updated);
   return reply(res, 200, { assessment: assessmentRecords.adminSummary(updated) });
 }
 
@@ -330,6 +360,7 @@ async function deleteAssessment(res, id) {
   if (!record) return reply(res, 404, { error: 'Asesmen tidak ditemukan.' });
   // Arsipkan lebih dulu agar tidak ada jawaban baru yang masuk selama pemeriksaan.
   await db.set(assessmentPath(id), { ...record, status: 'archived', archivedAt: Date.now() });
+  if (record.contentType === 'MATERIAL') await syncStudentMaterialIndex({ ...record, status: 'archived' });
   const access = await db.get(assessmentAccessPath(id));
   if (access?.active) await db.set(assessmentAccessPath(id), { ...access, active: false, disabledAt: Date.now() });
   const attempts = (await db.listAll('assessmentAttempts')).filter((item) => item.value?.assessmentId === id);
@@ -999,6 +1030,7 @@ async function handler(req, res) {
         record.status = 'draft';
         record.updatedAt = Date.now();
         await db.set(assessmentPath(record.id), record);
+        if (record.contentType === 'MATERIAL') await syncStudentMaterialIndex(record);
         return reply(res, 200, { assessment: assessmentRecords.adminSummary(record) });
       }
       if (record.reviewStatus !== 'teacher_confirmed' || !record.config) return reply(res, 409, { error: 'Asesmen belum dikonfirmasi untuk diterbitkan.' });
@@ -1009,6 +1041,7 @@ async function handler(req, res) {
       record.publishedBy = me.role;
       record.updatedAt = Date.now();
       await db.set(assessmentPath(record.id), record);
+      if (record.contentType === 'MATERIAL') await syncStudentMaterialIndex(record);
       return reply(res, 200, { assessment: assessmentRecords.adminSummary(record) });
     }
 
@@ -1063,10 +1096,7 @@ async function handler(req, res) {
     if (pathname === '/api/student/materials') {
       if (!me || me.role !== 'student') return reply(res, 403, { error: 'Hanya murid.' });
       if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
-      const materials = (await db.listAll('assessments')).map((item) => item.value)
-        .filter((record) => isCurrentAssessmentRecord(record) && record.status === 'published' && record.classId === me.classId && record.contentType === 'MATERIAL')
-        .map(({ id, title, subject, publishedAt }) => ({ id, title, subject, publishedAt }))
-        .sort((a, b) => b.publishedAt - a.publishedAt);
+      const materials = await listStudentMaterials(me.classId);
       return reply(res, 200, { materials });
     }
 
