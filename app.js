@@ -2567,7 +2567,7 @@
           'Semua asesmen yang berhasil diimpor berstatus Draft dan belum dapat dikerjakan murid.',
           'Langkah berikutnya: buka Manajemen Asesmen dan terbitkan setiap Draft yang diperlukan.'
         );
-        output.textContent = lines.join('\\n');
+        output.textContent = lines.join('\n');
 
         if (successes.length === classIds.length) {
           showToast('Asesmen berhasil diimpor ke ' + successes.length + ' kelas sebagai Draft.', 'success');
