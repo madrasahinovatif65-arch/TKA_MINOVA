@@ -5358,6 +5358,96 @@
       }));
 
       // Hasil dan analisis asesmen MINOVA
+      $('btn-create-assessment').addEventListener('click', openAssessmentBuilder);
+      $('btn-teacher-create-assessment').addEventListener('click', openAssessmentBuilder);
+      $('form-assessment-builder').addEventListener('submit', saveAssessmentBuilder);
+      $('[data-add-assessment-question]').forEach((button) => {
+        button.addEventListener('click', () => assessmentBuilderNewQuestion(button.dataset.addAssessmentQuestion));
+      });
+      $('assessment-builder-stimulus-enabled').addEventListener('change', (event) => {
+        const enabled = event.target.checked;
+        APP.assessmentBuilder.stimulus.enabled = enabled;
+        $('assessment-builder-stimulus-fields').classList.toggle('hidden', !enabled);
+        if (!enabled) APP.assessmentBuilder.questions.forEach((question) => { if (question.structure === 'GROUP') question.structure = 'SINGLE'; });
+        renderAssessmentBuilderQuestions();
+      });
+      $('assessment-builder-stimulus-type').addEventListener('change', (event) => {
+        APP.assessmentBuilder.stimulus.type = event.target.value;
+      });
+      $('assessment-builder-stimulus-content').addEventListener('input', (event) => {
+        APP.assessmentBuilder.stimulus.content = event.target.value;
+      });
+      $('assessment-builder-questions').addEventListener('click', (event) => {
+        const removeQuestion = event.target.closest('[data-ab-remove-question]');
+        if (removeQuestion) {
+          APP.assessmentBuilder.questions.splice(Number(removeQuestion.dataset.abRemoveQuestion), 1);
+          renderAssessmentBuilderQuestions();
+          return;
+        }
+        const addStatement = event.target.closest('[data-ab-add-statement]');
+        if (addStatement) {
+          const question = APP.assessmentBuilder.questions[Number(addStatement.dataset.abAddStatement)];
+          if (!question || question.statements.length >= 30) return;
+          let id = 1;
+          while (question.statements.some((item) => item.id === 'S' + id)) id += 1;
+          question.statements.push({ id: 'S' + id, text: '', answer: 'first' });
+          renderAssessmentBuilderQuestions();
+          return;
+        }
+        const removeStatement = event.target.closest('[data-ab-remove-statement]');
+        if (removeStatement) {
+          const question = APP.assessmentBuilder.questions[Number(removeStatement.dataset.abQuestion)];
+          if (question && question.statements.length > 1) {
+            question.statements.splice(Number(removeStatement.dataset.abRemoveStatement), 1);
+            renderAssessmentBuilderQuestions();
+          }
+        }
+      });
+      $('assessment-builder-questions').addEventListener('input', (event) => {
+        const element = event.target;
+        const index = Number(element.dataset.abQuestion);
+        if (!Number.isInteger(index)) return;
+        const question = APP.assessmentBuilder && APP.assessmentBuilder.questions[index];
+        if (!question) return;
+        if (element.dataset.abField === 'prompt' || element.dataset.abField === 'indicator' || element.dataset.abField === 'cognitive_level') {
+          question[element.dataset.abField] = element.value;
+        } else if (element.dataset.abField === 'points') {
+          question.points = Number(element.value);
+        } else if (element.dataset.abOptionText !== undefined) {
+          question.options[Number(element.dataset.abOptionText)].text = element.value;
+        } else if (element.dataset.abStatementText !== undefined) {
+          question.statements[Number(element.dataset.abStatementText)].text = element.value;
+        }
+      });
+      $('assessment-builder-questions').addEventListener('change', (event) => {
+        const element = event.target;
+        const index = Number(element.dataset.abQuestion);
+        if (!Number.isInteger(index)) return;
+        const question = APP.assessmentBuilder && APP.assessmentBuilder.questions[index];
+        if (!question) return;
+        if (element.dataset.abCorrect !== undefined) {
+          const value = element.value;
+          if (question.type === 'MCQ') question.answer = [value];
+          else if (element.checked) {
+            if (!question.answer.includes(value)) question.answer.push(value);
+          } else question.answer = question.answer.filter((id) => id !== value);
+        } else if (element.dataset.abStructure !== undefined) {
+          question.structure = element.value;
+        } else if (element.dataset.abCategoryMode !== undefined) {
+          question.categoryMode = element.value;
+          renderAssessmentBuilderQuestions();
+        } else if (element.dataset.abStatementAnswer !== undefined) {
+          question.statements[Number(element.dataset.abStatementAnswer)].answer = element.value;
+        }
+      });
+      $('btn-assessment-builder-preview').addEventListener('click', () => {
+        const preview = $('assessment-builder-preview');
+        const opening = preview.classList.contains('hidden');
+        if (opening) renderAssessmentBuilderPreview();
+        preview.classList.toggle('hidden', !opening);
+        $('btn-assessment-builder-preview').setAttribute('aria-expanded', String(opening));
+        $('btn-assessment-builder-preview').textContent = opening ? 'Sembunyikan Pratinjau' : 'Lihat Pratinjau';
+      });
       $('assessment-results-select').addEventListener('change', (e) => loadAssessmentResults(e.target.value));
       $('btn-refresh-assessment-results').addEventListener('click', () => initAssessmentResultsSection());
 

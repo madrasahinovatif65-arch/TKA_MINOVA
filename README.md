@@ -93,6 +93,10 @@ Impor menerima Excel/CSV dan memvalidasi nomor absen, ID login, serta PIN. Ekspo
 
 Pilih **Dashboard Kuis** untuk mengelola kuis lama dan riwayatnya. Jalur tersebut dipertahankan untuk kompatibilitas data. Asesmen TKA MINOVA baru menggunakan impor HTML terstandar dan validasi model soal di server.
 
+### Builder visual Asesmen TKA MINOVA
+
+Admin dan guru dapat membuat asesmen melalui tombol **Buat Asesmen TKA MINOVA** atau **Buat Asesmen** pada portal guru. Pilih kelas/mapel, jenis latihan atau ujian, durasi, stimulus opsional, lalu susun butir PG, PGK, dan Kategori. Builder menyediakan pratinjau yang tidak menampilkan kunci jawaban maupun metadata penilaian kepada murid. Penyimpanan membuat draf; penerbitan dilakukan secara terpisah setelah pemeriksaan.
+
 ### Standar model soal Asesmen TKA MINOVA
 
 Asesmen baru hanya menerima tiga model soal:
