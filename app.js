@@ -85,6 +85,8 @@
       studentProfile: null,
       studentQuizzes: [],
       studentAssessments: [],
+      studentPortalRefreshTimer: null,
+      studentPortalLoading: false,
       assessmentRunner: { active: false, assessment: null, answers: {}, markedDoubt: [], currentIndex: 0, deadline: null, timer: null, submitting: false, submitted: false },
       studentHistory: [],
 
@@ -399,6 +401,7 @@
       setPublished(quizId, published) {
         return this.request(`/quiz/${encodeURIComponent(quizId)}/publish`, { method: 'POST', body: { published } });
       },
+      archiveQuiz(quizId) { return this.request(`/quiz/${encodeURIComponent(quizId)}/archive`, { method: 'POST', body: {} }); },
       resetQuizResults(quizId) {
         return this.request(`/quiz/${encodeURIComponent(quizId)}/reset-results`, { method: 'POST' });
       },
@@ -419,12 +422,14 @@
       // --- Portal Kuis Murid ---
       getStudentQuizzes() { return this.request('/student/quizzes'); },
       getStudentQuiz(quizId) { return this.request(`/student/quiz/${encodeURIComponent(quizId)}`); },
+      startStudentQuiz(quizId) { return this.request(`/student/quiz/${encodeURIComponent(quizId)}/start`, { method: 'POST', body: {} }); },
       submitStudentQuiz(quizId, payload) {
         return this.request(`/student/quiz/${encodeURIComponent(quizId)}`, { method: 'POST', body: payload });
       },
 
       getStudentAssessments() { return this.request('/student/assessments'); },
       getStudentAssessment(id) { return this.request(`/student/assessment/${encodeURIComponent(id)}`); },
+      startStudentAssessment(id) { return this.request(`/student/assessment/${encodeURIComponent(id)}/start`, { method: 'POST', body: {} }); },
       submitStudentAssessment(id, responses) {
         return this.request(`/student/assessment/${encodeURIComponent(id)}`, { method: 'POST', body: { responses } });
       },
@@ -621,7 +626,8 @@
         title: String(q.title || 'Kuis Tanpa Judul'),
         description: String(q.description || ''),
         mode: structured ? 'structured' : 'html',
-        status: q.published ? 'published' : 'draft',
+        archivedAt: q.archivedAt ? Number(q.archivedAt) || q.archivedAt : null,
+        status: q.archivedAt ? 'archived' : (q.published ? 'published' : 'draft'),
         durationMinutes: Math.max(1, Number(q.duration ?? q.durationMinutes ?? 30)),
         date: q.date || '',
         questions,
@@ -719,7 +725,8 @@
         const out = {
           id: q.id, classId: q.classId, title: q.title, description: q.description,
           date: q.date || todayISO(), duration: q.durationMinutes,
-          published: q.status === 'published',
+          published: q.status === 'published' && !q.archivedAt,
+          archivedAt: q.archivedAt || null,
           createdAt: q.createdAt, updatedAt: q.updatedAt
         };
         if (q.mode === 'structured') {
@@ -2001,9 +2008,11 @@
 
       const list = APP.data.quizzes
         .filter((q) => {
+          const archived = Boolean(q.archivedAt || q.status === 'archived');
           if (fClass !== 'all' && q.classId !== fClass) return false;
           if (fMode !== 'all' && q.mode !== fMode) return false;
-          if (fStatus !== 'all' && q.status !== fStatus) return false;
+          if (fStatus === 'archived' && !archived) return false;
+          if (fStatus !== 'all' && fStatus !== 'archived' && (archived || q.status !== fStatus)) return false;
           if (fSearch) {
             const hay = `${q.title} ${q.description}`.toLowerCase();
             if (!hay.includes(fSearch)) return false;
@@ -2023,45 +2032,39 @@
       emptyEl.classList.add('hidden');
       grid.innerHTML = list.map((q) => {
         const cls = getClassById(q.classId);
-        const isDraft = q.status === 'draft';
+        const archived = Boolean(q.archivedAt || q.status === 'archived');
+        const statusLabel = archived ? 'Diarsipkan · riwayat tersimpan' : (q.status === 'draft' ? 'Draft Legacy' : 'Kuis Arsip Aktif');
+        const statusClass = archived ? 'badge-muted' : (q.status === 'draft' ? 'badge-warning' : 'badge-info');
         const qCount = q.mode === 'structured' ? (q.questions?.length || 0) : 0;
         return `
-          <article class="quiz-card ${isDraft ? 'draft' : ''}">
+          <article class="quiz-card ${archived ? 'draft' : ''}">
             <div style="display:flex; justify-content:space-between; align-items:start; gap:8px;">
               <div style="display:flex; gap:5px; flex-wrap:wrap;">
-                <span class="badge ${isDraft ? 'badge-warning' : 'badge-success'}">${isDraft ? 'Draft' : 'Published'}</span>
-                <span class="badge ${q.mode === 'html' ? 'badge-info' : 'badge-primary'}">${q.mode === 'html' ? 'HTML' : 'Terstruktur'}</span>
+                <span class="badge badge-primary">Kuis Arsip</span>
+                <span class="badge ${statusClass}">${statusLabel}</span>
               </div>
               <span class="mono" style="font-size:11px; color:var(--text-muted);" title="${esc(q.id)}">${esc(q.id.slice(0, 8))}…</span>
             </div>
-
             <div>
               <div class="quiz-card-title">${esc(q.title)}</div>
               ${q.description ? `<div style="font-size:13px; color:var(--text-muted); margin-top:3px;">${esc(q.description)}</div>` : ''}
             </div>
-
             <div class="quiz-card-meta">
               <span><strong>Kelas:</strong> ${esc(cls?.name || '-')}</span>
               <span><strong>Durasi:</strong> ${esc(q.durationMinutes)} mnt</span>
               ${q.mode === 'structured' ? `<span><strong>Soal:</strong> ${qCount} butir</span>` : `<span><strong>HTML:</strong> ${q.hasHtml ? 'tersimpan' : 'belum ada'}</span>`}
             </div>
-
             <div class="quiz-card-actions">
-              <button class="btn btn-outline btn-xs" data-edit-quiz="${esc(q.id)}">Edit</button>
               ${q.mode === 'html' ? `<button class="btn btn-soft btn-xs" data-preview-quiz="${esc(q.id)}">Pratinjau</button>` : ''}
-              <button class="btn ${isDraft ? 'btn-primary' : 'btn-outline'} btn-xs" data-toggle-publish="${esc(q.id)}">${isDraft ? 'Publikasikan' : 'Sembunyikan'}</button>
-              <button class="btn btn-soft btn-xs" data-open-tokens="${esc(q.id)}">Token Publik</button>
-              <button class="btn btn-outline btn-xs" data-open-attempts="${esc(q.id)}">Hasil</button>
-              <button class="btn btn-outline btn-xs" data-copy-quiz-id="${esc(q.id)}">Salin ID</button>
-              <button class="btn btn-outline btn-xs" data-reset-quiz="${esc(q.id)}">Reset Hasil</button>
-              <button class="btn btn-danger btn-xs" data-delete-quiz="${esc(q.id)}" style="margin-left:auto;">Hapus</button>
+              <button class="btn btn-outline btn-xs" data-open-attempts="${esc(q.id)}">Riwayat Hasil</button>
+              ${archived ? '' : `<button class="btn btn-danger btn-xs" data-delete-quiz="${esc(q.id)}" style="margin-left:auto;">Arsipkan</button>`}
             </div>
           </article>
         `;
       }).join('');
     }
 
-    function populateQuizSelects() {
+        function populateQuizSelects() {
       const attSel = $('attempt-quiz-select');
       if (attSel) {
         const prev = attSel.value;
@@ -2078,7 +2081,7 @@
       const liveSel = $('live-quiz-select');
       if (liveSel) {
         const prev = liveSel.value;
-        const eligible = APP.data.quizzes.filter((q) => q.mode === 'html' && q.status === 'published' && q.hasHtml);
+        const eligible = APP.data.quizzes.filter((q) => !q.archivedAt && q.mode === 'html' && q.status === 'published' && q.hasHtml);
         if (eligible.length === 0) {
           liveSel.innerHTML = '<option value="">-- Belum ada kuis HTML published --</option>';
         } else {
@@ -2110,7 +2113,11 @@
         ? `Edit Kuis Arsip (${resolvedMode === 'html' ? 'HTML Interaktif' : 'Terstruktur'})`
         : 'Impor Konten HTML';
       const legacySubmitButton = $('form-quiz').querySelector('button[type="submit"]');
-      if (legacySubmitButton) legacySubmitButton.textContent = editing ? 'Simpan Perubahan Arsip' : 'Simpan Konten HTML';
+      if (legacySubmitButton) {
+        legacySubmitButton.disabled = true;
+        legacySubmitButton.textContent = 'Simpan Kuis Arsip (Nonaktif)';
+        legacySubmitButton.title = 'Untuk asesmen baru, gunakan Impor Asesmen ke MINOVA.';
+      }
       $('quiz-edit-id').value = editing ? editing.id : '';
       $('quiz-form-mode').value = resolvedMode;
       $('quiz-form-title').value = editing ? editing.title : '';
@@ -2265,143 +2272,37 @@
 
     function saveQuiz(e) {
       e.preventDefault();
-      const editId = $('quiz-edit-id').value.trim();
-      const mode = $('quiz-form-mode').value === 'html' ? 'html' : 'structured';
-      const title = $('quiz-form-title').value.trim();
-      const classId = $('quiz-form-class').value;
-      const durationMinutes = Math.max(1, Number($('quiz-form-duration').value || 30));
-      const status = $('quiz-form-status').value === 'draft' ? 'draft' : 'published';
-      const description = $('quiz-form-description').value.trim();
-      const htmlContent = $('quiz-form-html').value;
-
-      if (!title || !classId) {
-        showToast('Judul kuis dan target kelas wajib diisi.', 'warning');
-        return;
-      }
-
-      if (mode === 'structured') {
-        if (APP.draftQuestions.length === 0) {
-          showToast('Tambahkan minimal satu pertanyaan pada kuis terstruktur.', 'warning');
-          return;
-        }
-        for (let i = 0; i < APP.draftQuestions.length; i += 1) {
-          const q = APP.draftQuestions[i];
-          if (!q.prompt.trim()) {
-            showToast(`Pertanyaan Soal ${i + 1} masih kosong.`, 'warning');
-            return;
-          }
-          if (q.prompt.length > 2000) {
-            showToast(`Pertanyaan Soal ${i + 1} maksimal 2000 karakter.`, 'warning');
-            return;
-          }
-          if (!(q.points >= 1 && q.points <= 100)) {
-            showToast(`Poin Soal ${i + 1} harus 1–100.`, 'warning');
-            return;
-          }
-          if (q.type === 'multiple_choice' && (q.options.length < 2 || q.options.length > 8)) {
-            showToast(`Soal ${i + 1} (PG) butuh 2–8 opsi.`, 'warning');
-            return;
-          }
-          if (q.type === 'multiple_choice' && q.options.some((o) => !o.trim())) {
-            showToast(`Lengkapi seluruh opsi pada Soal ${i + 1} (PG).`, 'warning');
-            return;
-          }
-          if (q.type === 'multiple_select') {
-            if (q.options.length < 2 || q.options.length > 8) {
-              showToast(`Soal ${i + 1} (PGK) butuh 2–8 opsi.`, 'warning');
-              return;
-            }
-            if (q.options.some((o) => !o.trim())) {
-              showToast(`Lengkapi seluruh opsi pada Soal ${i + 1} (PGK).`, 'warning');
-              return;
-            }
-            if (!q.correctIndices || q.correctIndices.length === 0) {
-              showToast(`Pilih minimal satu kunci jawaban benar pada Soal ${i + 1} (PGK).`, 'warning');
-              return;
-            }
-          }
-          if (q.type === 'short_answer' && (!q.acceptedAnswers || q.acceptedAnswers.filter((a) => a.trim()).length === 0)) {
-            showToast(`Isi minimal satu kunci jawaban pada Soal ${i + 1} (Isian Singkat).`, 'warning');
-            return;
-          }
-          if (q.type === 'matching' && q.pairs.some((p) => !p.left.trim() || !p.right.trim())) {
-            showToast(`Lengkapi seluruh pasangan pada Soal ${i + 1} (Menjodohkan).`, 'warning');
-            return;
-          }
-        }
-      } else {
-        if (!htmlContent.trim() && !(editId && getQuizById(editId)?.hasHtml)) {
-          showToast('Kode HTML kuis tidak boleh kosong.', 'warning');
-          return;
-        }
-      }
-
-      const nowIso = new Date().toISOString();
-      const payloadQuestions = mode === 'structured'
-        ? APP.draftQuestions.map((q) => ({
-            ...q,
-            acceptedAnswers: q.type === 'short_answer' ? q.acceptedAnswers.map((a) => a.trim()).filter(Boolean) : undefined
-          }))
-        : [];
-
-      if (editId) {
-        const target = getQuizById(editId);
-        if (target) {
-          target.title = title;
-          target.classId = classId;
-          target.durationMinutes = durationMinutes;
-          target.status = status;
-          target.description = description;
-          target.mode = mode;
-          target.questions = payloadQuestions;
-          target.htmlContent = mode === 'html' ? htmlContent : '';
-          if (mode === 'html' && htmlContent.trim()) target.hasHtml = true;
-          target.updatedAt = nowIso;
-          showToast('Kuis diperbarui. Jangan lupa Simpan ke Server.', 'success');
-        }
-      } else {
-        APP.data.quizzes.push({
-          id: uid(''),
-          classId,
-          title,
-          description,
-          mode,
-          status,
-          durationMinutes,
-          date: todayISO(),
-          questions: payloadQuestions,
-          htmlContent: mode === 'html' ? htmlContent : '',
-          hasHtml: mode === 'html' && Boolean(htmlContent.trim()),
-          createdAt: nowIso,
-          updatedAt: nowIso
-        });
-        showToast('Kuis baru berhasil dibuat. Jangan lupa Simpan ke Server.', 'success');
-      }
-
-      closeModal('modal-quiz');
-      markDirty();
-      renderAllAdmin();
+      showToast('Penyimpanan Kuis Arsip lama dinonaktifkan. Gunakan Impor Asesmen ke MINOVA agar timer, nilai, dan analisis tercatat pada alur yang benar.', 'warning', 5200);
     }
 
-    function deleteQuiz(quizId) {
-      const q = getQuizById(quizId);
-      if (!q) return;
+        function deleteQuiz(quizId) {
+      const quiz = getQuizById(quizId);
+      if (!quiz || quiz.archivedAt) return;
       confirmAction(
-        'Hapus Kuis?',
-        `Hapus kuis "${q.title}" dari daftar? Klik Simpan ke Server setelah menghapus agar tersinkron ke backend.`,
-        () => {
-          APP.data.quizzes = APP.data.quizzes.filter((x) => x.id !== quizId);
-          markDirty();
-          renderAllAdmin();
-          showToast(`Kuis "${q.title}" dihapus dari draf lokal.`, 'info');
+        'Arsipkan Kuis Arsip?',
+        `Arsipkan "${quiz.title}"? Kartu pengerjaan murid akan ditutup. Jawaban, nilai, HTML sumber, dan riwayat admin tetap disimpan.`,
+        async () => {
+          try {
+            const result = await ApiClient.archiveQuiz(quizId);
+            quiz.archivedAt = Number(result.archivedAt || result.quiz?.archivedAt) || Date.now();
+            quiz.status = 'archived';
+            quiz.updatedAt = new Date().toISOString();
+            renderQuizzes();
+            populateQuizSelects();
+            renderOverview();
+            showToast(`"${quiz.title}" diarsipkan. Riwayat pengerjaan tetap tersimpan.`, 'success', 4200);
+          } catch (err) {
+            showToast(`Gagal mengarsipkan kuis: ${err.message}`, 'error');
+          }
         },
-        'Hapus Kuis'
+        'Arsipkan'
       );
     }
 
-    async function toggleQuizPublished(quizId) {
+        async function toggleQuizPublished(quizId) {
       const quiz = getQuizById(quizId);
       if (!quiz) return;
+      if (quiz.archivedAt || quiz.status === 'archived') return showToast('Kuis arsip tidak dapat dipublikasikan kembali. Buat asesmen baru melalui Builder MINOVA.', 'warning');
       const next = quiz.status !== 'published';
       try {
         if (APP.isDirty && !(await saveAdminState(true))) return;
@@ -3040,9 +2941,11 @@
       ]);
     }
 
-    async function loadStudentPortal() {
+    async function loadStudentPortal(silent = false) {
+      if (APP.studentPortalLoading) return;
+      APP.studentPortalLoading = true;
       const btn = $('btn-student-refresh');
-      setButtonLoading(btn, true, 'Memuat...');
+      if (!silent) setButtonLoading(btn, true, 'Memuat...');
       try {
         const [quizResult, assessmentResult, attendanceResult, materialResult] = await Promise.allSettled([
           ApiClient.getStudentQuizzes(),
@@ -3083,6 +2986,17 @@
         if (quizFailed || attendanceResult.status === 'rejected') {
           $('student-todo').textContent = 'Sebagian data gagal dimuat. Tekan Muat Ulang.';
         }
+        if (!APP.studentPortalRefreshTimer) {
+          APP.studentPortalRefreshTimer = setInterval(() => {
+            if (APP.role !== 'student') {
+              clearInterval(APP.studentPortalRefreshTimer);
+              APP.studentPortalRefreshTimer = null;
+              return;
+            }
+            if (APP.assessmentRunner.active || APP.runner.active || $('student-home')?.classList.contains('hidden')) return;
+            loadStudentPortal(true);
+          }, 30000);
+        }
       } catch (err) {
         if (err.status === 401) {
           APP.role = null;
@@ -3090,13 +3004,14 @@
           showToast('Sesi murid berakhir. Silakan login kembali.', 'warning');
           return;
         }
-        showToast(`Gagal memuat portal murid: ${err.message}`, 'error');
+        if (!silent) showToast(`Gagal memuat portal murid: ${err.message}`, 'error');
       } finally {
-        setButtonLoading(btn, false);
+        APP.studentPortalLoading = false;
+        if (!silent) setButtonLoading(btn, false);
       }
     }
 
-    function renderStudentPortal() {
+        function renderStudentPortal() {
       const grid = $('student-quizzes-grid');
       const qEmpty = $('student-quizzes-empty');
       const list = APP.studentQuizzes || [];
@@ -3115,13 +3030,14 @@
       const legacyCards = list.map((q) => {
         const id = q.id || q.quizId || q.quiz_id;
         const submitted = Boolean(q.submitted);
+        const expired = Boolean(q.expired);
         const dur = q.duration ?? q.durationMinutes ?? 30;
         const dateLabel = q.date ? formatDateID(q.date) : '';
         return `
           <article class="quiz-card">
             <div style="display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap;">
               <span class="badge badge-primary">Kuis Arsip</span>
-              ${submitted ? '<span class="badge badge-success">Selesai</span>' : '<span class="badge badge-gold">Tersedia</span>'}
+              ${submitted ? '<span class="badge badge-success">Selesai</span>' : (expired ? '<span class="badge badge-warning">Waktu Habis</span>' : '<span class="badge badge-gold">Tersedia</span>')}
             </div>
             <div>
               <div class="quiz-card-title">${esc(q.title || 'Kuis')}</div>
@@ -3132,8 +3048,8 @@
             </div>
             <div class="quiz-card-actions">
               <button class="btn ${submitted ? 'btn-outline' : 'btn-primary'} btn-sm btn-full"
-                data-start-student-quiz="${esc(id)}" ${submitted ? 'disabled' : ''}>
-                ${submitted ? 'Sudah Dikumpulkan' : 'Mulai Kuis'}
+                data-start-student-quiz="${esc(id)}" ${(submitted || expired) ? 'disabled' : ''}>
+                ${submitted ? 'Sudah Dikumpulkan' : (expired ? 'Waktu Habis' : (q.started ? 'Lanjutkan Kuis' : 'Mulai Kuis'))}
               </button>
             </div>
           </article>
@@ -3141,13 +3057,18 @@
       }).join('');
       const assessmentCards = assessments.map((item) => {
         const done = Boolean(item.submitted);
+        const expired = Boolean(item.expired);
+        const started = Boolean(item.started);
         const subject = item.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia';
         const typeLabel = item.contentType === 'EXAM' ? 'Ujian' : 'Latihan';
+        const statusLabel = done ? 'Selesai' : expired ? 'Waktu Habis' : started ? 'Sedang Dikerjakan' : typeLabel;
+        const statusClass = done ? 'badge-success' : expired ? 'badge-warning' : started ? 'badge-info' : 'badge-gold';
+        const buttonLabel = done ? 'Sudah Dikumpulkan' : expired ? 'Waktu Habis' : started ? 'Lanjutkan Asesmen' : 'Mulai Asesmen';
         return `
           <article class="quiz-card assessment-card">
             <div style="display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap;">
               <span class="badge badge-primary">Asesmen MINOVA</span>
-              <span class="badge ${done ? 'badge-success' : 'badge-gold'}">${done ? 'Selesai' : typeLabel}</span>
+              <span class="badge ${statusClass}">${statusLabel}</span>
             </div>
             <div>
               <div class="quiz-card-title">${esc(item.title || 'Asesmen')}</div>
@@ -3158,9 +3079,9 @@
             </div>
             ${done && item.result ? `<div class="alert alert-success" style="margin:0;">Nilai: <strong>${esc(item.result.score ?? '—')}</strong></div>` : ''}
             <div class="quiz-card-actions">
-              <button class="btn ${done ? 'btn-outline' : 'btn-primary'} btn-sm btn-full"
-                data-start-student-assessment="${esc(item.id)}" ${done ? 'disabled' : ''}>
-                ${done ? 'Sudah Dikumpulkan' : 'Mulai Asesmen'}
+              <button class="btn ${done || expired ? 'btn-outline' : 'btn-primary'} btn-sm btn-full"
+                data-start-student-assessment="${esc(item.id)}" ${(done || expired) ? 'disabled' : ''}>
+                ${buttonLabel}
               </button>
             </div>
           </article>
@@ -3177,6 +3098,14 @@
           await loadStudentPortal();
           return;
         }
+        let deadline = Number(res.deadline) || null;
+        if (!deadline) {
+          const proceed = window.confirm('Timer untuk kuis ini baru dimulai setelah Anda menekan OK. Waktu pengerjaan dihitung khusus untuk akun Anda dan tidak dipengaruhi waktu mulai murid lain. Mulai sekarang?');
+          if (!proceed) return;
+          const started = await ApiClient.startStudentQuiz(quizId);
+          deadline = Number(started.deadline) || null;
+        }
+        if (!deadline) throw new Error('Server belum memberikan batas waktu pengerjaan.');
         openQuizRunner({
           source: 'student',
           quiz: {
@@ -3186,14 +3115,14 @@
             htmlContent: res.html || ''
           },
           questions: normalizeRunnerQuestions(res.questions || []),
-          expiresAt: res.deadline || null
+          expiresAt: deadline
         });
       } catch (err) {
         showToast(`Tidak dapat memulai kuis: ${err.message}`, 'error');
       }
     }
 
-    async function handleStartStudentAssessment(id) {
+        async function handleStartStudentAssessment(id) {
       try {
         const res = await ApiClient.getStudentAssessment(id);
         if (res.submitted) {
@@ -3205,12 +3134,20 @@
         if (!assessment || !Array.isArray(assessment.questions) || !assessment.questions.length) {
           throw new Error('Konten asesmen belum lengkap.');
         }
+        let deadline = Number(res.deadline) || null;
+        if (!deadline) {
+          const proceed = window.confirm('Timer asesmen baru dimulai setelah Anda menekan OK. Waktu dihitung khusus untuk akun Anda; waktu mulai murid lain tidak mengurangi waktu Anda. Mulai sekarang?');
+          if (!proceed) return;
+          const started = await ApiClient.startStudentAssessment(id);
+          deadline = Number(started.deadline) || null;
+        }
+        if (!deadline) throw new Error('Server belum memberikan batas waktu pengerjaan.');
         if (APP.assessmentRunner.timer) clearInterval(APP.assessmentRunner.timer);
-        const assessmentDraft = loadAssessmentDraft(draftKey('asm', assessment.id), Number(res.deadline));
+        const assessmentDraft = loadAssessmentDraft(draftKey('asm', assessment.id), deadline);
         APP.assessmentRunner = {
           active: true, previewOnly: false, returnView: 'student', assessment, answers: assessmentDraft.answers,
           markedDoubt: assessmentDraft.markedDoubt.filter((id) => assessment.questions.some((question) => question.id === id)),
-          currentIndex: 0, deadline: Number(res.deadline), timer: null, submitting: false, submitted: false
+          currentIndex: 0, deadline, timer: null, submitting: false, submitted: false
         };
         $('assessment-runner-timer-pill').classList.remove('hidden');
         $('assessment-runner-exit').textContent = 'Keluar';
@@ -3523,6 +3460,8 @@
 
     function openQuizRunner(cfg) {
       clearRunnerTimers();
+      const serverDeadline = Number(cfg.expiresAt);
+      if (!Number.isFinite(serverDeadline) || serverDeadline <= 0) throw new Error('Batas waktu dari server tidak tersedia. Kuis tidak dapat dimulai.');
       APP.runner = {
         active: true,
         source: cfg.source,
@@ -3532,9 +3471,7 @@
         questions: cfg.questions || [],
         answers: Object.assign({}, cfg.initialAnswers || {}),
         currentIndex: 0,
-        expiresAtMs: cfg.expiresAt
-          ? new Date(cfg.expiresAt).getTime()
-          : Date.now() + (Math.max(1, cfg.quiz.durationMinutes || 30) * 60 * 1000),
+        expiresAtMs: serverDeadline,
         graceStarted: false,
         submitting: false,
         submitted: false,

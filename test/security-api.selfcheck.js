@@ -258,6 +258,7 @@ async function extraChecks(adminCookie) {
 
   const studentAssessment = await call('GET', '/api/student/assessment/' + matId, null, studentCookie);
   assert.equal(studentAssessment.status, 200);
+  assert.equal(studentAssessment.data.deadline, null, 'reading assessment content does not begin the timer');
   const studentQuestion = studentAssessment.data.assessment.questions[0];
   assert.equal(studentQuestion.answer, undefined, 'student assessment payload excludes answer keys');
   for (const privateField of ['points', 'scoring', 'indicator', 'cognitive_level']) {
@@ -285,8 +286,11 @@ async function extraChecks(adminCookie) {
     'admin-created visual-builder draft stays hidden from students');
   assert.equal(studentList.data.assessments.some((item) => item.id === teacherBuilderId), false,
     'teacher-created visual-builder draft stays hidden from students');
+  const explicitStart = await call('POST', '/api/student/assessment/' + matId + '/start', {}, studentCookie);
+  assert.equal(explicitStart.status, 200, 'the student explicitly starts their own timer');
   const studentStart = await call('GET', '/api/student/assessment/' + matId, null, studentCookie);
   assert.equal(studentStart.status, 200);
+  assert.equal(studentStart.data.deadline, explicitStart.data.deadline);
   assert.equal(studentStart.data.assessment.questions[0].answer, undefined,
     'answer key is excluded from student question projection');
   assert.equal(JSON.stringify(studentStart.data).includes('"answer"'), false,

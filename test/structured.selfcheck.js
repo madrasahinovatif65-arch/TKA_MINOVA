@@ -69,10 +69,15 @@ async function call(path, { method = 'GET', body, as } = {}) {
 
   const detail = await call('/api/student/quiz/sq1', { as: 'ani' });
   assert.strictEqual(detail.status, 200);
+  assert.strictEqual(detail.data.deadline, null, 'loading structured quiz must not start its timer');
   assert.strictEqual(detail.data.mode, 'structured');
   assert.strictEqual(detail.data.questions.length, 4);
   const leaked = JSON.stringify(detail.data);
   for (const secret of ['"correct"', '"accepted"']) assert.ok(!leaked.includes(secret), 'answer keys never sent to students: ' + secret);
+  const quizStart = await call('/api/student/quiz/sq1/start', { method: 'POST', as: 'ani' });
+  assert.strictEqual(quizStart.status, 200, 'structured quiz timer starts only on the student's explicit action');
+  const detailAfterStart = await call('/api/student/quiz/sq1', { as: 'ani' });
+  assert.strictEqual(detailAfterStart.data.deadline, quizStart.data.deadline);
 
   assert.strictEqual((await call('/api/student/quiz/sq1', { method: 'POST', body: { responses: { q1: 'o2' } }, as: 'ani' })).status, 201);
   assert.strictEqual((await call('/api/student/quiz/sq1', { method: 'POST', body: { responses: { q1: 'o2' } }, as: 'ani' })).status, 409, 'single submit enforced');

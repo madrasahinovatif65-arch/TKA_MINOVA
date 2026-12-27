@@ -65,3 +65,12 @@ assert.ok(app.includes("active: true, previewOnly: true, returnView: 'admin'"), 
 assert.ok(app.includes("closeModal('modal-quiz');\n      switchView('assessment-runner');"), 'opening the student-style preview must automatically close the HTML editor modal');
 assert.ok(app.includes("if (state.returnModal) openModal(state.returnModal);"), 'returning from preview must reopen the HTML editor modal');
 console.log('self-check passed: HTML editor modal closes for preview and reopens on return');
+
+assert.ok(app.includes('archiveQuiz(quizId)') && app.includes('ApiClient.archiveQuiz(quizId)'), 'legacy quiz removal must use the server archive flow');
+assert.ok(app.includes('Simpan Kuis Arsip (Nonaktif)') && app.includes('Penyimpanan Kuis Arsip lama dinonaktifkan'), 'legacy quiz creation must be disabled in the admin UI');
+assert.ok(app.includes('ApiClient.startStudentQuiz(quizId)') && app.includes('ApiClient.startStudentAssessment(id)'), 'both student runners must start their own server-side timers explicitly');
+assert.ok(app.includes('const serverDeadline = Number(cfg.expiresAt)') && app.includes('Batas waktu dari server tidak tersedia'), 'legacy quiz runner must use the server deadline and cannot invent a local one');
+assert.ok(app.includes('waktu mulai murid lain tidak mengurangi waktu Anda'), 'student start confirmation must explain individual timer behavior');
+assert.ok(app.includes('studentPortalRefreshTimer') && app.includes('}, 30000);'), 'student portal must refresh published/archive changes periodically outside active runners');
+assert.ok(app.includes('statusLabel = archived ?') && app.includes('Riwayat Hasil'), 'admin archive list must preserve a dedicated history action');
+console.log('self-check passed: legacy archive lifecycle and per-student server-owned timers');

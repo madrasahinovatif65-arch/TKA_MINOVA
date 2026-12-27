@@ -103,12 +103,19 @@ const isCurrentAssessmentRecord = (record) => Boolean(record && record.config?.s
 const QUIZ_GRACE_MS = 30 * 1000;
 const hasHtml = (quiz) => Boolean(quiz && (quiz.html || quiz.hasHtml));
 const available = (quiz) => Boolean(quiz && (hasHtml(quiz) || (quizLib.isStructured(quiz) && Array.isArray(quiz.questions) && quiz.questions.length > 0)));
+async function getOrCreateStartRecord(path, durationMinutes) {
+  const existing = await db.get(path);
+  if (existing?.deadline) return existing;
+  const now = Date.now();
+  const proposed = { startedAt: now, deadline: now + Math.max(1, Number(durationMinutes) || 30) * 60000 };
+  await db.create(path, proposed);
+  const stored = await db.get(path);
+  return stored?.deadline ? stored : proposed;
+}
+
 async function startDeadline(classId, quizId, studentId, duration) {
-  const path = quizStartPath(classId, quizId, studentId), existing = await db.get(path);
-  if (existing?.deadline) return existing.deadline;
-  const now = Date.now(), deadline = now + duration * 60000;
-  await db.set(path, { startedAt: now, deadline });
-  return deadline;
+  const record = await getOrCreateStartRecord(quizStartPath(classId, quizId, studentId), duration);
+  return record.deadline;
 }
 const pastDeadline = (deadline) => Date.now() > deadline + QUIZ_GRACE_MS;
 async function quizPayload(quiz, attempt, deadline, extra = {}) {
@@ -304,8 +311,24 @@ async function handleState(req, res) {
   });
   if (Array.isArray(body.quizzes)) {
     const previousQuizzes = previous.quizzes || [];
-    const kept = new Set(body.quizzes.filter((q) => q && typeof q.id === 'string').map((q) => q.id));
-    for (const old of previousQuizzes) if (old?.id && !kept.has(old.id)) await db.delete(quizHtmlPath(old.id));
+    const previousQuizIds = new Set(previousQuizzes.map((q) => q?.id).filter(Boolean));
+    const newLegacyQuizzes = body.quizzes.filter((q) => q && typeof q.id === 'string' && !previousQuizIds.has(q.id));
+    if ((previous.classes || []).length > 0 && newLegacyQuizzes.length > 0) {
+      return reply(res, 409, { error: 'Pembuatan Kuis Arsip lama telah dinonaktifkan. Gunakan Impor Asesmen atau Builder MINOVA.' });
+    }
+    const incomingById = new Map(body.quizzes.filter((q) => q && typeof q.id === 'string').map((q) => [q.id, q]));
+    for (const old of previousQuizzes) {
+      if (!old?.id) continue;
+      const incoming = incomingById.get(old.id);
+      if (!incoming) {
+        const archived = { ...old, published: false, archivedAt: old.archivedAt || Date.now(), updatedAt: new Date().toISOString() };
+        body.quizzes.push(archived);
+        incomingById.set(old.id, archived);
+      } else if (old.archivedAt || incoming.archivedAt) {
+        incoming.archivedAt = old.archivedAt || incoming.archivedAt;
+        incoming.published = false;
+      }
+    }
     for (const quiz of body.quizzes) {
       if (!quiz || typeof quiz.id !== 'string') continue;
       if (typeof quiz.html === 'string' && quiz.html) { await db.set(quizHtmlPath(quiz.id), { html: quiz.html, updatedAt: Date.now() }); delete quiz.html; quiz.hasHtml = true; }
@@ -384,15 +407,19 @@ async function handleLogin(req, res) {
 // Quizzes a student may work on: published, and belonging to their class.
 async function handleStudentQuizzes(req, res, me) {
   const data = await state();
-  const submitted = new Set();
-  await mapBatched(data.quizzes.filter((q) => q.classId === me.classId && q.published && available(q)), async (quiz) => {
-    if (await db.get(quizAttemptPath(me.classId, quiz.id, me.studentId))) submitted.add(quiz.id);
+  const visible = data.quizzes.filter((q) => q.classId === me.classId && q.published && !q.archivedAt && available(q));
+  const quizzes = await mapBatched(visible, async (quiz) => {
+    const attempt = await db.get(quizAttemptPath(me.classId, quiz.id, me.studentId));
+    const start = attempt ? null : await db.get(quizStartPath(me.classId, quiz.id, me.studentId));
+    return {
+      id: quiz.id, title: quiz.title, duration: quiz.duration, date: quiz.date,
+      submitted: Boolean(attempt), started: Boolean(start?.deadline),
+      expired: Boolean(start?.deadline && pastDeadline(start.deadline)),
+    };
   });
   return reply(res, 200, {
     student: { name: me.name, number: me.number, className: data.classes.find((c) => c.id === me.classId)?.name || '' },
-    quizzes: data.quizzes
-      .filter((q) => q.classId === me.classId && q.published && available(q))
-      .map((q) => ({ id: q.id, title: q.title, duration: q.duration, date: q.date, submitted: submitted.has(q.id) })),
+    quizzes,
   });
 }
 
@@ -400,7 +427,7 @@ async function handleGenerateQuizToken(req, res, me, quizId) {
   if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
   if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
   const data = await state();
-  const quiz = data.quizzes.find((q) => q.id === quizId && q.published && available(q));
+  const quiz = data.quizzes.find((q) => q.id === quizId && q.published && !q.archivedAt && available(q));
   if (!quiz) return reply(res, 404, { error: 'Publikasikan kuis terlebih dahulu.' });
   const body = await readJson(req), requestedIds = Array.isArray(body.studentIds) ? [...new Set(body.studentIds.map(String))] : [String(body.studentId || '')];
   const klass = data.classes.find((c) => c.id === quiz.classId), students = klass?.students || [];
@@ -423,7 +450,7 @@ async function handleTokenQuiz(req, res, token, quizId) {
   const digest = crypto.createHash('sha256').update(token).digest('hex'), grant = await db.get(quizTokenPath(digest));
   if (!grant || grant.expiresAt < Date.now() || (quizId && grant.quizId !== quizId)) return reply(res, 401, { error: 'Token kuis tidak valid atau sudah kedaluwarsa.' });
   quizId = quizId || grant.quizId;
-  const data = await state(), quiz = data.quizzes.find((q) => q.id === quizId && q.classId === grant.classId && q.published && available(q));
+  const data = await state(), quiz = data.quizzes.find((q) => q.id === quizId && q.classId === grant.classId && q.published && !q.archivedAt && available(q));
   if (!quiz) return reply(res, 404, { error: 'Kuis tidak tersedia.' });
   const attemptPath = quizAttemptPath(grant.classId, quiz.id, grant.studentId), existing = await db.get(attemptPath);
   const deadline = await startDeadline(grant.classId, quiz.id, grant.studentId, quiz.duration);
@@ -459,16 +486,40 @@ async function handleResetQuizResults(req, res, me, quizId) {
   return reply(res, 200, { ok: true, reset: resetCount, revokedTokens: revoked.length });
 }
 
+async function handleStartStudentQuiz(req, res, me, quizId) {
+  if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
+  const data = await state();
+  const quiz = data.quizzes.find((q) =>
+    q.id === quizId && q.classId === me.classId && q.published && !q.archivedAt && available(q)
+  );
+  if (!quiz) return reply(res, 404, { error: 'Kuis tidak tersedia.' });
+  if (await db.get(quizAttemptPath(me.classId, quiz.id, me.studentId))) {
+    return reply(res, 409, { error: 'Jawaban kuis ini sudah dikirim.' });
+  }
+  const start = await getOrCreateStartRecord(quizStartPath(me.classId, quiz.id, me.studentId), quiz.duration);
+  if (pastDeadline(start.deadline)) return reply(res, 410, { error: 'Waktu kuis sudah habis.' });
+  return reply(res, 200, { started: true, startedAt: start.startedAt, deadline: start.deadline });
+}
+
 async function handleStudentQuiz(req, res, me, quizId) {
   const data = await state();
-  const quiz = data.quizzes.find((q) => q.id === quizId && q.classId === me.classId && q.published && available(q));
+  const quiz = data.quizzes.find((q) =>
+    q.id === quizId && q.classId === me.classId && q.published && !q.archivedAt && available(q)
+  );
   if (!quiz) return reply(res, 404, { error: 'Kuis tidak tersedia.' });
-  const path = quizAttemptPath(me.classId, quiz.id, me.studentId), deadline = await startDeadline(me.classId, quiz.id, me.studentId, quiz.duration);
+  const path = quizAttemptPath(me.classId, quiz.id, me.studentId);
   if (req.method === 'GET') {
-    return reply(res, 200, await quizPayload(quiz, await db.get(path), deadline));
+    const [attempt, start] = await Promise.all([
+      db.get(path), db.get(quizStartPath(me.classId, quiz.id, me.studentId)),
+    ]);
+    if (!attempt && start?.deadline && pastDeadline(start.deadline)) return reply(res, 410, { error: 'Waktu kuis sudah habis.' });
+    return reply(res, 200, await quizPayload(quiz, attempt, start?.deadline || null, { started: Boolean(start?.deadline) }));
   }
   if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
-  if (pastDeadline(deadline)) return reply(res, 410, { error: 'Waktu kuis sudah habis.' });
+  if (await db.get(path)) return reply(res, 409, { error: 'Jawaban kuis ini sudah dikirim.' });
+  const start = await db.get(quizStartPath(me.classId, quiz.id, me.studentId));
+  if (!start?.deadline) return reply(res, 409, { error: 'Timer belum dimulai. Tekan Mulai Kuis terlebih dahulu.' });
+  if (pastDeadline(start.deadline)) return reply(res, 410, { error: 'Waktu kuis sudah habis.' });
   return await saveQuizSubmission(res, await readJson(req), quiz, { classId: me.classId, studentId: me.studentId, name: me.name, number: me.number }, null);
 }
 
@@ -890,14 +941,34 @@ async function handler(req, res) {
       );
       const assessments = await mapBatched(visible, async (record) => {
         const attempt = await db.get(assessmentAttemptPath(record.id, me.studentId));
+        const start = attempt ? null : await db.get(assessmentStartPath(record.id, me.studentId));
         return {
           id: record.id, title: record.title, subject: record.subject, grade: record.grade,
           contentType: record.contentType, questionCount: record.questionCount,
           durationMinutes: record.config.duration_minutes, submitted: Boolean(attempt),
+          started: Boolean(start?.deadline),
+          expired: Boolean(start?.deadline && Date.now() > start.deadline + 30000),
           result: assessmentRuntime.studentAttempt(attempt),
         };
       });
       return reply(res, 200, { assessments });
+    }
+
+    const studentAssessmentStart = pathname.match(/^\/api\/student\/assessment\/(asm_[A-Za-z0-9-]{1,80})\/start$/);
+    if (studentAssessmentStart) {
+      if (!me || me.role !== 'student') return reply(res, 403, { error: 'Hanya murid.' });
+      if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
+      const record = await db.get(assessmentPath(studentAssessmentStart[1]));
+      if (!isCurrentAssessmentRecord(record) || record.status !== 'published' || record.classId !== me.classId ||
+          !['PRACTICE', 'EXAM'].includes(record.contentType)) return reply(res, 404, { error: 'Asesmen tidak tersedia.' });
+      if (await db.get(assessmentAttemptPath(record.id, me.studentId))) {
+        return reply(res, 409, { error: 'Jawaban asesmen ini sudah dikirim.' });
+      }
+      const start = await getOrCreateStartRecord(
+        assessmentStartPath(record.id, me.studentId), record.config.duration_minutes
+      );
+      if (Date.now() > start.deadline + 30000) return reply(res, 410, { error: 'Waktu asesmen ini telah berakhir.' });
+      return reply(res, 200, { started: true, startedAt: start.startedAt, deadline: start.deadline });
     }
 
     const studentAssessment = pathname.match(/^\/api\/student\/assessment\/(asm_[A-Za-z0-9-]{1,80})$/);
@@ -909,16 +980,10 @@ async function handler(req, res) {
       const attemptPath = assessmentAttemptPath(record.id, me.studentId);
       const existing = await db.get(attemptPath);
       if (req.method === 'GET') {
-        let start = await db.get(assessmentStartPath(record.id, me.studentId));
-        if (!start?.deadline) {
-          const now = Date.now();
-          const proposed = { startedAt: now, deadline: now + Math.max(1, Number(record.config.duration_minutes) || 30) * 60000 };
-          await db.create(assessmentStartPath(record.id, me.studentId), proposed);
-          start = await db.get(assessmentStartPath(record.id, me.studentId));
-        }
-        if (!existing && Date.now() > start.deadline + 30000) return reply(res, 410, { error: 'Waktu asesmen ini telah berakhir.' });
+        const start = await db.get(assessmentStartPath(record.id, me.studentId));
+        if (!existing && start?.deadline && Date.now() > start.deadline + 30000) return reply(res, 410, { error: 'Waktu asesmen ini telah berakhir.' });
         const projection = assessmentRecords.studentProjection(record);
-        return reply(res, 200, { assessment: projection.assessment, submitted: Boolean(existing), result: assessmentRuntime.studentAttempt(existing), deadline: start.deadline });
+        return reply(res, 200, { assessment: projection.assessment, submitted: Boolean(existing), result: assessmentRuntime.studentAttempt(existing), started: Boolean(start?.deadline), deadline: start?.deadline || null });
       }
       if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
       if (existing) return reply(res, 409, { error: 'Jawaban asesmen ini sudah dikirim.' });
@@ -1010,6 +1075,12 @@ async function handler(req, res) {
       return await handleStudentQuizzes(req, res, me);
     }
 
+    const studentQuizStart = pathname.match(/^\/api\/student\/quiz\/([\w-]{1,80})\/start$/);
+    if (studentQuizStart) {
+      if (!me || me.role !== 'student') return reply(res, 403, { error: 'Hanya murid.' });
+      return await handleStartStudentQuiz(req, res, me, studentQuizStart[1]);
+    }
+
     const studentQuiz = pathname.match(/^\/api\/student\/quiz\/([\w-]{1,80})$/);
     if (studentQuiz) {
       if (!me || me.role !== 'student') return reply(res, 403, { error: 'Hanya murid.' });
@@ -1050,6 +1121,20 @@ async function handler(req, res) {
       return html ? reply(res, 200, { id: quiz.id, html }) : reply(res, 404, { error: 'HTML kuis tidak tersedia.' });
     }
 
+    const archiveMatch = pathname.match(/^\/api\/quiz\/([\w-]{1,80})\/archive$/);
+    if (archiveMatch) {
+      if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
+      if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
+      const data = (await db.get(STATE)) || { quizzes: [] };
+      const quiz = (data.quizzes || []).find((q) => q.id === archiveMatch[1]);
+      if (!quiz) return reply(res, 404, { error: 'Kuis tidak ditemukan.' });
+      quiz.archivedAt = quiz.archivedAt || Date.now();
+      quiz.published = false;
+      quiz.updatedAt = new Date().toISOString();
+      await db.set(STATE, data);
+      return reply(res, 200, { ok: true, archivedAt: quiz.archivedAt, published: false });
+    }
+
     const markMatch = pathname.match(/^\/api\/quiz\/([\w-]{1,80})\/publish$/);
     if (markMatch) {
       if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
@@ -1058,6 +1143,7 @@ async function handler(req, res) {
       const data = (await db.get(STATE)) || {};
       const quiz = (data.quizzes || []).find((q) => q.id === markMatch[1]);
       if (!quiz) return reply(res, 404, { error: 'Kuis tidak ditemukan.' });
+      if (quiz.archivedAt && body.published === true) return reply(res, 409, { error: 'Kuis arsip tidak dapat dipublikasikan kembali.' });
       if (body.published && quizLib.isStructured(quiz)) {
         const invalid = quizLib.validateQuiz(quiz);
         if (invalid) return reply(res, 400, { error: invalid });
