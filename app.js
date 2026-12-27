@@ -2735,7 +2735,7 @@
       const assessment = JSON.parse(JSON.stringify(config));
       APP.assessmentRunner = {
         active: true, previewOnly: true, returnView: 'admin',
-        returnModal: 'modal-quiz', assessment, answers: {}, markedDoubt: [],
+        returnModal: 'modal-assessment-import', assessment, answers: {}, markedDoubt: [],
         currentIndex: 0, deadline: null, timer: null, submitting: false, submitted: false
       };
       const subject = assessment.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia';
@@ -2746,7 +2746,7 @@
       $('assessment-runner-result').classList.add('hidden');
       $('assessment-runner-content').classList.remove('hidden');
       $('assessment-runner-time-alert').classList.add('hidden');
-      closeModal('modal-quiz');
+      closeModal('modal-assessment-import');
       switchView('assessment-runner');
       renderAssessmentQuestion();
     }
