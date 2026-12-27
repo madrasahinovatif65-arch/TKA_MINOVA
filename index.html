@@ -409,34 +409,6 @@
         <!-- [AKHIR KELOMPOK 1] -->
 <!-- ================= SECTION: QUIZZES ================= -->
         <div id="section-quizzes" class="admin-section hidden">
-          <div class="card">
-            <div class="card-header">
-              <div>
-                <div class="card-title">Kuis Lama (Kompatibilitas)</div>
-                <div class="card-subtitle">Kuis terdahulu tetap tersedia untuk dikelola dan hasilnya tetap terjaga. Asesmen baru dibuat melalui alur asesmen MINOVA di bawah.</div>
-              </div>
-              <button id="btn-add-quiz-html" class="btn btn-outline btn-sm">+ Impor Kuis HTML Lama</button>
-            </div>
-
-            <div class="toolbar">
-              <select id="quiz-filter-class" class="form-control"></select>
-              <select id="quiz-filter-mode" class="form-control">
-                <option value="all">Semua Mode</option>
-                <option value="structured">Terstruktur</option>
-                <option value="html">HTML Interaktif</option>
-              </select>
-              <select id="quiz-filter-status" class="form-control">
-                <option value="all">Semua Status</option>
-                <option value="published">Dipublikasikan</option>
-                <option value="draft">Draft</option>
-              </select>
-              <input id="quiz-filter-search" type="search" class="form-control search-input" placeholder="Cari judul atau deskripsi kuis..." />
-            </div>
-
-            <div id="quizzes-grid-container" class="quiz-grid"></div>
-            <div id="quizzes-empty" class="empty-state hidden">Belum ada kuis lama.</div>
-          </div>
-
           <div class="card" style="margin-top:16px;">
             <div class="card-header">
               <div>
@@ -735,12 +707,6 @@
           </div>
           <div id="teacher-assessments-grid" class="quiz-grid"></div>
           <div id="teacher-assessments-empty" class="empty-state hidden">Belum ada asesmen untuk penugasan Anda.</div>
-          <div class="card" style="margin-top:16px;">
-            <div class="card-title">Kuis Kelas untuk Dipratinjau</div>
-            <div class="card-subtitle">Kuis dari kelas dan mata pelajaran yang menjadi penugasan Anda. Kunci jawaban hanya tampil pada pratinjau guru.</div>
-            <div id="teacher-legacy-quizzes-grid" class="quiz-grid" style="margin-top:14px;"></div>
-            <div id="teacher-legacy-quizzes-empty" class="empty-state hidden">Belum ada kuis pada penugasan kelas dan mata pelajaran Anda.</div>
-          </div>
         </section>
         <section id="teacher-section-monitoring" class="role-portal-section hidden">
           <div class="card"><div class="card-title">Monitoring Pengerjaan</div><div class="card-subtitle">Pantau status pengumpulan dan buka rekap hasil pengerjaan asesmen yang menjadi penugasan Anda.</div><div id="teacher-monitoring-grid" class="quiz-grid" style="margin-top:14px;"></div><div id="teacher-monitoring-empty" class="empty-state hidden">Belum ada asesmen untuk dimonitor.</div></div>
@@ -825,7 +791,7 @@
           <div id="student-material-viewer" class="card material-viewer hidden"><div class="card-title"></div><iframe sandbox="" title="Isi materi"></iframe></div>
         </section>
         <section id="student-section-quizzes" class="role-portal-section hidden">
-          <div class="card" style="margin-bottom:16px;"><div class="card-title">Kuis dan Asesmen Kelas Anda</div><div class="card-subtitle">Kerjakan kegiatan yang telah dipublikasikan oleh guru.</div><div class="form-hint" style="margin-top:8px;">Asesmen MINOVA memakai layar satu soal per halaman. Kuis HTML kompatibilitas dikelola terpisah; timer setiap murid hanya mulai saat murid itu sendiri menekan Mulai.</div></div>
+          <div class="card" style="margin-bottom:16px;"><div class="card-title">Kuis dan Asesmen Kelas Anda</div><div class="card-subtitle">Kerjakan kegiatan yang telah dipublikasikan oleh guru.</div><div class="form-hint" style="margin-top:8px;">Asesmen memakai layar satu soal per halaman. Timer setiap murid hanya mulai saat murid itu sendiri menekan Mulai.</div></div>
           <div id="student-quizzes-grid" class="quiz-grid"></div>
           <div id="student-quizzes-empty" class="empty-state hidden">Belum ada kuis atau asesmen yang dipublikasikan untuk kelas Anda saat ini.</div>
         </section>
@@ -1327,110 +1293,59 @@
     </div>
   </div>
 
-  <!-- Modal Builder Kuis (Structured & HTML) -->
-  <div id="modal-quiz" class="modal-overlay hidden">
+  <!-- Modal Impor HTML Asesmen MINOVA -->
+  <div id="modal-assessment-import" class="modal-overlay hidden">
     <div class="modal-box modal-lg">
       <div class="modal-head">
-        <h3 id="modal-quiz-title">Impor Konten HTML</h3>
-        <button class="btn-icon" data-close-modal="modal-quiz">&times;</button>
+        <div><h3>Impor HTML Asesmen MINOVA</h3><p class="form-hint">Impor hanya menerima HTML dengan metadata asesmen MINOVA schema 1.1. Hasil impor disimpan sebagai Draft.</p></div>
+        <button type="button" class="btn-icon" data-close-modal="modal-assessment-import" aria-label="Tutup impor">&times;</button>
       </div>
-      <form id="form-quiz" style="display:flex; flex-direction:column; min-height:0; flex:1;">
-        <div class="modal-body">
-          <input type="hidden" id="quiz-edit-id" />
-          <input type="hidden" id="quiz-form-mode" value="structured" />
-
-          <div class="form-row-3">
-            <div class="form-group">
-              <label for="quiz-form-title">Judul Kuis</label>
-              <input id="quiz-form-title" type="text" class="form-control" placeholder="Contoh: Evaluasi Bab 1" required />
-            </div>
-            <div class="form-group">
-              <label for="quiz-form-class">Target Kelas</label>
-              <select id="quiz-form-class" class="form-control" required></select>
-            </div>
-            <div class="form-group">
-              <label for="quiz-form-duration">Durasi (Menit)</label>
-              <input id="quiz-form-duration" type="number" min="1" max="240" value="30" class="form-control" required />
-            </div>
+      <div class="modal-body">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="quiz-form-class">Kelas Tujuan</label>
+            <select id="quiz-form-class" class="form-control" required></select>
           </div>
-
-          <div class="form-row">
-            <div class="form-group">
-              <label for="quiz-form-status">Status Publikasi</label>
-              <select id="quiz-form-status" class="form-control">
-                <option value="published">Published (Tersedia untuk Murid)</option>
-                <option value="draft">Draft (Disembunyikan)</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="quiz-form-description">Deskripsi / Petunjuk Pengerjaan</label>
-              <input id="quiz-form-description" type="text" class="form-control" placeholder="Petunjuk singkat untuk murid" />
-            </div>
-          </div>
-
-          <!-- Area Structured Builder -->
-          <div id="quiz-builder-structured">
-            <div class="card-header" style="margin-top:6px; padding-top:12px; border-top:1px solid var(--border);">
-              <div>
-                <div class="card-title" style="font-size:14.5px;">Daftar Pertanyaan</div>
-                <div class="card-subtitle">Editor untuk memperbaiki kuis terstruktur yang sudah ada. Asesmen baru TKA MINOVA dibuat melalui Builder (PG, PGK, Kategori).</div>
-              </div>
-              <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <button type="button" class="btn btn-soft btn-xs" data-add-q="multiple_choice">+ PG</button>
-                <button type="button" class="btn btn-soft btn-xs" data-add-q="multiple_select">+ PGK</button>
-                <button type="button" class="btn btn-soft btn-xs" data-add-q="short_answer">+ Isian Singkat</button>
-              </div>
-            </div>
-            <div id="quiz-questions-container"></div>
-          </div>
-
-          <!-- Area HTML Builder -->
-          <div id="quiz-builder-html" class="hidden" style="margin-top:6px; padding-top:12px; border-top:1px solid var(--border);">
-            <div class="card-header">
-              <div>
-                <div class="card-title" style="font-size:14.5px;">Impor Asesmen TKA MINOVA / HTML Kompatibilitas</div>
-                <div class="card-subtitle">HTML standar MINOVA diperiksa dengan model asesmen resmi. HTML interaktif kompatibilitas tetap dikelola di menu Manajemen Kuis.</div>
-              </div>
-              <button type="button" id="btn-preview-html-inline" class="btn btn-outline btn-xs">Lihat HTML Asli</button>
-            </div>
-            <div class="form-group">
-              <label for="quiz-form-html-file">Muat dari File (.html)</label>
-              <input id="quiz-form-html-file" type="file" accept=".html,.htm,text/html" class="form-control" style="padding:7px 10px;" />
-              <div class="form-hint">Opsional — file dimuat ke editor di bawah (maks 900 KB).</div>
-            </div>
-            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:10px 0;">
-              <button type="button" id="btn-inspect-html-assessment" class="btn btn-primary btn-sm">Periksa Struktur &amp; Kunci</button>
-              <span class="form-hint">Pemeriksaan hanya untuk admin; file tidak dijalankan atau disimpan oleh fitur ini.</span>
-            </div>
-            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:8px 0 12px;">
-              <button type="button" id="btn-preview-assessment-runner" class="btn btn-outline btn-sm" disabled>Pratinjau Soal + Kunci (Admin)</button>
-              <span class="form-hint">Aktif setelah status VALID. Memakai layar asesmen MINOVA: satu soal per layar, daftar nomor, pilihan jawaban, dan tanda ragu.</span>
-            </div>
-            <p class="form-hint" style="margin:0 0 10px;">Kriteria schema 1.1: PG tepat 4 opsi dan 1 kunci; PGK tepat 3 opsi dan 2–3 kunci; Kategori tepat 3 pernyataan dengan label Benar/Salah atau Sesuai/Tidak Sesuai.</p>
-            <pre id="html-assessment-inspection" class="hidden" style="white-space:pre-wrap; overflow-wrap:anywhere; max-height:340px; overflow:auto; padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-muted); font:12px/1.55 ui-monospace,monospace;"></pre>
-            <div class="form-group" style="margin-top:12px;">
-              <label style="display:flex; gap:8px; align-items:flex-start; font-weight:500;">
-                <input id="html-assessment-reviewed" type="checkbox" style="margin-top:3px;" />
-                <span>Saya sudah memeriksa isi soal, opsi, metadata, dan kunci jawaban. Impor sebagai Draft.</span>
-              </label>
-            </div>
-            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:8px 0 12px;">
-              <button type="button" id="btn-import-html-assessment" class="btn btn-primary btn-sm">Impor Asesmen ke MINOVA</button>
-              <span class="form-hint">Hanya admin. Asesmen tetap Draft dan belum terlihat oleh murid.</span>
-            </div>
-            <pre id="html-assessment-import-result" class="hidden" style="white-space:pre-wrap; overflow-wrap:anywhere; max-height:240px; overflow:auto; padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-muted); font:12px/1.55 ui-monospace,monospace;"></pre>
-            <p class="form-hint">Catatan: Simpan Kuis di bagian bawah membuat kuis HTML kompatibilitas. Untuk file TKA schema 1.1, gunakan Impor Asesmen ke MINOVA agar kunci dan analisis dikelola dengan standar MINOVA.</p>
-            <div class="form-group">
-              <label for="quiz-form-html">Konten HTML</label>
-              <textarea id="quiz-form-html" class="form-control mono" rows="12" placeholder="<!DOCTYPE html>..."></textarea>
-            </div>
+          <div class="form-group">
+            <label for="quiz-form-title">Nama Berkas (opsional)</label>
+            <input id="quiz-form-title" type="text" class="form-control" placeholder="Nama berkas HTML" />
           </div>
         </div>
-        <div class="modal-foot">
-          <button type="button" class="btn btn-outline" data-close-modal="modal-quiz">Batal</button>
-          <button type="submit" class="btn btn-primary">Simpan Konten HTML</button>
+        <div class="form-group">
+          <label for="quiz-form-html-file">Muat dari File (.html)</label>
+          <input id="quiz-form-html-file" type="file" accept=".html,.htm,text/html" class="form-control" style="padding:7px 10px;" />
+          <div class="form-hint">Ukuran maksimal 900 KB. File diperiksa sebagai data, tidak dijalankan.</div>
         </div>
-      </form>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:10px 0;">
+          <button type="button" id="btn-inspect-html-assessment" class="btn btn-primary btn-sm">Periksa Struktur &amp; Kunci</button>
+          <button type="button" id="btn-preview-html-inline" class="btn btn-outline btn-sm">Lihat HTML Asli</button>
+          <span class="form-hint">Periksa metadata, isi soal, opsi, dan kunci sebelum impor.</span>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:8px 0 12px;">
+          <button type="button" id="btn-preview-assessment-runner" class="btn btn-outline btn-sm" disabled>Pratinjau Soal + Kunci</button>
+          <span class="form-hint">Aktif setelah status VALID. Pratinjau tidak menyimpan jawaban dan tidak menjalankan timer.</span>
+        </div>
+        <p class="form-hint" style="margin:0 0 10px;">Schema 1.1: PG tepat 4 opsi dan 1 kunci; PGK tepat 3 opsi dan 2–3 kunci; Kategori tepat 3 pernyataan.</p>
+        <pre id="html-assessment-inspection" class="hidden" style="white-space:pre-wrap; overflow-wrap:anywhere; max-height:340px; overflow:auto; padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-muted); font:12px/1.55 ui-monospace,monospace;"></pre>
+        <div class="form-group" style="margin-top:12px;">
+          <label style="display:flex; gap:8px; align-items:flex-start; font-weight:500;">
+            <input id="html-assessment-reviewed" type="checkbox" style="margin-top:3px;" />
+            <span>Saya sudah memeriksa isi soal, opsi, metadata, dan kunci jawaban. Impor sebagai Draft.</span>
+          </label>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:8px 0 12px;">
+          <button type="button" id="btn-import-html-assessment" class="btn btn-primary btn-sm">Impor Asesmen ke MINOVA</button>
+          <span class="form-hint">Asesmen tetap Draft dan belum terlihat oleh murid.</span>
+        </div>
+        <pre id="html-assessment-import-result" class="hidden" style="white-space:pre-wrap; overflow-wrap:anywhere; max-height:240px; overflow:auto; padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-muted); font:12px/1.55 ui-monospace,monospace;"></pre>
+        <div class="form-group">
+          <label for="quiz-form-html">Konten HTML</label>
+          <textarea id="quiz-form-html" class="form-control mono" rows="12" placeholder="<!DOCTYPE html>..."></textarea>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-outline" data-close-modal="modal-assessment-import">Tutup</button>
+      </div>
     </div>
   </div>
 
