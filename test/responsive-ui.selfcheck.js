@@ -46,3 +46,15 @@ for (const selector of [
   'scroll-margin-top: 100px', '.category-matrix td label'
 ]) assert.ok(css.includes(selector), 'assessment runner touch/status style missing: ' + selector);
 console.log('self-check passed: assessment runner question navigation, doubt flags, local draft, and touch targets');
+
+assert.ok(html.includes('id="btn-preview-assessment-runner"'), 'admin must provide a dedicated student-renderer preview after parsing');
+assert.ok(html.includes('Lihat HTML Asli'), 'raw source preview must be distinguished from the MINOVA assessment preview');
+assert.ok(html.includes('PGK tepat 3 opsi dan 2–3 kunci'), 'admin helper text must describe schema 1.1 MCMA constraints');
+assert.ok(app.includes('function previewInspectedHtmlAssessment()'), 'admin preview must use the parsed safe assessment config');
+assert.ok(app.includes("$('btn-preview-assessment-runner').addEventListener('click', previewInspectedHtmlAssessment)"), 'admin preview action must be wired');
+assert.ok(app.includes('previewOnly: true') && app.includes('state.previewOnly || idx !== assessment.questions.length - 1'), 'preview must be interactive without allowing submission');
+assert.ok(app.includes('if (state.previewOnly || !state.assessment?.id) return;'), 'preview answers and doubt flags must not persist as student drafts');
+assert.ok(app.includes("switchView(state.returnView || 'admin')"), 'closing preview must return to the admin editor');
+assert.ok(app.includes('data-start-student-assessment') && app.includes('handleStartStudentAssessment'), 'published MINOVA assessment cards must open the new runner');
+assert.ok(app.includes('Kuis Arsip'), 'legacy quiz cards must be distinguishable from MINOVA assessment cards');
+console.log('self-check passed: HTML import -> parsed interactive preview -> MINOVA student runner routing');
