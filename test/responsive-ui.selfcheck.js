@@ -66,11 +66,16 @@ assert.ok(app.includes("closeModal('modal-quiz');\n      switchView('assessment-
 assert.ok(app.includes("if (state.returnModal) openModal(state.returnModal);"), 'returning from preview must reopen the HTML editor modal');
 console.log('self-check passed: HTML editor modal closes for preview and reopens on return');
 
-assert.ok(app.includes('archiveQuiz(quizId)') && app.includes('ApiClient.archiveQuiz(quizId)'), 'legacy quiz removal must use the server archive flow');
-assert.ok(app.includes('Simpan Kuis Arsip (Nonaktif)') && app.includes('Penyimpanan Kuis Arsip lama dinonaktifkan'), 'legacy quiz creation must be disabled in the admin UI');
+assert.ok(app.includes('ApiClient.deleteQuiz(quizId)') && app.includes("method: 'DELETE'"), 'admin must permanently delete a quiz through a protected server route');
+assert.ok(app.includes('function saveQuiz(e)') && app.includes('Simpan Perubahan Kuis'), 'admin must be able to edit and save existing quizzes');
+assert.ok(app.includes('ApiClient.getQuizPreview(quizId)') && app.includes('Pratinjau + Kunci'), 'admin quiz preview must present a dedicated answer-key panel');
+assert.ok(app.includes('ApiClient.getAssessmentDetail(id)') && app.includes('data-teacher-preview'), 'teacher must be able to preview assigned saved assessments with answer keys');
+assert.ok(app.includes('showAnswerKey: true') && app.includes('assessment-runner-answer-key'), 'answer keys are only rendered in authorized preview mode');
+assert.ok(!app.includes('archiveQuiz(quizId)') && !app.includes('archivedAt'), 'the quiz management UI must not keep an archive schema');
+assert.ok(app.includes('getTeacherQuizzes()') && app.includes('teacher-legacy-quizzes-grid') && app.includes('data-teacher-preview-quiz'),
+  'teacher must have a class/subject-scoped menu to preview legacy quiz answers');
 assert.ok(app.includes('ApiClient.startStudentQuiz(quizId)') && app.includes('ApiClient.startStudentAssessment(id)'), 'both student runners must start their own server-side timers explicitly');
 assert.ok(app.includes('const serverDeadline = Number(cfg.expiresAt)') && app.includes('Batas waktu dari server tidak tersedia'), 'legacy quiz runner must use the server deadline and cannot invent a local one');
 assert.ok(app.includes('waktu mulai murid lain tidak mengurangi waktu Anda'), 'student start confirmation must explain individual timer behavior');
-assert.ok(app.includes('studentPortalRefreshTimer') && app.includes('}, 30000);'), 'student portal must refresh published/archive changes periodically outside active runners');
-assert.ok(app.includes('statusLabel = archived ?') && app.includes('Riwayat Hasil'), 'admin archive list must preserve a dedicated history action');
-console.log('self-check passed: legacy archive lifecycle and per-student server-owned timers');
+assert.ok(app.includes('studentPortalRefreshTimer') && app.includes('}, 30000);'), 'student portal refreshes periodically outside active runners');
+console.log('self-check passed: direct quiz management, protected answer-key previews, and per-student server-owned timers');

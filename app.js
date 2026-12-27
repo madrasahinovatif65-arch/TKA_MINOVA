@@ -19,7 +19,7 @@
       sessions: 'Absensi Pertemuan',
       grades: 'Buku Nilai Murid',
       quizzes: 'Manajemen Asesmen',
-      attempts: 'Riwayat Kuis Arsip',
+      attempts: 'Riwayat Kuis',
       teachers: 'Manajemen Akun Guru Mapel',
       'assessment-results': 'Hasil & Analisis Asesmen MINOVA',
       live: 'Manajemen Live Session (6 Digit)'
@@ -71,6 +71,7 @@
       teachers: [],
       teacherProfile: null,
       teacherAssessments: [],
+      teacherLegacyQuizzes: [],
       teacherClasses: [],
       teacherAttendanceSessions: [],
       selectedTeacherAttendanceId: null,
@@ -382,6 +383,7 @@
       importHtmlAssessment(html, classId, reviewed) { return this.request('/assessments/import', { method: 'POST', body: { html, classId, reviewed } }); },
       createAssessment(config, classId, reviewed) { return this.request('/assessments', { method: 'POST', body: { config, classId, reviewed } }); },
       listHtmlAssessments() { return this.request('/assessments'); },
+      getTeacherQuizzes() { return this.request('/teacher/quizzes'); },
       getTeacherClasses() { return this.request('/teacher/classes'); },
       getTeacherAttendanceSessions() { return this.request('/teacher/attendance/sessions'); },
       createTeacherAttendanceSession(payload) { return this.request('/teacher/attendance/sessions', { method: 'POST', body: payload }); },
@@ -401,7 +403,6 @@
       setPublished(quizId, published) {
         return this.request(`/quiz/${encodeURIComponent(quizId)}/publish`, { method: 'POST', body: { published } });
       },
-      archiveQuiz(quizId) { return this.request(`/quiz/${encodeURIComponent(quizId)}/archive`, { method: 'POST', body: {} }); },
       resetQuizResults(quizId) {
         return this.request(`/quiz/${encodeURIComponent(quizId)}/reset-results`, { method: 'POST' });
       },
@@ -418,6 +419,9 @@
 
       // --- Hasil Pengerjaan Kuis (Admin) ---
       listQuizAttempts(quizId) { return this.request(`/quiz-attempts?quizId=${encodeURIComponent(quizId)}`); },
+      deleteQuiz(quizId) { return this.request(`/quiz/${encodeURIComponent(quizId)}`, { method: 'DELETE' }); },
+      getQuizPreview(quizId) { return this.request(`/quiz/${encodeURIComponent(quizId)}/preview`); },
+      getAssessmentDetail(id) { return this.request(`/assessments/${encodeURIComponent(id)}`); },
 
       // --- Portal Kuis Murid ---
       getStudentQuizzes() { return this.request('/student/quizzes'); },
@@ -626,8 +630,7 @@
         title: String(q.title || 'Kuis Tanpa Judul'),
         description: String(q.description || ''),
         mode: structured ? 'structured' : 'html',
-        archivedAt: q.archivedAt ? Number(q.archivedAt) || q.archivedAt : null,
-        status: q.archivedAt ? 'archived' : (q.published ? 'published' : 'draft'),
+        status: q.published ? 'published' : 'draft',
         durationMinutes: Math.max(1, Number(q.duration ?? q.durationMinutes ?? 30)),
         date: q.date || '',
         questions,
@@ -725,8 +728,7 @@
         const out = {
           id: q.id, classId: q.classId, title: q.title, description: q.description,
           date: q.date || todayISO(), duration: q.durationMinutes,
-          published: q.status === 'published' && !q.archivedAt,
-          archivedAt: q.archivedAt || null,
+          published: q.status === 'published',
           createdAt: q.createdAt, updatedAt: q.updatedAt
         };
         if (q.mode === 'structured') {
@@ -2008,15 +2010,10 @@
 
       const list = APP.data.quizzes
         .filter((q) => {
-          const archived = Boolean(q.archivedAt || q.status === 'archived');
           if (fClass !== 'all' && q.classId !== fClass) return false;
           if (fMode !== 'all' && q.mode !== fMode) return false;
-          if (fStatus === 'archived' && !archived) return false;
-          if (fStatus !== 'all' && fStatus !== 'archived' && (archived || q.status !== fStatus)) return false;
-          if (fSearch) {
-            const hay = `${q.title} ${q.description}`.toLowerCase();
-            if (!hay.includes(fSearch)) return false;
-          }
+          if (fStatus !== 'all' && q.status !== fStatus) return false;
+          if (fSearch && !(`${q.title} ${q.description}`.toLowerCase().includes(fSearch))) return false;
           return true;
         })
         .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
@@ -2032,16 +2029,15 @@
       emptyEl.classList.add('hidden');
       grid.innerHTML = list.map((q) => {
         const cls = getClassById(q.classId);
-        const archived = Boolean(q.archivedAt || q.status === 'archived');
-        const statusLabel = archived ? 'Diarsipkan · riwayat tersimpan' : (q.status === 'draft' ? 'Draft Legacy' : 'Kuis Arsip Aktif');
-        const statusClass = archived ? 'badge-muted' : (q.status === 'draft' ? 'badge-warning' : 'badge-info');
+        const isDraft = q.status === 'draft';
         const qCount = q.mode === 'structured' ? (q.questions?.length || 0) : 0;
         return `
-          <article class="quiz-card ${archived ? 'draft' : ''}">
+          <article class="quiz-card ${isDraft ? 'draft' : ''}">
             <div style="display:flex; justify-content:space-between; align-items:start; gap:8px;">
               <div style="display:flex; gap:5px; flex-wrap:wrap;">
-                <span class="badge badge-primary">Kuis Arsip</span>
-                <span class="badge ${statusClass}">${statusLabel}</span>
+                <span class="badge badge-primary">Kuis</span>
+                <span class="badge ${isDraft ? 'badge-warning' : 'badge-success'}">${isDraft ? 'Draft' : 'Terbit'}</span>
+                <span class="badge ${q.mode === 'html' ? 'badge-info' : 'badge-muted'}">${q.mode === 'html' ? 'HTML' : 'Terstruktur'}</span>
               </div>
               <span class="mono" style="font-size:11px; color:var(--text-muted);" title="${esc(q.id)}">${esc(q.id.slice(0, 8))}…</span>
             </div>
@@ -2055,16 +2051,20 @@
               ${q.mode === 'structured' ? `<span><strong>Soal:</strong> ${qCount} butir</span>` : `<span><strong>HTML:</strong> ${q.hasHtml ? 'tersimpan' : 'belum ada'}</span>`}
             </div>
             <div class="quiz-card-actions">
-              ${q.mode === 'html' ? `<button class="btn btn-soft btn-xs" data-preview-quiz="${esc(q.id)}">Pratinjau</button>` : ''}
+              <button class="btn btn-outline btn-xs" data-edit-quiz="${esc(q.id)}">Edit</button>
+              <button class="btn btn-soft btn-xs" data-preview-quiz="${esc(q.id)}">Pratinjau + Kunci</button>
+              <button class="btn ${isDraft ? 'btn-primary' : 'btn-outline'} btn-xs" data-toggle-publish="${esc(q.id)}">${isDraft ? 'Publikasikan' : 'Sembunyikan'}</button>
+              <button class="btn btn-soft btn-xs" data-open-tokens="${esc(q.id)}">Token</button>
               <button class="btn btn-outline btn-xs" data-open-attempts="${esc(q.id)}">Riwayat Hasil</button>
-              ${archived ? '' : `<button class="btn btn-danger btn-xs" data-delete-quiz="${esc(q.id)}" style="margin-left:auto;">Arsipkan</button>`}
+              <button class="btn btn-outline btn-xs" data-reset-quiz="${esc(q.id)}">Reset Hasil</button>
+              <button class="btn btn-danger btn-xs" data-delete-quiz="${esc(q.id)}" style="margin-left:auto;">Hapus</button>
             </div>
           </article>
         `;
       }).join('');
     }
 
-        function populateQuizSelects() {
+            function populateQuizSelects() {
       const attSel = $('attempt-quiz-select');
       if (attSel) {
         const prev = attSel.value;
@@ -2081,7 +2081,7 @@
       const liveSel = $('live-quiz-select');
       if (liveSel) {
         const prev = liveSel.value;
-        const eligible = APP.data.quizzes.filter((q) => !q.archivedAt && q.mode === 'html' && q.status === 'published' && q.hasHtml);
+        const eligible = APP.data.quizzes.filter((q) => q.mode === 'html' && q.status === 'published' && q.hasHtml);
         if (eligible.length === 0) {
           liveSel.innerHTML = '<option value="">-- Belum ada kuis HTML published --</option>';
         } else {
@@ -2110,13 +2110,13 @@
       const resolvedMode = editing ? editing.mode : mode;
 
       $('modal-quiz-title').textContent = editing
-        ? `Edit Kuis Arsip (${resolvedMode === 'html' ? 'HTML Interaktif' : 'Terstruktur'})`
-        : 'Impor Konten HTML';
+        ? `Edit Kuis (${resolvedMode === 'html' ? 'HTML' : 'Terstruktur'})`
+        : 'Impor Kuis HTML';
       const legacySubmitButton = $('form-quiz').querySelector('button[type="submit"]');
       if (legacySubmitButton) {
-        legacySubmitButton.disabled = true;
-        legacySubmitButton.textContent = 'Simpan Kuis Arsip (Nonaktif)';
-        legacySubmitButton.title = 'Untuk asesmen baru, gunakan Impor Asesmen ke MINOVA.';
+        legacySubmitButton.disabled = false;
+        legacySubmitButton.textContent = editing ? 'Simpan Perubahan Kuis' : 'Simpan Kuis';
+        legacySubmitButton.title = editing ? 'Simpan perubahan kuis ke draf admin.' : 'Simpan kuis HTML kompatibilitas.';
       }
       $('quiz-edit-id').value = editing ? editing.id : '';
       $('quiz-form-mode').value = resolvedMode;
@@ -2272,37 +2272,148 @@
 
     function saveQuiz(e) {
       e.preventDefault();
-      showToast('Penyimpanan Kuis Arsip lama dinonaktifkan. Gunakan Impor Asesmen ke MINOVA agar timer, nilai, dan analisis tercatat pada alur yang benar.', 'warning', 5200);
+      const editId = $('quiz-edit-id').value.trim();
+      const mode = $('quiz-form-mode').value === 'html' ? 'html' : 'structured';
+      const title = $('quiz-form-title').value.trim();
+      const classId = $('quiz-form-class').value;
+      const durationMinutes = Math.max(1, Number($('quiz-form-duration').value || 30));
+      const status = $('quiz-form-status').value === 'draft' ? 'draft' : 'published';
+      const description = $('quiz-form-description').value.trim();
+      const htmlContent = $('quiz-form-html').value;
+
+      if (!title || !classId) {
+        showToast('Judul kuis dan target kelas wajib diisi.', 'warning');
+        return;
+      }
+
+      if (mode === 'structured') {
+        if (APP.draftQuestions.length === 0) {
+          showToast('Tambahkan minimal satu pertanyaan pada kuis terstruktur.', 'warning');
+          return;
+        }
+        for (let i = 0; i < APP.draftQuestions.length; i += 1) {
+          const q = APP.draftQuestions[i];
+          if (!q.prompt.trim()) {
+            showToast(`Pertanyaan Soal ${i + 1} masih kosong.`, 'warning');
+            return;
+          }
+          if (q.prompt.length > 2000) {
+            showToast(`Pertanyaan Soal ${i + 1} maksimal 2000 karakter.`, 'warning');
+            return;
+          }
+          if (!(q.points >= 1 && q.points <= 100)) {
+            showToast(`Poin Soal ${i + 1} harus 1–100.`, 'warning');
+            return;
+          }
+          if (q.type === 'multiple_choice' && (q.options.length < 2 || q.options.length > 8)) {
+            showToast(`Soal ${i + 1} (PG) butuh 2–8 opsi.`, 'warning');
+            return;
+          }
+          if (q.type === 'multiple_choice' && q.options.some((o) => !o.trim())) {
+            showToast(`Lengkapi seluruh opsi pada Soal ${i + 1} (PG).`, 'warning');
+            return;
+          }
+          if (q.type === 'multiple_select') {
+            if (q.options.length < 2 || q.options.length > 8) {
+              showToast(`Soal ${i + 1} (PGK) butuh 2–8 opsi.`, 'warning');
+              return;
+            }
+            if (q.options.some((o) => !o.trim())) {
+              showToast(`Lengkapi seluruh opsi pada Soal ${i + 1} (PGK).`, 'warning');
+              return;
+            }
+            if (!q.correctIndices || q.correctIndices.length === 0) {
+              showToast(`Pilih minimal satu kunci jawaban benar pada Soal ${i + 1} (PGK).`, 'warning');
+              return;
+            }
+          }
+          if (q.type === 'short_answer' && (!q.acceptedAnswers || q.acceptedAnswers.filter((a) => a.trim()).length === 0)) {
+            showToast(`Isi minimal satu kunci jawaban pada Soal ${i + 1} (Isian Singkat).`, 'warning');
+            return;
+          }
+          if (q.type === 'matching' && q.pairs.some((p) => !p.left.trim() || !p.right.trim())) {
+            showToast(`Lengkapi seluruh pasangan pada Soal ${i + 1} (Menjodohkan).`, 'warning');
+            return;
+          }
+        }
+      } else {
+        if (!htmlContent.trim() && !(editId && getQuizById(editId)?.hasHtml)) {
+          showToast('Kode HTML kuis tidak boleh kosong.', 'warning');
+          return;
+        }
+      }
+
+      const nowIso = new Date().toISOString();
+      const payloadQuestions = mode === 'structured'
+        ? APP.draftQuestions.map((q) => ({
+            ...q,
+            acceptedAnswers: q.type === 'short_answer' ? q.acceptedAnswers.map((a) => a.trim()).filter(Boolean) : undefined
+          }))
+        : [];
+
+      if (editId) {
+        const target = getQuizById(editId);
+        if (target) {
+          target.title = title;
+          target.classId = classId;
+          target.durationMinutes = durationMinutes;
+          target.status = status;
+          target.description = description;
+          target.mode = mode;
+          target.questions = payloadQuestions;
+          target.htmlContent = mode === 'html' ? htmlContent : '';
+          if (mode === 'html' && htmlContent.trim()) target.hasHtml = true;
+          target.updatedAt = nowIso;
+          showToast('Kuis diperbarui. Jangan lupa Simpan ke Server.', 'success');
+        }
+      } else {
+        APP.data.quizzes.push({
+          id: uid(''),
+          classId,
+          title,
+          description,
+          mode,
+          status,
+          durationMinutes,
+          date: todayISO(),
+          questions: payloadQuestions,
+          htmlContent: mode === 'html' ? htmlContent : '',
+          hasHtml: mode === 'html' && Boolean(htmlContent.trim()),
+          createdAt: nowIso,
+          updatedAt: nowIso
+        });
+        showToast('Kuis baru berhasil dibuat. Jangan lupa Simpan ke Server.', 'success');
+      }
+
+      closeModal('modal-quiz');
+      markDirty();
+      renderAllAdmin();
     }
 
         function deleteQuiz(quizId) {
       const quiz = getQuizById(quizId);
-      if (!quiz || quiz.archivedAt) return;
+      if (!quiz) return;
       confirmAction(
-        'Arsipkan Kuis Arsip?',
-        `Arsipkan "${quiz.title}"? Kartu pengerjaan murid akan ditutup. Jawaban, nilai, HTML sumber, dan riwayat admin tetap disimpan.`,
+        'Hapus Kuis Secara Permanen?',
+        `Hapus "${quiz.title}"? Penghapusan ini juga menghapus jawaban, token, timer, dan nilai yang terkait. Tindakan ini tidak dapat dibatalkan.`,
         async () => {
           try {
-            const result = await ApiClient.archiveQuiz(quizId);
-            quiz.archivedAt = Number(result.archivedAt || result.quiz?.archivedAt) || Date.now();
-            quiz.status = 'archived';
-            quiz.updatedAt = new Date().toISOString();
-            renderQuizzes();
-            populateQuizSelects();
-            renderOverview();
-            showToast(`"${quiz.title}" diarsipkan. Riwayat pengerjaan tetap tersimpan.`, 'success', 4200);
+            if (APP.isDirty && !(await saveAdminState(true))) return;
+            await ApiClient.deleteQuiz(quizId);
+            await loadAdminState(true);
+            showToast(`Kuis "${quiz.title}" dan seluruh data terkait berhasil dihapus.`, 'success', 4500);
           } catch (err) {
-            showToast(`Gagal mengarsipkan kuis: ${err.message}`, 'error');
+            showToast(`Gagal menghapus kuis: ${err.message}`, 'error');
           }
         },
-        'Arsipkan'
+        'Hapus Permanen'
       );
     }
 
-        async function toggleQuizPublished(quizId) {
+            async function toggleQuizPublished(quizId) {
       const quiz = getQuizById(quizId);
       if (!quiz) return;
-      if (quiz.archivedAt || quiz.status === 'archived') return showToast('Kuis arsip tidak dapat dipublikasikan kembali. Buat asesmen baru melalui Builder MINOVA.', 'warning');
+
       const next = quiz.status !== 'published';
       try {
         if (APP.isDirty && !(await saveAdminState(true))) return;
@@ -2330,18 +2441,120 @@
       }, 'Reset Hasil');
     }
 
+    function legacyQuizAnswerLabel(question) {
+      const options = Array.isArray(question.options) ? question.options : [];
+      if (question.type === 'mcq' || question.type === 'multiple_choice' || question.type === 'multi' || question.type === 'multiple_select') {
+        const ids = Array.isArray(question.correct) ? question.correct : [];
+        return ids.map((id) => options.find((option) => option.id === id)?.text || id).join('; ') || 'Kunci belum diisi';
+      }
+      if (question.type === 'short' || question.type === 'short_answer') {
+        return (question.accepted || question.acceptedAnswers || []).join(' / ') || 'Kunci belum diisi';
+      }
+      if (question.type === 'essay') return 'Dinilai oleh guru.';
+      return 'Periksa kunci pada sumber soal.';
+    }
+
+    function renderLegacyQuizAnswerPreview(questions) {
+      if (!Array.isArray(questions) || !questions.length) {
+        return '<div class="alert alert-info">Kunci jawaban terstruktur tidak tersedia untuk kuis ini.</div>';
+      }
+      return '<div class="answer-preview-list">' + questions.map((question, index) =>
+        '<article class="answer-preview-item"><strong>Soal ' + (index + 1) + '</strong><p>' +
+        esc(question.prompt || question.question || '') + '</p><div class="answer-preview-key"><strong>Kunci jawaban:</strong> ' +
+        esc(legacyQuizAnswerLabel(question)) + '</div></article>'
+      ).join('') + '</div>';
+    }
+
     async function previewExistingQuiz(quizId) {
-      const quiz = getQuizById(quizId);
-      if (!quiz) return;
       try {
-        const res = await ApiClient.getQuizHtml(quizId);
-        previewHtmlString(`Pratinjau — ${quiz.title}`, res.html || '');
+        const result = await ApiClient.getQuizPreview(quizId);
+        const quiz = result.quiz || {};
+        $('modal-preview-title').textContent = 'Pratinjau + Kunci Jawaban — ' + (quiz.title || 'Kuis');
+        const frame = $('preview-html-frame');
+        const answerPanel = $('preview-answer-key-panel');
+        const answerContent = $('preview-answer-key-content');
+        frame.srcdoc = result.html || '';
+        frame.classList.toggle('hidden', !result.html);
+        answerPanel.classList.remove('hidden');
+        if (quiz.mode === 'structured') {
+          answerContent.innerHTML = renderLegacyQuizAnswerPreview(result.questions);
+        } else if (result.assessmentConfig?.questions?.length) {
+          answerContent.innerHTML = renderAssessmentAnswerKeyPreview(result.assessmentConfig);
+        } else {
+          answerContent.innerHTML = '<div class="alert alert-info">File HTML dapat dipratinjau, tetapi tidak menyediakan metadata kunci jawaban terstruktur yang dapat dibaca MINOVA.</div>';
+        }
+        openModal('modal-preview-html');
       } catch (err) {
-        showToast(`Gagal memuat HTML kuis: ${err.message}`, 'error');
+        showToast(`Gagal memuat pratinjau kuis: ${err.message}`, 'error');
       }
     }
 
-    async function importUploadedHtmlAssessment() {
+    async function previewSavedAssessment(id, returnView = 'admin') {
+      try {
+        const response = await ApiClient.getAssessmentDetail(id);
+        const assessment = response.assessment?.config;
+        if (!assessment || !Array.isArray(assessment.questions) || !assessment.questions.length) {
+          throw new Error('Konfigurasi soal dan kunci jawaban tidak tersedia.');
+        }
+        if (APP.assessmentRunner.timer) clearInterval(APP.assessmentRunner.timer);
+        APP.assessmentRunner = {
+          active: true, previewOnly: true, showAnswerKey: true, returnView,
+          assessment, answers: {}, markedDoubt: [], currentIndex: 0, deadline: null,
+          timer: null, submitting: false, submitted: false,
+        };
+        $('assessment-runner-title').textContent = 'Pratinjau + Kunci — ' + (assessment.title || 'Asesmen MINOVA');
+        $('assessment-runner-meta').textContent =
+          (assessment.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia') +
+          ' • Kelas ' + (assessment.grade || 6) + ' • ' + assessment.questions.length + ' soal • Khusus admin/guru';
+        $('assessment-runner-timer-pill').classList.add('hidden');
+        $('assessment-runner-exit').textContent = 'Kembali';
+        $('assessment-runner-result').classList.add('hidden');
+        $('assessment-runner-content').classList.remove('hidden');
+        $('assessment-runner-time-alert').classList.add('hidden');
+        switchView('assessment-runner');
+        renderAssessmentQuestion();
+      } catch (err) {
+        showToast(`Gagal memuat pratinjau asesmen: ${err.message}`, 'error');
+      }
+    }
+
+    function previewInspectedHtmlAssessment() {
+      const config = APP.adminHtmlAssessmentPreview;
+      if (!config || !Array.isArray(config.questions) || !config.questions.length) {
+        showToast('Periksa file terlebih dahulu hingga status VALID.', 'warning');
+        return;
+      }
+      if (APP.assessmentRunner.timer) clearInterval(APP.assessmentRunner.timer);
+      const assessment = JSON.parse(JSON.stringify(config));
+      APP.assessmentRunner = {
+        active: true, previewOnly: true, showAnswerKey: true, returnView: 'admin',
+        returnModal: 'modal-quiz', assessment, answers: {}, markedDoubt: [],
+        currentIndex: 0, deadline: null, timer: null, submitting: false, submitted: false
+      };
+      const subject = assessment.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia';
+      $('assessment-runner-title').textContent = 'Pratinjau + Kunci — ' + (assessment.title || 'Asesmen MINOVA');
+      $('assessment-runner-meta').textContent = subject + ' • Kelas ' + (assessment.grade || 6) + ' • ' + assessment.questions.length + ' soal • Khusus admin';
+      $('assessment-runner-timer-pill').classList.add('hidden');
+      $('assessment-runner-exit').textContent = 'Kembali ke Editor HTML';
+      $('assessment-runner-result').classList.add('hidden');
+      $('assessment-runner-content').classList.remove('hidden');
+      $('assessment-runner-time-alert').classList.add('hidden');
+      closeModal('modal-quiz');
+      switchView('assessment-runner');
+      renderAssessmentQuestion();
+    }
+
+    function renderAssessmentAnswerKeyPreview(config) {
+      const questions = Array.isArray(config?.questions) ? config.questions : [];
+      if (!questions.length) return '<div class="alert alert-info">Kunci jawaban tidak tersedia.</div>';
+      return '<div class="answer-preview-list">' + questions.map((question, index) =>
+        '<article class="answer-preview-item"><strong>Soal ' + (index + 1) + '</strong><p>' +
+        esc(question.prompt || '') + '</p><div class="answer-preview-key"><strong>Kunci jawaban:</strong> ' +
+        esc(assessmentAnswerKeyLabel(question)) + '</div></article>'
+      ).join('') + '</div>';
+    }
+
+        async function importUploadedHtmlAssessment() {
       const html = $('quiz-form-html').value || '';
       const classId = $('quiz-form-class').value;
       const reviewed = $('html-assessment-reviewed').checked;
@@ -2368,7 +2581,7 @@
           'Sumber: ' + (item.source || '-'),
           'Kunci jawaban tersimpan di server dan tidak dikirim ke murid.',
           'Asesmen belum dipublikasikan dan belum dapat dikerjakan murid.',
-          'Langkah berikutnya: buka Manajemen Asesmen dan terbitkan; murid harus memilih kartu Asesmen MINOVA, bukan Kuis Arsip.'
+          'Langkah berikutnya: buka Manajemen Asesmen dan terbitkan; murid harus memilih kartu Asesmen MINOVA, bukan Kuis HTML kompatibilitas.'
         ].join('\n');
         showToast('Asesmen berhasil diimpor sebagai Draft.', 'success');
       } catch (err) {
@@ -2511,7 +2724,7 @@
         currentIndex: 0, deadline: null, timer: null, submitting: false, submitted: false
       };
       const subject = assessment.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia';
-      $('assessment-runner-title').textContent = 'Pratinjau — ' + (assessment.title || 'Asesmen MINOVA');
+      $('assessment-runner-title').textContent = 'Pratinjau + Kunci — ' + (assessment.title || 'Asesmen MINOVA');
       $('assessment-runner-meta').textContent = subject + ' • Kelas ' + (assessment.grade || 6) + ' • ' + assessment.questions.length + ' soal • Mode pratinjau';
       $('assessment-runner-timer-pill').classList.add('hidden');
       $('assessment-runner-exit').textContent = 'Kembali ke Editor HTML';
@@ -2526,6 +2739,8 @@
     function previewHtmlString(title, htmlContent) {
       $('modal-preview-title').textContent = title || 'Pratinjau Kuis HTML';
       const frame = $('preview-html-frame');
+      $('preview-answer-key-panel').classList.add('hidden');
+      frame.classList.remove('hidden');
       frame.srcdoc = htmlContent || '<p style="font-family:sans-serif; padding:20px;">Tidak ada konten HTML.</p>';
       openModal('modal-preview-html');
     }
@@ -3036,7 +3251,7 @@
         return `
           <article class="quiz-card">
             <div style="display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap;">
-              <span class="badge badge-primary">Kuis Arsip</span>
+              <span class="badge badge-primary">Kuis</span>
               ${submitted ? '<span class="badge badge-success">Selesai</span>' : (expired ? '<span class="badge badge-warning">Waktu Habis</span>' : '<span class="badge badge-gold">Tersedia</span>')}
             </div>
             <div>
@@ -3314,6 +3529,14 @@
           </div>`;
       } else {
         area.textContent = 'Jenis soal belum didukung pada viewer ini.';
+      }
+      const keyPanel = $('assessment-runner-answer-key');
+      if (keyPanel) {
+        const showKey = state.previewOnly === true && state.showAnswerKey === true;
+        keyPanel.classList.toggle('hidden', !showKey);
+        keyPanel.innerHTML = showKey
+          ? '<strong>Kunci Jawaban — Khusus Admin/Guru</strong><p>' + esc(assessmentAnswerKeyLabel(q)) + '</p>'
+          : '';
       }
       $('assessment-runner-prev').disabled = idx === 0;
       $('assessment-runner-next').classList.toggle('hidden', idx === assessment.questions.length - 1);
@@ -4203,8 +4426,8 @@
       $('teacher-portal-identity').textContent = APP.teacherProfile?.name || 'Guru Mapel';
       $('teacher-assessments-grid').innerHTML = '<div class="alert alert-info">Memuat asesmen yang ditugaskan...</div>';
       $('teacher-results-content').innerHTML = '<div class="empty-state">Pilih asesmen dari menu Manajemen Asesmen untuk melihat analisis.</div>';
-      const [assessmentResult, classResult, attendanceResult] = await Promise.allSettled([
-        ApiClient.listHtmlAssessments(), ApiClient.getTeacherClasses(), ApiClient.getTeacherAttendanceSessions()
+      const [assessmentResult, classResult, attendanceResult, legacyQuizResult] = await Promise.allSettled([
+        ApiClient.listHtmlAssessments(), ApiClient.getTeacherClasses(), ApiClient.getTeacherAttendanceSessions(), ApiClient.getTeacherQuizzes()
       ]);
       if (assessmentResult.status === 'fulfilled') {
         const all = assessmentResult.value.assessments || [];
@@ -4217,6 +4440,8 @@
       $('btn-teacher-create-assessment').disabled = APP.teacherClasses.length === 0;
       if (attendanceResult.status === 'fulfilled') APP.teacherAttendanceSessions = attendanceResult.value.sessions || [];
       else APP.teacherAttendanceSessions = [];
+      APP.teacherLegacyQuizzes = legacyQuizResult.status === 'fulfilled' ? (legacyQuizResult.value.quizzes || []) : [];
+      if (legacyQuizResult.status === 'rejected') console.warn('Daftar kuis untuk pratinjau guru belum dapat dimuat:', legacyQuizResult.reason);
       renderTeacherAssessments();
       renderTeacherClasses();
       renderTeacherAttendance();
@@ -4612,6 +4837,7 @@
           <div class="card-subtitle">${esc(item.className)} • ${item.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia'} • ${item.questionCount} soal</div>
           <div><span class="badge ${item.status === 'published' ? 'badge-success' : 'badge-warning'}">${item.status === 'published' ? 'Terbit' : 'Draf'}</span></div>
           <div class="teacher-assessment-actions">
+            <button class="btn btn-outline btn-sm" data-teacher-preview="${esc(item.id)}">Pratinjau + Kunci</button>
             <button class="btn btn-outline btn-sm" data-teacher-results="${esc(item.id)}">Lihat hasil</button>
             <button class="btn btn-primary btn-sm" data-teacher-publish="${esc(item.id)}" data-published="${item.status === 'published' ? 'true' : 'false'}">${item.status === 'published' ? 'Tarik terbit' : 'Terbitkan'}</button>
           </div>
@@ -4625,6 +4851,15 @@
           <button class="btn btn-outline btn-sm" data-teacher-results="${esc(item.id)}">Lihat Monitoring dan Hasil</button>
         </article>`).join('');
       $('teacher-monitoring-empty').classList.toggle('hidden', APP.teacherAssessments.length > 0);
+      const legacyGrid = $('teacher-legacy-quizzes-grid');
+      if (legacyGrid) legacyGrid.innerHTML = APP.teacherLegacyQuizzes.map((item) => `
+        <article class="card teacher-assessment-card">
+          <div class="card-title">${esc(item.title)}</div>
+          <div class="card-subtitle">${esc(item.className)} • ${item.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia'} • ${item.mode === 'html' ? 'HTML' : 'Terstruktur'} • ${esc(item.duration)} menit</div>
+          <div><span class="badge ${item.published ? 'badge-success' : 'badge-warning'}">${item.published ? 'Terbit' : 'Draf'}</span></div>
+          <button class="btn btn-outline btn-sm" data-teacher-preview-quiz="${esc(item.id)}">Pratinjau + Kunci</button>
+        </article>`).join('');
+      $('teacher-legacy-quizzes-empty')?.classList.toggle('hidden', APP.teacherLegacyQuizzes.length > 0);
     }
     function assessmentBuilderNewQuestion(type) {
       const state = APP.assessmentBuilder;
@@ -4898,8 +5133,16 @@
             '" disabled> <strong>' + String.fromCharCode(65 + optionIndex) + '.</strong> ' + esc(option.text) + '</label>'
           ).join('') + '</div>';
         }
+        const keyText = question.type === 'CATEGORY'
+          ? question.statements.map((statement) => {
+              const labels = assessmentBuilderCategoryLabels(APP.assessmentBuilder.questions[index].categoryMode);
+              return statement.text + ': ' + (statement.answer === 'first' ? labels[0] : labels[1]);
+            }).join(' | ')
+          : question.options.filter((option) => (question.answer || []).includes(option.id))
+              .map((option) => option.id + '. ' + option.text).join('; ');
         return '<article class="assessment-builder-preview-item">' + stimulusHtml + '<strong>Soal ' +
-          (index + 1) + '</strong><div>' + esc(question.prompt) + '</div>' + answersHtml + '</article>';
+          (index + 1) + '</strong><div>' + esc(question.prompt) + '</div>' + answersHtml +
+          '<div class="assessment-builder-answer-key"><strong>Kunci jawaban:</strong> ' + esc(keyText || 'Belum diisi') + '</div></article>';
       }).join('');
     }
 
@@ -5178,7 +5421,7 @@
         if (delBtn) deleteGrade(delBtn.dataset.deleteGrade);
       });
 
-      // Arsip dan impor HTML; pembuatan asesmen baru menggunakan Builder TKA MINOVA.
+      // Impor kuis HTML kompatibilitas; asesmen TKA baru menggunakan Builder MINOVA.
       $('btn-add-quiz-html').addEventListener('click', () => openQuizModal('html'));
       $('form-quiz').addEventListener('submit', saveQuiz);
       $('quiz-filter-class').addEventListener('change', renderQuizzes);
@@ -5393,7 +5636,13 @@
         const results = e.target.closest('[data-teacher-results]');
         if (results) { switchPortalSection('teacher', 'analysis'); await loadTeacherResults(results.dataset.teacherResults); }
       });
+      $('teacher-legacy-quizzes-grid').addEventListener('click', async (e) => {
+        const preview = e.target.closest('[data-teacher-preview-quiz]');
+        if (preview) { await previewExistingQuiz(preview.dataset.teacherPreviewQuiz); return; }
+      });
       $('teacher-assessments-grid').addEventListener('click', async (e) => {
+        const preview = e.target.closest('[data-teacher-preview]');
+        if (preview) { await previewSavedAssessment(preview.dataset.teacherPreview, 'teacher'); return; }
         const results = e.target.closest('[data-teacher-results]');
         if (results) { switchPortalSection('teacher', 'analysis'); await loadTeacherResults(results.dataset.teacherResults); return; }
         const publish = e.target.closest('[data-teacher-publish]');
@@ -5555,6 +5804,11 @@
         $('btn-assessment-builder-preview').textContent = opening ? 'Sembunyikan Pratinjau' : 'Lihat Pratinjau';
       });
       $('assessment-results-select').addEventListener('change', (e) => loadAssessmentResults(e.target.value));
+      $('btn-preview-selected-assessment').addEventListener('click', () => {
+        const id = $('assessment-results-select').value;
+        if (id) previewSavedAssessment(id, 'admin');
+        else showToast('Pilih asesmen terlebih dahulu.', 'warning');
+      });
       $('btn-refresh-assessment-results').addEventListener('click', () => initAssessmentResultsSection());
 
       // Hasil pengerjaan kuis

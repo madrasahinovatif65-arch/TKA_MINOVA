@@ -64,6 +64,12 @@ async function call(path, { method = 'GET', body, as } = {}) {
   assert.strictEqual((await call('/api/quiz/bad1/publish', { method: 'POST', body: { published: true }, as: 'admin' })).status, 400, 'invalid structured quiz cannot be published');
 
   await call('/api/login', { method: 'POST', body: { identifier: 's1', credential: '1234' }, as: 'ani' });
+  const adminPreview = await call('/api/quiz/sq1/preview', { as: 'admin' });
+  assert.strictEqual(adminPreview.status, 200, 'admin preview returns stored answer keys');
+  assert.deepStrictEqual(adminPreview.data.questions[0].correct, ['o2']);
+  assert.strictEqual((await call('/api/quiz/sq1/preview', { as: 'ani' })).status, 403,
+    'students cannot access the admin/guru answer-key preview');
+
   const list = await call('/api/student/quizzes', { as: 'ani' });
   assert.deepStrictEqual(list.data.quizzes.map((q) => q.id), ['sq1'], 'structured quiz appears in student list');
 

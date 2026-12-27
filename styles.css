@@ -1165,3 +1165,28 @@ button.selectable-item { width: 100%; text-align: left; font: inherit; }
   .assessment-builder-statement button { grid-column:2; grid-row:1; }
   .assessment-builder-meta { grid-template-columns:1fr; }
 }
+
+
+/* Admin/guru: answer-key preview surfaces */
+.assessment-builder-answer-key,
+.answer-preview-key {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--primary);
+  border-radius: 8px;
+  background: var(--surface-muted);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.assessment-builder-answer-key strong,
+.answer-preview-key strong { color: var(--text); }
+.answer-preview-list { display: grid; gap: 10px; }
+.answer-preview-item {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.answer-preview-item p { margin: 6px 0 0; white-space: pre-wrap; }

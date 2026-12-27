@@ -119,7 +119,8 @@ async function extraChecks(adminCookie) {
 
   const state = await call('PUT', '/api/data', {
     classes: [{ id: 'kelas-6a', name: 'Kelas 6A', students: [{ id: 'murid01', name: 'Murid Satu', number: 1, pin: '1234' }] }],
-    quizzes: [], grades: [],
+    quizzes: [{ id: 'legacy-preview', classId: 'kelas-6a', subject: 'MAT', title: 'Kuis Guru', mode: 'structured', duration: 20, published: true,
+      questions: [{ id: 'Q1', type: 'mcq', prompt: 'Hasil 2 + 2?', options: [{ id: 'A', text: '3' }, { id: 'B', text: '4' }], correct: ['B'], points: 1 }] }], grades: [],
   }, adminCookie);
   assert.equal(state.status, 200);
 
@@ -156,6 +157,22 @@ async function extraChecks(adminCookie) {
   const secondTeacherLogin = await call('POST', '/api/login', { identifier: 'guru.ind', credential: '654321' }, null, '192.0.2.22');
   assert.equal(secondTeacherLogin.status, 200);
   const secondTeacherCookie = cookieOf(secondTeacherLogin);
+  const teacherQuizPreview = await call('GET', '/api/quiz/legacy-preview/preview', null, teacherCookie);
+  assert.equal(teacherQuizPreview.status, 200, 'teacher may preview quiz answer keys in assigned class and subject');
+  assert.deepEqual(teacherQuizPreview.data.questions[0].correct, ['B']);
+  const teacherLegacyQuizList = await call('GET', '/api/teacher/quizzes', null, teacherCookie);
+  assert.equal(teacherLegacyQuizList.status, 200);
+  assert.deepEqual(teacherLegacyQuizList.data.quizzes.map((quiz) => quiz.id), ['legacy-preview'],
+    'teacher receives only legacy quizzes for assigned class and subject');
+  const indLegacyQuizList = await call('GET', '/api/teacher/quizzes', null, secondTeacherCookie);
+  assert.equal(indLegacyQuizList.status, 200);
+  assert.equal(indLegacyQuizList.data.quizzes.some((quiz) => quiz.id === 'legacy-preview'), false,
+    'unassigned subject teacher does not receive this legacy quiz');
+
+  assert.equal((await call('GET', '/api/quiz/legacy-preview/preview', null, secondTeacherCookie)).status, 403,
+    'teacher cannot preview a quiz from an unassigned subject');
+  assert.equal((await call('GET', '/api/quiz/legacy-preview/preview', null, adminCookie)).status, 200,
+    'admin may preview quiz answer keys across the school');
   assert.equal((await call('GET', '/api/data', null, teacherCookie)).status, 403);
   assert.equal((await call('GET', '/api/teachers', null, teacherCookie)).status, 403);
   const teacherList = await call('GET', '/api/assessments', null, teacherCookie);
@@ -218,6 +235,11 @@ async function extraChecks(adminCookie) {
   const studentLogin = await call('POST', '/api/login', { identifier: 'murid01', credential: '1234' }, null, '192.0.2.3');
   assert.equal(studentLogin.status, 200);
   const studentCookie = cookieOf(studentLogin);
+  assert.equal((await call('GET', '/api/teacher/quizzes', null, studentCookie)).status, 403,
+    'students cannot read teacher quiz-preview inventory');
+  assert.equal((await call('GET', '/api/quiz/legacy-preview/preview', null, studentCookie)).status, 403,
+    'students cannot read legacy quiz answer keys');
+
   assert.equal((await call('GET', '/api/data', null, studentCookie)).status, 403);
   assert.equal((await call('GET', '/api/teachers', null, studentCookie)).status, 403);
   assert.equal((await call('GET', '/api/assessments', null, studentCookie)).status, 403);
@@ -310,6 +332,14 @@ async function extraChecks(adminCookie) {
   const studentAfterSubmit = await call('GET', '/api/student/assessments', null, studentCookie);
   assert.equal(studentAfterSubmit.data.assessments[0].submitted, true);
   assert.equal(studentAfterSubmit.data.assessments[0].result.score, 100);
+
+  const teacherAssessmentPreview = await call('GET', '/api/assessments/' + matId, null, teacherCookie);
+  assert.equal(teacherAssessmentPreview.status, 200, 'assigned teacher may preview saved assessment with its answer keys');
+  assert.deepEqual(teacherAssessmentPreview.data.assessment.config.questions[0].answer, ['B']);
+  assert.equal((await call('GET', '/api/assessments/' + indId, null, teacherCookie)).status, 403,
+    'teacher cannot preview answer keys for an unassigned subject');
+  assert.equal((await call('GET', '/api/assessments/' + matId, null, studentCookie)).status, 403,
+    'students cannot access private answer-key preview');
 
   const teacherResults = await call('GET', '/api/assessments/' + matId + '/results', null, teacherCookie);
   assert.equal(teacherResults.status, 200, 'assigned teacher can view assessment results');
