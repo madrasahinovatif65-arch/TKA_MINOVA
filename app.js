@@ -1068,7 +1068,8 @@
         { id: 'session-form-class', all: null },
         { id: 'grade-filter-class', all: 'Semua Kelas' },
         { id: 'grade-form-class', all: null },
-        { id: 'quiz-form-class', all: null }
+        { id: 'quiz-form-class', all: null },
+        { id: 'quiz-filter-class', all: 'Semua Kelas' }
       ];
 
       targets.forEach((t) => {
@@ -2271,7 +2272,13 @@
       const mode = $('quiz-form-mode').value === 'html' ? 'html' : 'structured';
       const title = $('quiz-form-title').value.trim();
       const classId = $('quiz-form-class').value;
-      const durationMinutes = Math.max(1, Number($('quiz-form-duration').value || 30));
+      const rawDuration = Number($('quiz-form-duration').value);
+      if (!Number.isInteger(rawDuration) || rawDuration < 1 || rawDuration > 240) {
+        showToast('Batas waktu kuis harus bilangan bulat 1–240 menit.', 'warning');
+        $('quiz-form-duration').focus();
+        return;
+      }
+      const durationMinutes = rawDuration;
       const status = $('quiz-form-status').value === 'draft' ? 'draft' : 'published';
       const description = $('quiz-form-description').value.trim();
       const htmlContent = $('quiz-form-html').value;
