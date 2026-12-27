@@ -32,6 +32,10 @@ assert.ok(html.includes('id="teacher-home"') && html.includes('id="student-home"
 console.log('self-check passed: responsive breakpoints, portal styles, focus visibility, and reduced motion');
 
 assert.ok(html.includes('id="assessment-runner-question-card"'), 'student assessment must have a dedicated single-question panel');
+assert.ok(html.includes('id="modal-student-assessment-token"') && html.includes('id="modal-assessment-access-token"'), 'Try Out token entry and teacher management must use dedicated dialogs');
+assert.ok(app.includes("item.contentType === 'EXAM' && !item.started") && app.includes('startStudentAssessmentAttempt(id, token ='), 'Try Out asks for a token before the first authenticated attempt and resumes after authorization');
+assert.ok(app.includes('getAssessmentAccessToken(id)') && app.includes('setAssessmentAccessToken(id, payload)'), 'teacher/admin token management uses MINOVA assessment access endpoints');
+assert.ok(app.includes('accessTokenActive') && app.includes('Token Belum Dibuka'), 'student portal only enables Try Out after teacher activates its class token');
 assert.ok(html.includes('id="assessment-runner-nav"') && html.includes('Daftar Nomor Soal'), 'student assessment must expose question-number navigation');
 assert.ok(html.includes('id="assessment-runner-prev"') && html.includes('← Kembali'), 'student assessment must expose a previous-question action');
 assert.ok(html.includes('id="assessment-runner-next"') && html.includes('Lanjut →'), 'student assessment must expose a next-question action');

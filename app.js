@@ -65,6 +65,8 @@
       adminAssessments: [],
       assessmentResultsList: [],
       assessmentResultsCurrent: null,
+      assessmentTokenManager: { assessmentId: null, title: '' },
+      studentAssessmentTokenId: null,
       assessmentBuilder: null,
       adminHtmlAssessmentPreview: null,
       teachers: [],
@@ -370,6 +372,8 @@
       updateTeacher(id, payload) { return this.request(`/teachers/${encodeURIComponent(id)}`, { method: 'PATCH', body: payload }); },
       deleteTeacher(id) { return this.request(`/teachers/${encodeURIComponent(id)}`, { method: 'DELETE' }); },
       setAssessmentPublished(id, published) { return this.request(`/assessments/${encodeURIComponent(id)}/publish`, { method: 'POST', body: { published } }); },
+      getAssessmentAccessToken(id) { return this.request(`/assessments/${encodeURIComponent(id)}/access-token`); },
+      setAssessmentAccessToken(id, payload) { return this.request(`/assessments/${encodeURIComponent(id)}/access-token`, { method: 'POST', body: payload }); },
 
       // --- Kuis HTML ---
       getQuizHtml(quizId) { return this.request(`/quiz/${encodeURIComponent(quizId)}/html`); },
@@ -406,7 +410,7 @@
 
       getStudentAssessments() { return this.request('/student/assessments'); },
       getStudentAssessment(id) { return this.request(`/student/assessment/${encodeURIComponent(id)}`); },
-      startStudentAssessment(id) { return this.request(`/student/assessment/${encodeURIComponent(id)}/start`, { method: 'POST', body: {} }); },
+      startStudentAssessment(id, token = '') { return this.request(`/student/assessment/${encodeURIComponent(id)}/start`, { method: 'POST', body: token ? { token } : {} }); },
       submitStudentAssessment(id, responses) {
         return this.request(`/student/assessment/${encodeURIComponent(id)}`, { method: 'POST', body: { responses } });
       },
@@ -3114,9 +3118,11 @@
         const started = Boolean(item.started);
         const subject = item.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia';
         const typeLabel = item.contentType === 'EXAM' ? 'Ujian' : 'Latihan';
-        const statusLabel = done ? 'Selesai' : expired ? 'Waktu Habis' : started ? 'Sedang Dikerjakan' : typeLabel;
-        const statusClass = done ? 'badge-success' : expired ? 'badge-warning' : started ? 'badge-info' : 'badge-gold';
-        const buttonLabel = done ? 'Sudah Dikumpulkan' : expired ? 'Waktu Habis' : started ? 'Lanjutkan Asesmen' : 'Mulai Asesmen';
+        const needsToken = item.contentType === 'EXAM' && !started;
+        const tokenUnavailable = needsToken && !item.accessTokenActive;
+        const statusLabel = done ? 'Selesai' : expired ? 'Waktu Habis' : started ? 'Sedang Dikerjakan' : tokenUnavailable ? 'Menunggu Token Guru' : needsToken ? 'Token Try Out Aktif' : typeLabel;
+        const statusClass = done ? 'badge-success' : expired || tokenUnavailable ? 'badge-warning' : started ? 'badge-info' : 'badge-gold';
+        const buttonLabel = done ? 'Sudah Dikumpulkan' : expired ? 'Waktu Habis' : started ? 'Lanjutkan Asesmen' : tokenUnavailable ? 'Token Belum Dibuka' : needsToken ? 'Masukkan Token' : 'Mulai Latihan';
         return `
           <article class="quiz-card assessment-card">
             <div style="display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap;">
@@ -3133,7 +3139,7 @@
             ${done && item.result ? `<div class="alert alert-success" style="margin:0;">Nilai: <strong>${esc(item.result.score ?? '—')}</strong></div>` : ''}
             <div class="quiz-card-actions">
               <button class="btn ${done || expired ? 'btn-outline' : 'btn-primary'} btn-sm btn-full"
-                data-start-student-assessment="${esc(item.id)}" ${(done || expired) ? 'disabled' : ''}>
+                data-start-student-assessment="${esc(item.id)}" ${(done || expired || tokenUnavailable) ? 'disabled' : ''}>
                 ${buttonLabel}
               </button>
             </div>
@@ -3143,10 +3149,21 @@
       grid.innerHTML = assessmentCards;
     }
 
-        async function handleStartStudentAssessment(id) {
+        async function startStudentAssessmentAttempt(id, token = '') {
       try {
+        const item = (APP.studentAssessments || []).find((assessment) => assessment.id === id);
+        if (!item) throw new Error('Penugasan asesmen tidak ditemukan. Muat ulang portal murid.');
+        if (item.submitted) {
+          showToast('Asesmen ini sudah kamu kumpulkan.', 'info');
+          closeModal('modal-student-assessment-token');
+          await loadStudentPortal();
+          return;
+        }
+        if (!item.started && !window.confirm('Timer pengerjaan dimulai setelah Anda melanjutkan. Waktu setiap murid dihitung secara terpisah. Mulai sekarang?')) return;
+        const started = await ApiClient.startStudentAssessment(id, token);
         const res = await ApiClient.getStudentAssessment(id);
         if (res.submitted) {
+          closeModal('modal-student-assessment-token');
           showToast('Asesmen ini sudah kamu kumpulkan.', 'info');
           await loadStudentPortal();
           return;
@@ -3155,21 +3172,17 @@
         if (!assessment || !Array.isArray(assessment.questions) || !assessment.questions.length) {
           throw new Error('Konten asesmen belum lengkap.');
         }
-        let deadline = Number(res.deadline) || null;
-        if (!deadline) {
-          const proceed = window.confirm('Timer asesmen baru dimulai setelah Anda menekan OK. Waktu dihitung khusus untuk akun Anda; waktu mulai murid lain tidak mengurangi waktu Anda. Mulai sekarang?');
-          if (!proceed) return;
-          const started = await ApiClient.startStudentAssessment(id);
-          deadline = Number(started.deadline) || null;
-        }
+        const deadline = Number(started.deadline || res.deadline) || null;
         if (!deadline) throw new Error('Server belum memberikan batas waktu pengerjaan.');
         if (APP.assessmentRunner.timer) clearInterval(APP.assessmentRunner.timer);
         const assessmentDraft = loadAssessmentDraft(draftKey('asm', assessment.id), deadline);
         APP.assessmentRunner = {
           active: true, previewOnly: false, returnView: 'student', assessment, answers: assessmentDraft.answers,
-          markedDoubt: assessmentDraft.markedDoubt.filter((id) => assessment.questions.some((question) => question.id === id)),
+          markedDoubt: assessmentDraft.markedDoubt.filter((qid) => assessment.questions.some((question) => question.id === qid)),
           currentIndex: 0, deadline, timer: null, submitting: false, submitted: false
         };
+        APP.studentAssessmentTokenId = null;
+        closeModal('modal-student-assessment-token');
         $('assessment-runner-timer-pill').classList.remove('hidden');
         $('assessment-runner-exit').textContent = 'Keluar';
         $('assessment-runner-title').textContent = assessment.title || 'Asesmen MINOVA';
@@ -3180,8 +3193,32 @@
         renderAssessmentQuestion();
         startAssessmentCountdown();
       } catch (err) {
-        showToast(`Tidak dapat membuka asesmen: ${err.message}`, 'error');
+        const message = err.message || 'Terjadi kesalahan.';
+        if (APP.studentAssessmentTokenId === id) {
+          $('student-assessment-token-error').textContent = message;
+          $('student-assessment-token-error').classList.remove('hidden');
+        } else showToast(`Tidak dapat membuka asesmen: ${message}`, 'error');
       }
+    }
+
+    async function handleStartStudentAssessment(id) {
+      const item = (APP.studentAssessments || []).find((assessment) => assessment.id === id);
+      if (!item) { showToast('Asesmen tidak ditemukan. Muat ulang portal murid.', 'warning'); return; }
+      if (item.contentType === 'EXAM' && !item.started) {
+        if (!item.accessTokenActive) {
+          showToast('Token Try Out belum diaktifkan oleh guru.', 'warning');
+          return;
+        }
+        APP.studentAssessmentTokenId = id;
+        $('student-assessment-token-title').textContent = item.title || 'Try Out';
+        $('student-assessment-token-value').value = '';
+        $('student-assessment-token-error').textContent = '';
+        $('student-assessment-token-error').classList.add('hidden');
+        openModal('modal-student-assessment-token');
+        $('student-assessment-token-value').focus();
+        return;
+      }
+      await startStudentAssessmentAttempt(id);
     }
 
     function buildAssessmentStimulusDocument(stimulus) {
@@ -4001,6 +4038,69 @@
     }
 
 
+    function renderAssessmentAccessTokenStatus(access) {
+      const status = $('assessment-access-token-status');
+      const active = Boolean(access?.active);
+      const configured = Boolean(access?.configured);
+      status.className = active ? 'alert alert-success' : 'alert alert-info';
+      status.textContent = active
+        ? 'Token Try Out aktif. Token lama tidak ditampilkan kembali; buat token baru bila terlupa.'
+        : configured ? 'Token sebelumnya nonaktif. Buat atau tetapkan token baru untuk membuka akses.' : 'Belum ada token untuk Try Out ini.';
+      $('btn-disable-assessment-access-token').disabled = !active;
+    }
+
+    async function openAssessmentAccessTokenModal(id, title) {
+      APP.assessmentTokenManager = { assessmentId: id, title: title || 'Try Out' };
+      $('assessment-access-token-title').textContent = `Token Try Out — ${title || 'Asesmen'}`;
+      $('assessment-access-token-input').value = '';
+      $('assessment-access-token-issued').classList.add('hidden');
+      $('assessment-access-token-value').textContent = '';
+      $('assessment-access-token-status').textContent = 'Memuat status token...';
+      $('assessment-access-token-status').className = 'alert alert-info';
+      $('btn-disable-assessment-access-token').disabled = true;
+      openModal('modal-assessment-access-token');
+      try {
+        const response = await ApiClient.getAssessmentAccessToken(id);
+        renderAssessmentAccessTokenStatus(response.accessToken);
+      } catch (err) {
+        $('assessment-access-token-status').className = 'alert alert-danger';
+        $('assessment-access-token-status').textContent = `Gagal memuat status token: ${err.message}`;
+      }
+    }
+
+    async function saveAssessmentAccessToken(tokenOrGenerate) {
+      const id = APP.assessmentTokenManager.assessmentId;
+      if (!id) return;
+      try {
+        const payload = tokenOrGenerate === true ? { generate: true } : { token: tokenOrGenerate };
+        const response = await ApiClient.setAssessmentAccessToken(id, payload);
+        renderAssessmentAccessTokenStatus(response.accessToken);
+        $('assessment-access-token-value').textContent = response.token || '';
+        $('assessment-access-token-issued').classList.remove('hidden');
+        $('assessment-access-token-input').value = '';
+        if (APP.role === 'teacher') await loadTeacherPortal();
+        else await loadAdminAssessments();
+        showToast('Token Try Out berhasil disimpan.', 'success');
+      } catch (err) {
+        showToast(`Gagal menyimpan token: ${err.message}`, 'error');
+      }
+    }
+
+    async function disableAssessmentAccessToken() {
+      const id = APP.assessmentTokenManager.assessmentId;
+      if (!id || !window.confirm('Nonaktifkan token Try Out ini? Murid baru tidak dapat memulai pengerjaan. Attempt yang sudah dimulai tetap dapat dilanjutkan.')) return;
+      try {
+        const response = await ApiClient.setAssessmentAccessToken(id, { active: false });
+        renderAssessmentAccessTokenStatus(response.accessToken);
+        $('assessment-access-token-issued').classList.add('hidden');
+        if (APP.role === 'teacher') await loadTeacherPortal();
+        else await loadAdminAssessments();
+        showToast('Token Try Out dinonaktifkan.', 'success');
+      } catch (err) {
+        showToast(`Gagal menonaktifkan token: ${err.message}`, 'error');
+      }
+    }
+
     async function loadAdminAssessments() {
       const grid = $('admin-assessments-grid'), empty = $('admin-assessments-empty');
       try {
@@ -4030,7 +4130,8 @@
           <div class="teacher-assessment-actions">
             ${material ? `<button class="btn btn-outline btn-sm" data-action="material" ${data}>Lihat isi</button>`
     : `<button class="btn btn-outline btn-sm" data-action="preview" ${data}>Pratinjau + Kunci</button>
-            <button class="btn btn-outline btn-sm" data-action="results" ${data}>Lihat hasil</button>`}
+            <button class="btn btn-outline btn-sm" data-action="results" ${data}>Lihat hasil</button>
+            ${item.contentType === 'EXAM' && item.status !== 'archived' ? `<button class="btn btn-soft btn-sm" data-action="access-token" ${data}>${item.accessTokenActive ? 'Kelola Token' : 'Atur Token Try Out'}</button>` : ''}`}
             ${item.status === 'archived' ? '' : `<button class="btn btn-primary btn-sm" data-action="${item.status === 'published' ? 'unpublish' : 'publish'}" ${data}>${item.status === 'published' ? 'Tarik terbit' : 'Terbitkan'}</button>`}
             <button class="btn btn-danger btn-sm" data-action="delete" ${data}>Hapus</button>
           </div>
@@ -4055,6 +4156,7 @@
       const { action, id, title } = button.dataset;
       if (action === 'preview') return previewSavedAssessment(id, 'admin');
       if (action === 'material') return openMaterial('admin', id);
+      if (action === 'access-token') return openAssessmentAccessTokenModal(id, title);
       if (action === 'results') {
         if (switchAdminSection('quizzes') === false) return;
         APP.assessmentResultsCurrent = { assessment: { id } };
@@ -4714,6 +4816,7 @@
           <div class="teacher-assessment-actions">
             <button class="btn btn-outline btn-sm" data-teacher-preview="${esc(item.id)}">Pratinjau + Kunci</button>
             <button class="btn btn-outline btn-sm" data-teacher-results="${esc(item.id)}">Lihat hasil</button>
+            ${item.contentType === 'EXAM' ? `<button class="btn btn-soft btn-sm" data-teacher-access-token="${esc(item.id)}" data-assessment-title="${esc(item.title)}">${item.accessTokenActive ? 'Kelola Token' : 'Atur Token Try Out'}</button>` : ''}
             <button class="btn btn-primary btn-sm" data-teacher-publish="${esc(item.id)}" data-published="${item.status === 'published' ? 'true' : 'false'}">${item.status === 'published' ? 'Tarik terbit' : 'Terbitkan'}</button>
           </div>
         </div>`).join('');
@@ -5358,6 +5461,8 @@
       $('teacher-assessments-grid').addEventListener('click', async (e) => {
         const preview = e.target.closest('[data-teacher-preview]');
         if (preview) { await previewSavedAssessment(preview.dataset.teacherPreview, 'teacher'); return; }
+        const accessToken = e.target.closest('[data-teacher-access-token]');
+        if (accessToken) { await openAssessmentAccessTokenModal(accessToken.dataset.teacherAccessToken, accessToken.dataset.assessmentTitle); return; }
         const results = e.target.closest('[data-teacher-results]');
         if (results) { switchPortalSection('teacher', 'analysis'); await loadTeacherResults(results.dataset.teacherResults); return; }
         const publish = e.target.closest('[data-teacher-publish]');
@@ -5421,6 +5526,34 @@
         openAssessmentImportModal();
       });
       $('admin-assessments-grid').addEventListener('click', handleAdminAssessmentClick);
+      $('form-assessment-access-token').addEventListener('submit', (event) => {
+        event.preventDefault();
+        const token = $('assessment-access-token-input').value.trim().toUpperCase();
+        if (!/^[A-Z]{6}$/.test(token)) { showToast('Token harus tepat 6 huruf kapital A–Z.', 'warning'); return; }
+        saveAssessmentAccessToken(token);
+      });
+      $('assessment-access-token-input').addEventListener('input', (event) => {
+        event.target.value = event.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 6);
+      });
+      $('btn-generate-assessment-access-token').addEventListener('click', () => saveAssessmentAccessToken(true));
+      $('btn-disable-assessment-access-token').addEventListener('click', disableAssessmentAccessToken);
+      $('btn-copy-assessment-access-token').addEventListener('click', () => copyText($('assessment-access-token-value').textContent, 'Token Try Out'));
+      $('form-student-assessment-token').addEventListener('submit', (event) => {
+        event.preventDefault();
+        const id = APP.studentAssessmentTokenId;
+        const token = $('student-assessment-token-value').value.trim().toUpperCase();
+        if (!id) return;
+        if (!/^[A-Z]{6}$/.test(token)) {
+          $('student-assessment-token-error').textContent = 'Masukkan tepat 6 huruf kapital A–Z.';
+          $('student-assessment-token-error').classList.remove('hidden');
+          return;
+        }
+        $('student-assessment-token-error').classList.add('hidden');
+        startStudentAssessmentAttempt(id, token);
+      });
+      $('student-assessment-token-value').addEventListener('input', (event) => {
+        event.target.value = event.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 6);
+      });
       $('btn-close-assessment-results').addEventListener('click', () => $('admin-assessment-results-panel').classList.add('hidden'));
       $('btn-teacher-create-assessment').addEventListener('click', openAssessmentBuilder);
       $('form-assessment-builder').addEventListener('submit', saveAssessmentBuilder);

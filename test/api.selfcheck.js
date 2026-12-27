@@ -59,8 +59,8 @@ async function call(path, { method = 'GET', body, as } = {}) {
 
   const appState = {
     classes: [
-      { id: 'c1', name: 'Kelas 6A', subject: 'Matematika', students: [{ id: 's1', name: 'Ani', number: 1, pin: '1234' }, { id: 's2', name: 'Budi', number: 2, pin: '5678' }, { id: 'shared', name: 'Ganda A', number: 3, pin: '1111' }] },
-      { id: 'c2', name: 'Kelas 6B', students: [{ id: 'shared', name: 'Ganda B', number: 1, pin: '2222' }] },
+      { id: 'c1', name: 'Kelas 6A', subject: 'Matematika', students: [{ id: 's1', name: 'Ani', number: 1, pin: '1234' }, { id: 's2', name: 'Budi', number: 2, pin: '5678' }, { id: 'shared', name: 'Ganda A', number: 3, pin: '1111' }, { id: 's3', name: 'Dina', number: 4, pin: '9012' }] },
+      { id: 'c2', name: 'Kelas 6B', students: [{ id: 'shared', name: 'Ganda B', number: 1, pin: '2222' }, { id: 's4', name: 'Cici', number: 2, pin: '2468' }] },
     ],
     quizzes: [
       { id: 'q1', classId: 'c1', title: 'Pecahan', duration: 30, date: '2026-12-12', html: '<html><body>pecahan</body></html>', published: true },
@@ -101,6 +101,8 @@ async function call(path, { method = 'GET', body, as } = {}) {
   assert.strictEqual((await call('/api/login', { method: 'POST', body: { identifier: 's1', credential: '1234' } })).status, 401, 'old student PIN stops working');
   assert.strictEqual((await call('/api/login', { method: 'POST', body: { identifier: 's1', credential: '4321' }, as: 'ani' })).status, 200, 'new student PIN works');
   assert.strictEqual((await call('/api/login', { method: 'POST', body: { identifier: 's2', credential: '5678' }, as: 'budi' })).status, 200, 'second student can log in independently');
+  assert.strictEqual((await call('/api/login', { method: 'POST', body: { identifier: 's3', credential: '9012' }, as: 'dina' })).status, 200, 'third student can log in independently');
+  assert.strictEqual((await call('/api/login', { method: 'POST', body: { identifier: 's4', credential: '2468' }, as: 'cici' })).status, 200, 'student from another class can log in independently');
 
   const studentState = await call('/api/data', { as: 'ani' });
   assert.strictEqual(studentState.status, 403, 'student cannot read app state');
@@ -169,45 +171,76 @@ async function call(path, { method = 'GET', body, as } = {}) {
   const assessmentId = assessmentCreated.data.assessment.id;
   assert.strictEqual((await call(`/api/assessments/${assessmentId}/publish`, { method: 'POST', body: { published: true }, as: 'admin' })).status, 200);
 
+  const tokenRoute = `/api/assessments/${assessmentId}/access-token`;
+  assert.strictEqual((await call(tokenRoute, { as: 'ani' })).status, 403, 'students cannot manage Try Out tokens');
+  const tokenCreated = await call(tokenRoute, { method: 'POST', body: { token: 'abkmnp' }, as: 'admin' });
+  assert.strictEqual(tokenCreated.status, 201, 'admin can set a shared six-letter token for one assessment/class');
+  assert.strictEqual(tokenCreated.data.token, 'ABKMNP', 'manual tokens are normalized to uppercase');
+  assert.strictEqual(tokenCreated.data.accessToken.active, true);
+  const tokenMetadata = await call(tokenRoute, { as: 'admin' });
+  assert.deepStrictEqual(tokenMetadata.data.accessToken.active, true);
+  assert.strictEqual((await call(`/api/student/assessment/${assessmentId}/start`, { method: 'POST', body: { token: 'ABKMNP' }, as: 'cici' })).status, 404,
+    'class token cannot be used by a student from another class');
+  assert.strictEqual(Object.hasOwn(tokenMetadata.data.accessToken, 'tokenHash'), false, 'token hash is not exposed by manager metadata');
+  assert.strictEqual(Object.hasOwn(tokenMetadata.data.accessToken, 'expiresAt'), false, 'shared class token has no automatic expiry');
+  assert.strictEqual(JSON.stringify(tokenMetadata.data).includes('ABKMNP'), false, 'the stored token value is never returned by GET');
   const aniAssessmentBefore = await call(`/api/student/assessment/${assessmentId}`, { as: 'ani' });
   const budiAssessmentBefore = await call(`/api/student/assessment/${assessmentId}`, { as: 'budi' });
-  assert.strictEqual(aniAssessmentBefore.status, 200);
-  assert.strictEqual(aniAssessmentBefore.data.deadline, null, 'reading an assessment must not start the timer');
-  assert.strictEqual(aniAssessmentBefore.data.started, false);
-  assert.strictEqual(budiAssessmentBefore.data.deadline, null, 'assessment start state is isolated by student ID');
+  assert.strictEqual(aniAssessmentBefore.status, 403, 'EXAM questions are not exposed before token validation');
+  assert.strictEqual(budiAssessmentBefore.status, 403, 'every murid must validate the shared class token before opening a Try Out');
+  assert.strictEqual((await call(`/api/student/assessment/${assessmentId}/start`, {
+    method: 'POST', body: {}, as: 'ani',
+  })).status, 400, 'Try Out start requires a six-letter token');
+  assert.strictEqual((await call(`/api/student/assessment/${assessmentId}/start`, {
+    method: 'POST', body: { token: 'WRONGA' }, as: 'ani',
+  })).status, 401, 'wrong shared token is rejected');
   assert.strictEqual((await call(`/api/student/assessment/${assessmentId}`, {
     method: 'POST', body: { responses: {} }, as: 'ani',
-  })).status, 409, 'assessment submission is rejected before this student starts');
+  })).status, 403, 'submitting without a token-authorized attempt is rejected');
 
   const [budiAssessmentStart, budiAssessmentStartConcurrent] = await Promise.all([
-    call(`/api/student/assessment/${assessmentId}/start`, { method: 'POST', as: 'budi' }),
-    call(`/api/student/assessment/${assessmentId}/start`, { method: 'POST', as: 'budi' }),
+    call(`/api/student/assessment/${assessmentId}/start`, { method: 'POST', body: { token: 'ABKMNP' }, as: 'budi' }),
+    call(`/api/student/assessment/${assessmentId}/start`, { method: 'POST', body: { token: 'ABKMNP' }, as: 'budi' }),
   ]);
   assert.strictEqual(budiAssessmentStart.status, 200);
   assert.strictEqual(budiAssessmentStartConcurrent.status, 200);
   assert.strictEqual(budiAssessmentStartConcurrent.data.deadline, budiAssessmentStart.data.deadline,
-    'concurrent assessment start requests must resolve to one immutable timer');
+    'concurrent start requests use one immutable timer');
   assert.ok(budiAssessmentStart.data.deadline > Date.now());
-  const aniAssessmentStillWaiting = await call(`/api/student/assessment/${assessmentId}`, { as: 'ani' });
-  assert.strictEqual(aniAssessmentStillWaiting.data.deadline, null, 'another student starting an assessment does not start Ani timer');
-  const budiAssessmentRepeat = await call(`/api/student/assessment/${assessmentId}/start`, { method: 'POST', as: 'budi' });
-  assert.strictEqual(budiAssessmentRepeat.data.deadline, budiAssessmentStart.data.deadline, 'repeated start request cannot reset the deadline');
+  const budiAssessmentOpen = await call(`/api/student/assessment/${assessmentId}`, { as: 'budi' });
+  assert.strictEqual(budiAssessmentOpen.status, 200, 'token-authorized student can load Try Out questions');
+  const budiAssessmentRepeat = await call(`/api/student/assessment/${assessmentId}/start`, { method: 'POST', body: {}, as: 'budi' });
+  assert.strictEqual(budiAssessmentRepeat.data.deadline, budiAssessmentStart.data.deadline, 'authorized student resumes without re-entering token or resetting time');
 
   const budiAssessmentSubmit = await call(`/api/student/assessment/${assessmentId}`, {
     method: 'POST', as: 'budi',
     body: { responses: { 'Q-1': 'A', 'Q-2': ['A', 'C'], 'Q-3': { S1: 'TRUE', S2: 'FALSE', S3: 'TRUE' } } },
   });
   assert.strictEqual(budiAssessmentSubmit.status, 201);
-  const aniAfterBudiSubmit = await call(`/api/student/assessment/${assessmentId}`, { as: 'ani' });
-  assert.strictEqual(aniAfterBudiSubmit.data.deadline, null, 'even after Budi submits, Ani timer remains unstarted');
   const aniCardWhileWaiting = await call('/api/student/assessments', { as: 'ani' });
   const aniTimerCard = aniCardWhileWaiting.data.assessments.find((item) => item.id === assessmentId);
-  assert.strictEqual(aniTimerCard.started, false, 'student list shows that Ani has not started even after Budi completes');
-  assert.strictEqual(aniTimerCard.expired, false);
-  const aniAssessmentStart = await call(`/api/student/assessment/${assessmentId}/start`, { method: 'POST', as: 'ani' });
-  assert.strictEqual(aniAssessmentStart.status, 200);
+  assert.strictEqual(aniTimerCard.started, false, 'another student starting does not start Ani timer');
+  assert.strictEqual(aniTimerCard.accessTokenActive, true, 'student list reveals only whether the class token is active');
+  const aniAssessmentStart = await call(`/api/student/assessment/${assessmentId}/start`, { method: 'POST', body: { token: 'ABKMNP' }, as: 'ani' });
+  assert.strictEqual(aniAssessmentStart.status, 200, 'the same class token can be used by multiple students');
   const aniAssessmentResume = await call(`/api/student/assessment/${assessmentId}`, { as: 'ani' });
-  assert.strictEqual(aniAssessmentResume.data.deadline, aniAssessmentStart.data.deadline, 'Ani gets her own stable deadline when she starts');
+  assert.strictEqual(aniAssessmentResume.data.deadline, aniAssessmentStart.data.deadline, 'Ani receives an independent stable deadline');
+
+  const disabledToken = await call(tokenRoute, { method: 'POST', body: { active: false }, as: 'admin' });
+  assert.strictEqual(disabledToken.status, 200);
+  assert.strictEqual(disabledToken.data.accessToken.active, false, 'admin can deactivate the class token');
+  const aniResumeAfterDisable = await call(`/api/student/assessment/${assessmentId}/start`, { method: 'POST', body: {}, as: 'ani' });
+  assert.strictEqual(aniResumeAfterDisable.status, 200, 'students with an authorized attempt can resume after token rotation/deactivation');
+  assert.strictEqual(aniResumeAfterDisable.data.deadline, aniAssessmentStart.data.deadline);
+  assert.strictEqual((await call(`/api/student/assessment/${assessmentId}/start`, {
+    method: 'POST', body: { token: 'ABKMNP' }, as: 'dina',
+  })).status, 401, 'a deactivated token cannot start a new student attempt');
+  const generatedToken = await call(tokenRoute, { method: 'POST', body: { generate: true }, as: 'admin' });
+  assert.strictEqual(generatedToken.status, 200, 'admin can rotate to a newly generated shared token');
+  assert.match(generatedToken.data.token, /^[A-Z]{6}$/, 'generated token contains exactly six uppercase letters');
+  assert.strictEqual((await call(`/api/student/assessment/${assessmentId}/start`, {
+    method: 'POST', body: { token: generatedToken.data.token }, as: 'dina',
+  })).status, 200, 'newly generated token admits another student in the same class');
 
   // Hapus asesmen: yang sudah punya nilai diarsipkan, yang belum dihapus.
   const newAssessment = async () => (await call('/api/assessments', { method: 'POST', as: 'admin', body: { classId: 'c1', reviewed: true, config: timerConfig } })).data.assessment.id;
