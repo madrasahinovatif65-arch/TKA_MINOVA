@@ -61,24 +61,21 @@ assert.ok(app.includes('const legacyArchived = Boolean(q.archivedAt || q.archive
 console.log('self-check passed: HTML import -> parsed interactive preview -> MINOVA student runner routing');
 
 assert.ok(app.includes("if (!state.active || state.previewOnly || state.submitting || state.submitted) return;"), 'admin preview must never submit answers');
-assert.ok(app.includes("active: true, previewOnly: true, returnView: 'admin'"), 'admin preview must return to the admin shell containing its editor modal');
+assert.ok(app.includes("active: true, previewOnly: true, showAnswerKey: true, returnView: 'admin'"), 'import preview must return to the admin shell and display answer keys');
 
-assert.ok(app.includes("closeModal('modal-quiz');\n      switchView('assessment-runner');"), 'opening the student-style preview must automatically close the HTML editor modal');
+assert.ok(app.includes("closeModal('modal-assessment-import');\n      switchView('assessment-runner');"), 'opening the student-style preview must close the dedicated assessment import modal');
 assert.ok(app.includes("if (state.returnModal) openModal(state.returnModal);"), 'returning from preview must reopen the HTML editor modal');
 console.log('self-check passed: HTML editor modal closes for preview and reopens on return');
 
-assert.ok(app.includes('ApiClient.deleteQuiz(quizId)') && app.includes("method: 'DELETE'"), 'admin must permanently delete a quiz through a protected server route');
-assert.ok(app.includes("${item.status === 'archived' ? '' : `<button class=\"btn btn-primary btn-sm\""), 'archived TKA assessments hide only publish controls');
-assert.ok(app.includes('data-action="delete" ${data}>Hapus</button>'), 'admin delete action remains available on archived TKA assessments');
-assert.ok(app.includes('function saveQuiz(e)') && app.includes('Simpan Perubahan Kuis'), 'admin must be able to edit and save existing quizzes');
-assert.ok(app.includes('ApiClient.getQuizPreview(quizId)') && app.includes('Pratinjau + Kunci'), 'admin quiz preview must present a dedicated answer-key panel');
-assert.ok(app.includes('ApiClient.getAssessmentDetail(id)') && app.includes('data-teacher-preview'), 'teacher must be able to preview assigned saved assessments with answer keys');
+assert.ok(!html.includes('Kuis Lama (Kompatibilitas)') && !html.includes('btn-add-quiz-html') && !html.includes('quizzes-grid-container'), 'admin compatibility quiz menu is removed');
+assert.ok(!html.includes('Kuis Kelas untuk Dipratinjau') && !html.includes('teacher-legacy-quizzes-grid'), 'teacher legacy quiz preview section is removed');
+assert.ok(!app.includes('getTeacherQuizzes()') && !app.includes('teacher-legacy-quizzes-grid') && !app.includes('data-teacher-preview-quiz'), 'teacher legacy preview client and renderer are removed');
+assert.ok(html.includes('id="modal-assessment-import"') && html.includes('id="btn-inspect-html-assessment"') && html.includes('id="btn-import-html-assessment"'), 'MINOVA HTML import remains available in its own modal');
+assert.ok(app.includes('function openAssessmentImportModal()') && app.includes("openModal('modal-assessment-import')"), 'MINOVA HTML import opens its dedicated modal');
+assert.ok(app.includes('ApiClient.getAssessmentDetail(id)') && app.includes('data-teacher-preview'), 'teacher retains preview of official assigned MINOVA assessments');
 assert.ok(app.includes('showAnswerKey: true') && app.includes('assessment-runner-answer-key'), 'answer keys are only rendered in authorized preview mode');
-assert.ok(!app.includes('archiveQuiz(quizId)'), 'the quiz management UI must not expose an archive action');
-assert.ok(app.includes('getTeacherQuizzes()') && app.includes('teacher-legacy-quizzes-grid') && app.includes('data-teacher-preview-quiz'),
-  'teacher must have a class/subject-scoped menu to preview legacy quiz answers');
-assert.ok(app.includes('ApiClient.startStudentQuiz(quizId)') && app.includes('ApiClient.startStudentAssessment(id)'), 'both student runners must start their own server-side timers explicitly');
+assert.ok(app.includes('ApiClient.startStudentQuiz(quizId)') && app.includes('ApiClient.startStudentAssessment(id)'), 'student quiz and assessment runners remain supported');
 assert.ok(app.includes('const serverDeadline = Number(cfg.expiresAt)') && app.includes('Batas waktu dari server tidak tersedia'), 'legacy quiz runner must use the server deadline and cannot invent a local one');
 assert.ok(app.includes('waktu mulai murid lain tidak mengurangi waktu Anda'), 'student start confirmation must explain individual timer behavior');
 assert.ok(app.includes('studentPortalRefreshTimer') && app.includes('}, 30000);'), 'student portal refreshes periodically outside active runners');
-console.log('self-check passed: direct quiz management, protected answer-key previews, and per-student server-owned timers');
+console.log('self-check passed: MINOVA assessment import, removed legacy menus, protected previews, and per-student timers');

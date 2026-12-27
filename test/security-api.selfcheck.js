@@ -166,26 +166,14 @@ async function extraChecks(adminCookie) {
   const secondTeacherLogin = await call('POST', '/api/login', { identifier: 'guru.ind', credential: '654321' }, null, '192.0.2.22');
   assert.equal(secondTeacherLogin.status, 200);
   const secondTeacherCookie = cookieOf(secondTeacherLogin);
-  const teacherQuizPreview = await call('GET', '/api/quiz/legacy-published/preview', null, teacherCookie);
-  assert.equal(teacherQuizPreview.status, 200, 'teacher may preview quiz answer keys in assigned class and subject');
-  assert.deepEqual(teacherQuizPreview.data.questions[0].correct, ['B']);
-  const teacherLegacyQuizList = await call('GET', '/api/teacher/quizzes', null, teacherCookie);
-  assert.equal(teacherLegacyQuizList.status, 200);
-  assert.deepEqual(teacherLegacyQuizList.data.quizzes.map((quiz) => quiz.id), ['legacy-published'],
-    'teacher receives only published legacy quizzes for assigned class and subject');
-  assert.equal(teacherLegacyQuizList.data.quizzes.some((quiz) => quiz.id === 'legacy-preview'), false,
-    'migrated archived draft is hidden from the teacher inventory');
-  assert.equal((await call('GET', '/api/quiz/legacy-preview/preview', null, teacherCookie)).status, 404,
-    'teacher cannot preview an unpublished legacy quiz even when assigned');
-  const indLegacyQuizList = await call('GET', '/api/teacher/quizzes', null, secondTeacherCookie);
-  assert.equal(indLegacyQuizList.status, 200);
-  assert.equal(indLegacyQuizList.data.quizzes.some((quiz) => quiz.id === 'legacy-preview'), false,
-    'unassigned subject teacher does not receive this legacy quiz');
-
-  assert.equal((await call('GET', '/api/quiz/legacy-published/preview', null, secondTeacherCookie)).status, 403,
-    'teacher cannot preview a quiz from an unassigned subject');
+  assert.equal((await call('GET', '/api/quiz/legacy-published/preview', null, teacherCookie)).status, 403,
+    'teachers cannot preview legacy quiz answer keys after the feature is removed');
+  assert.equal((await call('GET', '/api/teacher/quizzes', null, teacherCookie)).status, 404,
+    'teacher legacy quiz-preview inventory endpoint is removed');
+  assert.equal((await call('GET', '/api/teacher/quizzes', null, secondTeacherCookie)).status, 404,
+    'no teacher account can access the removed legacy quiz-preview inventory');
   assert.equal((await call('GET', '/api/quiz/legacy-preview/preview', null, adminCookie)).status, 200,
-    'admin may preview quiz answer keys across the school');
+    'admin-only legacy preview endpoint remains protected for internal compatibility');
   assert.equal((await call('GET', '/api/data', null, teacherCookie)).status, 403);
   assert.equal((await call('GET', '/api/teachers', null, teacherCookie)).status, 403);
   const teacherList = await call('GET', '/api/assessments', null, teacherCookie);
@@ -259,8 +247,8 @@ async function extraChecks(adminCookie) {
   const studentLogin = await call('POST', '/api/login', { identifier: 'murid01', credential: '1234' }, null, '192.0.2.3');
   assert.equal(studentLogin.status, 200);
   const studentCookie = cookieOf(studentLogin);
-  assert.equal((await call('GET', '/api/teacher/quizzes', null, studentCookie)).status, 403,
-    'students cannot read teacher quiz-preview inventory');
+  assert.equal((await call('GET', '/api/teacher/quizzes', null, studentCookie)).status, 404,
+    'teacher legacy quiz-preview inventory endpoint is removed for all roles');
   assert.equal((await call('GET', '/api/quiz/legacy-preview/preview', null, studentCookie)).status, 403,
     'students cannot read legacy quiz answer keys');
 
