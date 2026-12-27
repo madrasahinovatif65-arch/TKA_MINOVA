@@ -1255,6 +1255,61 @@
     </div>
   </div>
 
+  <div id="modal-assessment-import" class="modal-overlay hidden">
+    <div class="modal-box modal-lg">
+      <div class="modal-head">
+        <div><h3>Impor HTML Asesmen MINOVA</h3><p class="form-hint">Impor hanya menerima HTML dengan metadata asesmen MINOVA schema 1.1. Hasil impor disimpan sebagai Draft.</p></div>
+        <button type="button" class="btn-icon" data-close-modal="modal-assessment-import" aria-label="Tutup impor">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="assessment-import-class">Kelas Tujuan</label>
+            <select id="assessment-import-class" class="form-control" required></select>
+          </div>
+          <div class="form-group">
+            <label for="assessment-import-filename">Nama Berkas (opsional)</label>
+            <input id="assessment-import-filename" type="text" class="form-control" placeholder="Nama berkas HTML" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="assessment-import-html-file">Muat dari File (.html)</label>
+          <input id="assessment-import-html-file" type="file" accept=".html,.htm,text/html" class="form-control" style="padding:7px 10px;" />
+          <div class="form-hint">Ukuran maksimal 900 KB. File diperiksa sebagai data, tidak dijalankan.</div>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:10px 0;">
+          <button type="button" id="btn-inspect-html-assessment" class="btn btn-primary btn-sm">Periksa Struktur &amp; Kunci</button>
+          <button type="button" id="btn-assessment-import-preview-html" class="btn btn-outline btn-sm">Lihat HTML Asli</button>
+          <span class="form-hint">Periksa metadata, isi soal, opsi, dan kunci sebelum impor.</span>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:8px 0 12px;">
+          <button type="button" id="btn-preview-assessment-runner" class="btn btn-outline btn-sm" disabled>Pratinjau Soal + Kunci</button>
+          <span class="form-hint">Aktif setelah status VALID. Pratinjau tidak menyimpan jawaban dan tidak menjalankan timer.</span>
+        </div>
+        <p class="form-hint" style="margin:0 0 10px;">Schema 1.1: PG tepat 4 opsi dan 1 kunci; PGK tepat 3 opsi dan 2–3 kunci; Kategori tepat 3 pernyataan.</p>
+        <pre id="html-assessment-inspection" class="hidden" style="white-space:pre-wrap; overflow-wrap:anywhere; max-height:340px; overflow:auto; padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-muted); font:12px/1.55 ui-monospace,monospace;"></pre>
+        <div class="form-group" style="margin-top:12px;">
+          <label style="display:flex; gap:8px; align-items:flex-start; font-weight:500;">
+            <input id="html-assessment-reviewed" type="checkbox" style="margin-top:3px;" />
+            <span>Saya sudah memeriksa isi soal, opsi, metadata, dan kunci jawaban. Impor sebagai Draft.</span>
+          </label>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:8px 0 12px;">
+          <button type="button" id="btn-import-html-assessment" class="btn btn-primary btn-sm">Impor Asesmen ke MINOVA</button>
+          <span class="form-hint">Asesmen tetap Draft dan belum terlihat oleh murid.</span>
+        </div>
+        <pre id="html-assessment-import-result" class="hidden" style="white-space:pre-wrap; overflow-wrap:anywhere; max-height:240px; overflow:auto; padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-muted); font:12px/1.55 ui-monospace,monospace;"></pre>
+        <div class="form-group">
+          <label for="assessment-import-html">Konten HTML</label>
+          <textarea id="assessment-import-html" class="form-control mono" rows="12" placeholder="<!DOCTYPE html>..."></textarea>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-outline" data-close-modal="modal-assessment-import">Tutup</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal Konfirmasi Umum -->
   <div id="modal-confirm" class="modal-overlay hidden">
     <div class="modal-box" style="max-width:420px;">
