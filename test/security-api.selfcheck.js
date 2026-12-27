@@ -21,7 +21,8 @@ const cookieOf = (response) => String(response.headers['Set-Cookie'] || '').spli
 function assessmentHtml(subject, key) {
   const config = {
     schema_version: '1.0', content_type: 'EXAM', title: 'Uji Keamanan ' + subject,
-    subject, grade: 6, duration_minutes: 20, stimuli: [],
+    subject, grade: 6, duration_minutes: 20,
+    stimuli: [{ id: 'ST-HTML', type: 'html', content: '<article><h2>Stimulus</h2><table><tr><td>Data</td></tr></table></article>' }],
     questions: [{
       id: 'Q-1', type: 'MCQ', structure: 'SINGLE', prompt: 'Berapakah hasil uji?',
       options: [{ id: 'A', text: 'Pilihan A' }, { id: 'B', text: 'Pilihan B' }],
@@ -178,8 +179,16 @@ async function extraChecks(adminCookie) {
   assert.equal(studentAssessment.status, 200);
   const studentQuestion = studentAssessment.data.assessment.questions[0];
   assert.equal(studentQuestion.answer, undefined, 'student assessment payload excludes answer keys');
-  assert.equal(JSON.stringify(studentAssessment.data).includes('"answer"'), false,
-    'student payload contains no answer-key property');
+  for (const privateField of ['points', 'scoring', 'indicator', 'cognitive_level']) {
+    assert.equal(Object.hasOwn(studentQuestion, privateField), false, 'student assessment payload excludes ' + privateField);
+  }
+  const studentPayload = JSON.stringify(studentAssessment.data);
+  for (const privateField of ['"answer"', '"points"', '"scoring"', '"indicator"', '"cognitive_level"']) {
+    assert.equal(studentPayload.includes(privateField), false, 'student payload excludes ' + privateField);
+  }
+  assert.equal(studentAssessment.data.assessment.stimuli[0].content,
+    '<article><h2>Stimulus</h2><table><tr><td>Data</td></tr></table></article>',
+    'HTML stimulus markup is preserved for sandboxed rendering');
   assert.equal(studentAssessment.data.assessment.questions[0].options[1].text, 'Pilihan B');
 
   const unreviewed = await call('POST', '/api/assessments/import', {

@@ -58,7 +58,24 @@ assert.equal(publicData.questions[0].answer, undefined, 'MCQ key must not be pro
 assert.equal(publicData.questions[1].answer, undefined, 'MCMA key must not be projected');
 assert.equal(publicData.questions[2].statements[0].answer, undefined, 'CATEGORY keys must not be projected');
 assert.equal(publicData.questions[1].options[0].text, 'Satu');
-assert.equal(publicData.stimuli[0].content, 'Bacalah stimulus.', 'student projection must expose text, not raw HTML');
+assert.equal(publicData.stimuli[0].content, 'Bacalah stimulus.', 'plain-text stimulus remains readable');
+for (const question of publicData.questions) {
+  for (const privateField of ['answer', 'points', 'scoring', 'indicator', 'cognitive_level']) {
+    assert.equal(Object.hasOwn(question, privateField), false, 'student question projection excludes ' + privateField);
+  }
+}
+
+// HTML, table, chart, and image stimulus payloads remain available to the isolated renderer.
+const visualConfig = structuredClone(config);
+visualConfig.stimuli = [
+  { id: 'ST-HTML', type: 'html', content: '<article><h2>Informasi</h2><p><strong>Teks tebal</strong></p></article>' },
+  { id: 'ST-TABLE', type: 'table', content: '<table><tr><th>Hari</th><td>Senin</td></tr></table>' },
+  { id: 'ST-CHART', type: 'chart', content: '<svg viewBox="0 0 10 10"><rect width="8" height="5"/></svg>' },
+  { id: 'ST-IMAGE', type: 'image', content: 'data:image/png;base64,AA==' },
+];
+const visualProjection = publicAssessment(visualConfig);
+assert.deepEqual(visualProjection.stimuli, visualConfig.stimuli,
+  'visual stimulus markup and embedded image data must survive student projection');
 const record = assessmentRecords.createRecord({
   id: 'asm_test-1', classId: 'class-6', parsed: standard, sourceHash: 'a'.repeat(64), createdAt: 123, createdBy: 'admin',
 });

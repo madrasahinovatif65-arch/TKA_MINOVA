@@ -14,6 +14,21 @@ const status = (url) => new Promise((resolve) => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   assert.match(html, /id="btn-toggle-admin-pin-setup"[^>]*class="[^"]*\bhidden\b/,
     'one-time admin activation control is hidden until the API confirms it is needed');
+  const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
+  const styles = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+  assert.match(app, /function buildAssessmentStimulusDocument\(stimulus\)/,
+    'assessment viewer builds an isolated document for visual stimuli');
+  assert.match(app, /setAttribute\('sandbox', ''\)/,
+    'assessment stimulus iframe has no script or same-origin privileges');
+  assert.match(app, /script-src 'none'/,
+    'stimulus iframe CSP blocks scripts');
+  assert.match(app, /img-src data:/,
+    'stimulus iframe only loads embedded images');
+  assert.match(app, /pointsBadge\.classList\.add\('hidden'\)/,
+    'internal question point weights are hidden from students');
+  assert.match(styles, /\.assessment-stimulus-frame\s*\{[^}]*width:100%[^}]*height:320px/s,
+    'visual stimulus iframe has bounded responsive layout');
+
   const overviewStart = html.indexOf('id="section-overview"');
   const securityCard = html.indexOf('class="card admin-security-card"');
   const overviewEnd = html.indexOf('<!-- ================= SECTION: CLASSES & STUDENTS ================= -->');

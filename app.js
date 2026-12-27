@@ -2496,7 +2496,7 @@
       }
 
       if (source.length > MAX_PAYLOAD_BYTES) {
-        warnings.push('Ukuran HTML melampaui batas parser 1 MiB. Hapus salinan payload base64 yang tidak diperlukan dari body atau gunakan aset eksternal; jangan hapus referensi stimulus di minova-config.');
+        warnings.push('Ukuran HTML melampaui batas parser 1 MiB. Hapus salinan payload base64 yang tidak diperlukan dari body atau kompres gambar; pertahankan referensi stimulus di minova-config.');
       }
 
       const serializedConfig = JSON.stringify(config || {});
@@ -2507,7 +2507,7 @@
         // Fall back to character length in browsers without TextEncoder.
       }
       if (configBytes > 800 * 1024) {
-        warnings.push('Ukuran konfigurasi hasil parsing melampaui 800 KiB; endpoint impor membatasi config pada 800 KiB. Kurangi duplikasi data biner atau gunakan aset eksternal tanpa menghapus referensi stimulus yang masih dipakai.');
+        warnings.push('Ukuran konfigurasi hasil parsing melampaui 800 KiB; endpoint impor membatasi config pada 800 KiB. Kurangi duplikasi atau kompres data gambar tanpa menghapus referensi stimulus yang masih dipakai.');
       }
       return warnings;
     }
@@ -3178,6 +3178,73 @@
       }
     }
 
+    function buildAssessmentStimulusDocument(stimulus) {
+      const raw = String(stimulus?.content ?? '');
+      const type = String(stimulus?.type || 'html').toLowerCase();
+      const parsed = new DOMParser().parseFromString(raw, 'text/html');
+
+      // Image stimuli may store a data URI directly rather than an <img> fragment.
+      if (type === 'image' && /^data:image\/[a-z0-9.+-]+(?:;charset=[a-z0-9._-]+)?(?:;base64)?,/i.test(raw.trim())) {
+        const image = parsed.createElement('img');
+        image.src = raw.trim();
+        image.alt = 'Stimulus gambar';
+        parsed.body.replaceChildren(image);
+      }
+
+      // A read-only allowlist-like cleanup, backed by an opaque-origin sandbox and CSP.
+      parsed.querySelectorAll('script, iframe, frame, frameset, object, embed, applet, portal, link, meta, base, form, input, button, select, textarea, foreignObject')
+        .forEach((element) => element.remove());
+      parsed.querySelectorAll('*').forEach((element) => {
+        [...element.attributes].forEach((attribute) => {
+          const name = attribute.name.toLowerCase();
+          const value = attribute.value.trim();
+          if (name.startsWith('on') || ['srcdoc', 'formaction', 'action', 'srcset'].includes(name) ||
+              /^data-(?:answer|correct|points|scoring|indicator|cognitive-level)(?:-|$)/i.test(name)) {
+            element.removeAttribute(attribute.name);
+            return;
+          }
+          if (name === 'href' || name === 'xlink:href') {
+            const localReference = value.startsWith('#');
+            const embeddedImage = /^data:image\//i.test(value);
+            if (element.tagName.toLowerCase() === 'a' || (!localReference && !embeddedImage)) {
+              element.removeAttribute(attribute.name);
+              return;
+            }
+          }
+          if (name === 'src' || name === 'poster') {
+            if (!/^data:(?:image|audio|video)\//i.test(value)) element.removeAttribute(attribute.name);
+          }
+        });
+      });
+
+      const styles = [...parsed.head.querySelectorAll('style')].map((element) => element.outerHTML).join('\n');
+      const body = parsed.body.innerHTML.trim() || '<p>Stimulus belum memiliki konten yang dapat ditampilkan.</p>';
+      const policy = "default-src 'none'; img-src data:; media-src data:; font-src data:; style-src 'unsafe-inline' data:; script-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+      return '<!doctype html><html lang="id"><head><meta charset="utf-8">' +
+        '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+        '<meta name="referrer" content="no-referrer">' +
+        '<meta http-equiv="Content-Security-Policy" content="' + esc(policy) + '">' +
+        '<style>html,body{margin:0;padding:0;font:14px/1.7 system-ui,sans-serif;color:#1f2937;overflow-wrap:anywhere}body{padding:4px}img,svg,video{max-width:100%;height:auto}table{border-collapse:collapse;width:100%;max-width:100%}th,td{border:1px solid #cbd5e1;padding:7px;text-align:left;vertical-align:top}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>' +
+        styles + '</head><body>' + body + '</body></html>';
+    }
+
+    function renderAssessmentStimulus(stimulus) {
+      const container = $('assessment-runner-stimulus');
+      container.replaceChildren();
+      if (!stimulus) return;
+      if (stimulus.type === 'text') {
+        container.textContent = String(stimulus.content ?? '');
+        return;
+      }
+      const frame = document.createElement('iframe');
+      frame.className = 'assessment-stimulus-frame';
+      frame.setAttribute('sandbox', '');
+      frame.setAttribute('referrerpolicy', 'no-referrer');
+      frame.setAttribute('title', 'Tampilan stimulus visual');
+      frame.srcdoc = buildAssessmentStimulusDocument(stimulus);
+      container.appendChild(frame);
+    }
+
     function assessmentAnswered(question) {
       const value = APP.assessmentRunner.answers[question.id];
       if (question.type === 'MCMA') return Array.isArray(value) && value.length > 0;
@@ -3199,14 +3266,17 @@
       $('assessment-runner-progress').textContent = `${answered} dari ${assessment.questions.length} soal terjawab`;
       $('assessment-runner-progress-fill').style.width = `${Math.round(answered / assessment.questions.length * 100)}%`;
       $('assessment-runner-number').textContent = `Soal ${idx + 1} / ${assessment.questions.length}`;
-      $('assessment-runner-points').textContent = `${q.points} poin`;
       $('assessment-runner-prompt').textContent = q.prompt || '';
 
       const stimulus = q.structure === 'GROUP'
         ? assessment.stimuli.find((item) => item.id === q.stimulus_id) : null;
       const stimulusWrap = $('assessment-runner-stimulus-wrap');
       stimulusWrap.classList.toggle('hidden', !stimulus);
-      $('assessment-runner-stimulus').textContent = stimulus ? stimulus.content : '';
+      renderAssessmentStimulus(stimulus);
+
+      const pointsBadge = $('assessment-runner-points');
+      pointsBadge.textContent = '';
+      pointsBadge.classList.add('hidden');
 
       const disabled = state.submitting || state.submitted;
       const area = $('assessment-runner-answer');

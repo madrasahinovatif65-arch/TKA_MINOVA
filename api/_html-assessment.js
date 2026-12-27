@@ -263,8 +263,7 @@ function parseHtml(html) {
   };
 }
 
-// Student-safe data projection. The original upload must never be sent directly
-// to a student until a separate sanitizer/isolated viewer stage is implemented.
+// Student-safe data projection. Only interactive content is exposed; answer and scoring keys remain server-side.
 function publicAssessment(config) {
   if (!config || typeof config !== 'object') return null;
   return {
@@ -274,12 +273,16 @@ function publicAssessment(config) {
     subject: config.subject,
     grade: config.grade,
     duration_minutes: config.duration_minutes,
-    stimuli: (config.stimuli || []).map((s) => ({ id: s.id, type: s.type, content: textContent(s.content) })),
+    // Preserve visual stimulus markup for the sandboxed student renderer.
+    // Plain-text stimuli are normalized to text; private answer/scoring metadata stays server-side.
+    stimuli: (config.stimuli || []).map((s) => ({
+      id: s.id, type: s.type,
+      content: s.type === 'text' ? textContent(s.content) : String(s.content ?? ''),
+    })),
     questions: (config.questions || []).map((q) => {
       const safe = {
         id: q.id, type: q.type, structure: q.structure, stimulus_id: q.stimulus_id,
-        prompt: textContent(q.prompt), indicator: textContent(q.indicator), cognitive_level: q.cognitive_level,
-        points: q.points, scoring: q.scoring,
+        prompt: textContent(q.prompt),
       };
       if (Array.isArray(q.options)) safe.options = q.options.map((o) => ({ id: o.id, text: textContent(o.text) }));
       if (Array.isArray(q.categories)) safe.categories = q.categories.map((c) => ({ id: c.id, label: textContent(c.label) }));
