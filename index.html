@@ -1469,6 +1469,40 @@
     </div>
   </div>
 
+  <!-- Dialog pengelolaan kuis kompatibilitas lama -->
+  <div id="modal-quiz" class="modal-overlay hidden">
+    <div class="modal-box modal-lg">
+      <div class="modal-head">
+        <h3 id="modal-quiz-title">Tambah Kuis HTML Lama</h3>
+        <button type="button" class="btn-icon" data-close-modal="modal-quiz" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="form-quiz" style="display:flex;flex-direction:column;min-height:0;flex:1;">
+        <div class="modal-body">
+          <input type="hidden" id="quiz-edit-id" />
+          <input type="hidden" id="quiz-form-mode" value="html" />
+          <div class="form-row-3">
+            <div class="form-group"><label for="quiz-form-title">Judul Kuis</label><input id="quiz-form-title" type="text" class="form-control" maxlength="160" required placeholder="Contoh: Evaluasi Bab 1" /></div>
+            <div class="form-group"><label for="quiz-form-class">Kelas Tujuan</label><select id="quiz-form-class" class="form-control" required></select></div>
+            <div class="form-group"><label for="quiz-form-duration">Batas Waktu (menit)</label><input id="quiz-form-duration" type="number" min="1" max="240" step="1" value="30" class="form-control" required /><div class="form-hint">Minimal 1 menit, maksimal 240 menit (4 jam).</div></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label for="quiz-form-status">Status Publikasi</label><select id="quiz-form-status" class="form-control"><option value="draft">Draf — disembunyikan dari murid</option><option value="published">Terbit — tersedia untuk murid</option></select></div>
+            <div class="form-group"><label for="quiz-form-description">Deskripsi / Petunjuk Pengerjaan</label><input id="quiz-form-description" type="text" maxlength="500" class="form-control" placeholder="Petunjuk singkat untuk murid" /></div>
+          </div>
+          <div id="quiz-builder-html" style="margin-top:8px;padding-top:12px;border-top:1px solid var(--border);">
+            <div class="form-group"><label for="quiz-form-html-file">Muat HTML dari berkas (opsional)</label><input id="quiz-form-html-file" type="file" accept=".html,.htm,text/html" class="form-control" style="padding:7px 10px;" /><div class="form-hint">Maksimal 900 KB. Berkas dimuat ke editor dan tidak diterbitkan sebelum disimpan.</div></div>
+            <div class="form-group"><label for="quiz-form-html">Konten HTML Kuis</label><textarea id="quiz-form-html" class="form-control mono" rows="14" placeholder="Tempelkan konten HTML kuis interaktif di sini..." required></textarea></div>
+            <button type="button" id="btn-preview-html-inline" class="btn btn-outline btn-sm">Pratinjau HTML</button>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-outline" data-close-modal="modal-quiz">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Kuis</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Modal Pratinjau HTML -->
   <div id="modal-preview-html" class="modal-overlay hidden">
     <div class="modal-box modal-lg">
