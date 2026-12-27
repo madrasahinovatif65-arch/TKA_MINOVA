@@ -2359,7 +2359,7 @@
         if (APP.isDirty && !(await saveAdminState(true))) return;
         const res = await ApiClient.setPublished(quizId, next);
         quiz.status = res.published ? 'published' : 'draft';
-        renderQuizzes();
+        loadAdminAssessments();
         populateQuizSelects();
         showToast(res.published ? 'Kuis dipublikasikan ke murid.' : 'Kuis disembunyikan dari murid.', 'success');
       } catch (err) {
