@@ -114,7 +114,7 @@
           <div class="nav-group-items" id="nav-group-evaluation">
             <button class="nav-item" data-section="quizzes" aria-label="Manajemen Kuis" title="Manajemen Kuis">
               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M9 15h6M9 11h2"/></svg></span>
-              <span class="nav-label">Manajemen Kuis</span>
+              <span class="nav-label">Manajemen Asesmen</span>
               <span id="nav-count-quizzes" class="nav-count">0</span>
             </button>
             <button class="nav-item" data-section="attempts" aria-label="Hasil Kuis" title="Hasil Kuis">
@@ -1262,7 +1262,8 @@
             </div>
             <div id="assessment-builder-stimulus-fields" class="hidden">
               <div class="form-group"><label for="assessment-builder-stimulus-type">Jenis Stimulus</label><select id="assessment-builder-stimulus-type" class="form-control"><option value="text">Teks</option><option value="html">HTML / visual</option><option value="table">Tabel</option><option value="chart">Grafik / diagram</option><option value="image">Gambar (data URI)</option></select></div>
-              <div class="form-group"><label for="assessment-builder-stimulus-content">Isi Stimulus</label><textarea id="assessment-builder-stimulus-content" class="form-control" rows="5" maxlength="100000" placeholder="Tuliskan teks atau tempelkan markup HTML/SVG/data URI gambar."></textarea><p class="form-hint">Skrip dan sumber eksternal tidak dijalankan pada tampilan murid. Untuk tampilan visual, gunakan konten tertanam.</p></div>
+              <div class="form-group" id="assessment-builder-stimulus-content-wrap"><label for="assessment-builder-stimulus-content">Isi Stimulus</label><textarea id="assessment-builder-stimulus-content" class="form-control" rows="5" maxlength="100000" placeholder="Tuliskan teks, atau masukkan HTML/SVG untuk tabel dan grafik khusus."></textarea><p class="form-hint">Skrip dan sumber eksternal tidak dijalankan pada tampilan murid.</p></div>
+              <div class="form-group hidden" id="assessment-builder-image-wrap"><label for="assessment-builder-image-file">Pilih Gambar Stimulus</label><input id="assessment-builder-image-file" type="file" class="form-control" accept="image/png,image/jpeg,image/gif,image/webp"><p class="form-hint">Format PNG, JPG, GIF, atau WebP. Ukuran maksimal 400 KB.</p><p id="assessment-builder-image-name" class="form-hint" role="status"></p></div>
             </div>
           </div>
           <div class="assessment-builder-section">

@@ -4691,6 +4691,12 @@
       $('assessment-builder-subject').value = 'IND';
       $('assessment-builder-stimulus-enabled').checked = false;
       $('assessment-builder-stimulus-fields').classList.add('hidden');
+      $('assessment-builder-stimulus-type').value = 'text';
+      $('assessment-builder-stimulus-content-wrap').classList.remove('hidden');
+      $('assessment-builder-image-wrap').classList.add('hidden');
+      $('assessment-builder-stimulus-content').value = '';
+      $('assessment-builder-image-file').value = '';
+      $('assessment-builder-image-name').textContent = '';
       $('assessment-builder-reviewed').checked = false;
       $('assessment-builder-result').classList.add('hidden');
       $('assessment-builder-result').textContent = '';
@@ -4805,8 +4811,11 @@
         if (question.type === 'CATEGORY') {
           const labels = assessmentBuilderCategoryLabels(APP.assessmentBuilder.questions[index].categoryMode);
           answersHtml = '<div class="assessment-builder-preview-options">' + question.statements.map((statement, statementIndex) =>
-            '<div class="assessment-builder-preview-choice">' + (statementIndex + 1) + '. ' + esc(statement.text) +
-            '<div class="form-hint">' + esc(labels.join(' / ')) + '</div></div>'
+            '<div class="assessment-builder-preview-item"><strong>' + (statementIndex + 1) + '. ' + esc(statement.text) +
+            '</strong><div class="assessment-builder-preview-options">' + labels.map((label, labelIndex) =>
+              '<label class="assessment-builder-preview-choice"><input type="radio" disabled aria-label="' + esc(label) +
+              '"> ' + esc(label) + '</label>'
+            ).join('') + '</div></div>'
           ).join('') + '</div>';
         } else {
           answersHtml = '<div class="assessment-builder-preview-options">' + question.options.map((option, optionIndex) =>
@@ -5372,7 +5381,36 @@
         renderAssessmentBuilderQuestions();
       });
       $('assessment-builder-stimulus-type').addEventListener('change', (event) => {
-        APP.assessmentBuilder.stimulus.type = event.target.value;
+        const type = event.target.value;
+        APP.assessmentBuilder.stimulus.type = type;
+        const isImage = type === 'image';
+        $('assessment-builder-stimulus-content-wrap').classList.toggle('hidden', isImage);
+        $('assessment-builder-image-wrap').classList.toggle('hidden', !isImage);
+        APP.assessmentBuilder.stimulus.content = '';
+        $('assessment-builder-stimulus-content').value = '';
+        $('assessment-builder-image-file').value = '';
+        $('assessment-builder-image-name').textContent = '';
+      });
+      $('assessment-builder-image-file').addEventListener('change', (event) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+        if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(file.type)) {
+          showToast('Gunakan gambar PNG, JPG, GIF, atau WebP.', 'warning');
+          event.target.value = '';
+          return;
+        }
+        if (file.size > 400 * 1024) {
+          showToast('Ukuran gambar maksimal 400 KB.', 'warning');
+          event.target.value = '';
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          APP.assessmentBuilder.stimulus.content = String(reader.result || '');
+          $('assessment-builder-image-name').textContent = file.name + ' — siap digunakan sebagai stimulus.';
+        };
+        reader.onerror = () => showToast('Gagal membaca file gambar.', 'error');
+        reader.readAsDataURL(file);
       });
       $('assessment-builder-stimulus-content').addEventListener('input', (event) => {
         APP.assessmentBuilder.stimulus.content = event.target.value;
@@ -5425,7 +5463,11 @@
         if (!Number.isInteger(index)) return;
         const question = APP.assessmentBuilder && APP.assessmentBuilder.questions[index];
         if (!question) return;
-        if (element.dataset.abCorrect !== undefined) {
+        if (element.dataset.abField === 'cognitive_level') {
+          question.cognitive_level = element.value;
+        } else if (element.dataset.abField === 'points') {
+          question.points = Number(element.value);
+        } else if (element.dataset.abCorrect !== undefined) {
           const value = element.value;
           if (question.type === 'MCQ') question.answer = [value];
           else if (element.checked) {

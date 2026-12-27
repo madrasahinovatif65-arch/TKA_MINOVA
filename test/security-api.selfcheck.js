@@ -202,6 +202,7 @@ async function extraChecks(adminCookie) {
     classId: 'kelas-6a', reviewed: true, config: builderConfig('MAT'),
   }, teacherCookie);
   assert.equal(teacherBuilderCreate.status, 201, 'teacher can create an assessment for an assigned class and subject');
+  const teacherBuilderId = teacherBuilderCreate.data.assessment.id;
   assert.equal((await call('POST', '/api/assessments', {
     classId: 'kelas-6a', reviewed: true, config: builderConfig('IND'),
   }, teacherCookie)).status, 403, 'teacher cannot create an assessment outside assigned subject');
@@ -273,6 +274,10 @@ async function extraChecks(adminCookie) {
   assert.equal(studentList.status, 200);
   assert.deepEqual(studentList.data.assessments.map((item) => item.id), [matId],
     'student sees only published assessments for own class');
+  assert.equal(studentList.data.assessments.some((item) => item.id === builderId), false,
+    'admin-created visual-builder draft stays hidden from students');
+  assert.equal(studentList.data.assessments.some((item) => item.id === teacherBuilderId), false,
+    'teacher-created visual-builder draft stays hidden from students');
   const studentStart = await call('GET', '/api/student/assessment/' + matId, null, studentCookie);
   assert.equal(studentStart.status, 200);
   assert.equal(studentStart.data.assessment.questions[0].answer, undefined,
