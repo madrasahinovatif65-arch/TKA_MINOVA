@@ -73,6 +73,10 @@ async function call(path, { method = 'GET', body, as } = {}) {
   assert.strictEqual(savedState.data.quizzes[0].html, undefined, 'quiz html is not stored inside app state');
   assert.strictEqual(savedState.data.quizzes[0].hasHtml, true, 'html presence flag kept');
   assert.strictEqual(Object.hasOwn(savedState.data.classes[0].students[0], 'pin'), false, 'student PIN is never returned in app state');
+  const blockedLegacyCreation = structuredClone(savedState.data);
+  blockedLegacyCreation.quizzes.push({ id: 'q3', classId: 'c1', title: 'Kuis Baru Legacy', duration: 10, html: '<html>baru</html>', published: true });
+  const blockedLegacySave = await call('/api/data', { method: 'PUT', body: blockedLegacyCreation, as: 'admin' });
+  assert.strictEqual(blockedLegacySave.status, 409, 'server rejects new legacy quiz records once classes already exist');
   const adminHtml = await call('/api/quiz/q1/html', { as: 'admin' });
   assert.strictEqual(adminHtml.status, 200);
   assert.ok(adminHtml.data.html.includes('pecahan'));
@@ -93,6 +97,7 @@ async function call(path, { method = 'GET', body, as } = {}) {
   assert.strictEqual((await call('/api/me', { as: 'ani' })).status, 401, 'student sessions are revoked after PIN reset');
   assert.strictEqual((await call('/api/login', { method: 'POST', body: { identifier: 's1', credential: '1234' } })).status, 401, 'old student PIN stops working');
   assert.strictEqual((await call('/api/login', { method: 'POST', body: { identifier: 's1', credential: '4321' }, as: 'ani' })).status, 200, 'new student PIN works');
+  assert.strictEqual((await call('/api/login', { method: 'POST', body: { identifier: 's2', credential: '5678' }, as: 'budi' })).status, 200, 'second student can log in independently');
 
   const studentState = await call('/api/data', { as: 'ani' });
   assert.strictEqual(studentState.status, 403, 'student cannot read app state');
@@ -106,12 +111,100 @@ async function call(path, { method = 'GET', body, as } = {}) {
   const quiz = await call('/api/student/quiz/q1', { as: 'ani' });
   assert.strictEqual(quiz.status, 200);
   assert.ok(quiz.data.html.includes('pecahan'));
-  assert.ok(quiz.data.deadline > Date.now(), 'server-side deadline returned');
+  assert.strictEqual(quiz.data.deadline, null, 'loading quiz content must not start the student timer');
+  assert.strictEqual(quiz.data.started, false);
+
+  const budiQuiz = await call('/api/student/quiz/q1', { as: 'budi' });
+  assert.strictEqual(budiQuiz.status, 200);
+  assert.strictEqual(budiQuiz.data.deadline, null, 'another student opening the quiz does not start this student timer');
+  assert.strictEqual((await call('/api/student/quiz/q1', { method: 'POST', body: { answer: 'premature', score: 88 }, as: 'ani' })).status, 409, 'submission is rejected before this student starts');
+
+  const [budiStart, budiStartConcurrent] = await Promise.all([
+    call('/api/student/quiz/q1/start', { method: 'POST', as: 'budi' }),
+    call('/api/student/quiz/q1/start', { method: 'POST', as: 'budi' }),
+  ]);
+  assert.strictEqual(budiStart.status, 200);
+  assert.strictEqual(budiStartConcurrent.status, 200);
+  assert.strictEqual(budiStartConcurrent.data.deadline, budiStart.data.deadline, 'concurrent clicks cannot create or reset duplicate timers');
+  assert.ok(budiStart.data.deadline > Date.now(), 'server starts the timer for the initiating student');
+  const aniStillWaiting = await call('/api/student/quiz/q1', { as: 'ani' });
+  assert.strictEqual(aniStillWaiting.data.deadline, null, 'Budi starting does not start Ani timer');
+  const budiResume = await call('/api/student/quiz/q1', { as: 'budi' });
+  assert.strictEqual(budiResume.data.deadline, budiStart.data.deadline, 'reopening keeps the same per-student deadline');
+
+  const aniStart = await call('/api/student/quiz/q1/start', { method: 'POST', as: 'ani' });
+  assert.strictEqual(aniStart.status, 200);
+  const aniResume = await call('/api/student/quiz/q1', { as: 'ani' });
+  assert.strictEqual(aniResume.data.deadline, aniStart.data.deadline, 'each student receives a stable, individual deadline');
 
   assert.strictEqual((await call('/api/student/quiz/q1', { method: 'POST', body: { answer: 'jawabanku', score: 88 }, as: 'ani' })).status, 201);
   assert.strictEqual((await call('/api/student/quiz/q1', { method: 'POST', body: { answer: 'ulang', score: 100 }, as: 'ani' })).status, 409, 'duplicate student submit rejected');
   const after = await call('/api/student/quizzes', { as: 'ani' });
   assert.strictEqual(after.data.quizzes[0].submitted, true, 'submission is reflected');
+
+  const timerConfig = {
+    schema_version: '1.1', content_type: 'EXAM', title: 'Asesmen Timer', subject: 'MAT',
+    grade: 6, duration_minutes: 30,
+    stimuli: [{ id: 'ST-1', type: 'text', content: 'Bacalah informasi berikut.' }],
+    questions: [
+      { id: 'Q-1', type: 'MCQ', structure: 'GROUP', stimulus_id: 'ST-1', prompt: 'Pilih satu jawaban.',
+        options: [{ id: 'A', text: 'Satu' }, { id: 'B', text: 'Dua' }, { id: 'C', text: 'Tiga' }, { id: 'D', text: 'Empat' }],
+        answer: ['A'], indicator: 'Memahami informasi', cognitive_level: 'KU', points: 1, scoring: 'EXACT' },
+      { id: 'Q-2', type: 'MCMA', structure: 'GROUP', stimulus_id: 'ST-1', prompt: 'Pilih jawaban yang tepat.',
+        options: [{ id: 'A', text: 'Satu' }, { id: 'B', text: 'Dua' }, { id: 'C', text: 'Tiga' }],
+        answer: ['A', 'C'], indicator: 'Menerapkan konsep', cognitive_level: 'AP', points: 1, scoring: 'EXACT' },
+      { id: 'Q-3', type: 'CATEGORY', structure: 'GROUP', stimulus_id: 'ST-1', prompt: 'Tentukan kategori.',
+        categories: [{ id: 'TRUE', label: 'Benar' }, { id: 'FALSE', label: 'Salah' }],
+        statements: [{ id: 'S1', text: 'Pernyataan satu', answer: 'TRUE' }, { id: 'S2', text: 'Pernyataan dua', answer: 'FALSE' }, { id: 'S3', text: 'Pernyataan tiga', answer: 'TRUE' }],
+        indicator: 'Menalar informasi', cognitive_level: 'R', points: 1, scoring: 'EXACT' },
+    ],
+  };
+  const assessmentCreated = await call('/api/assessments', {
+    method: 'POST', as: 'admin', body: { classId: 'c1', reviewed: true, config: timerConfig },
+  });
+  assert.strictEqual(assessmentCreated.status, 201, 'valid TKA MINOVA assessment is created');
+  const assessmentId = assessmentCreated.data.assessment.id;
+  assert.strictEqual((await call(`/api/assessments/${assessmentId}/publish`, { method: 'POST', body: { published: true }, as: 'admin' })).status, 200);
+
+  const aniAssessmentBefore = await call(`/api/student/assessment/${assessmentId}`, { as: 'ani' });
+  const budiAssessmentBefore = await call(`/api/student/assessment/${assessmentId}`, { as: 'budi' });
+  assert.strictEqual(aniAssessmentBefore.status, 200);
+  assert.strictEqual(aniAssessmentBefore.data.deadline, null, 'reading an assessment must not start the timer');
+  assert.strictEqual(aniAssessmentBefore.data.started, false);
+  assert.strictEqual(budiAssessmentBefore.data.deadline, null, 'assessment start state is isolated by student ID');
+  assert.strictEqual((await call(`/api/student/assessment/${assessmentId}`, {
+    method: 'POST', body: { responses: {} }, as: 'ani',
+  })).status, 409, 'assessment submission is rejected before this student starts');
+
+  const [budiAssessmentStart, budiAssessmentStartConcurrent] = await Promise.all([
+    call(`/api/student/assessment/${assessmentId}/start`, { method: 'POST', as: 'budi' }),
+    call(`/api/student/assessment/${assessmentId}/start`, { method: 'POST', as: 'budi' }),
+  ]);
+  assert.strictEqual(budiAssessmentStart.status, 200);
+  assert.strictEqual(budiAssessmentStartConcurrent.status, 200);
+  assert.strictEqual(budiAssessmentStartConcurrent.data.deadline, budiAssessmentStart.data.deadline,
+    'concurrent assessment start requests must resolve to one immutable timer');
+  assert.ok(budiAssessmentStart.data.deadline > Date.now());
+  const aniAssessmentStillWaiting = await call(`/api/student/assessment/${assessmentId}`, { as: 'ani' });
+  assert.strictEqual(aniAssessmentStillWaiting.data.deadline, null, 'another student starting an assessment does not start Ani timer');
+  const budiAssessmentRepeat = await call(`/api/student/assessment/${assessmentId}/start`, { method: 'POST', as: 'budi' });
+  assert.strictEqual(budiAssessmentRepeat.data.deadline, budiAssessmentStart.data.deadline, 'repeated start request cannot reset the deadline');
+
+  const budiAssessmentSubmit = await call(`/api/student/assessment/${assessmentId}`, {
+    method: 'POST', as: 'budi',
+    body: { responses: { 'Q-1': 'A', 'Q-2': ['A', 'C'], 'Q-3': { S1: 'TRUE', S2: 'FALSE', S3: 'TRUE' } } },
+  });
+  assert.strictEqual(budiAssessmentSubmit.status, 201);
+  const aniAfterBudiSubmit = await call(`/api/student/assessment/${assessmentId}`, { as: 'ani' });
+  assert.strictEqual(aniAfterBudiSubmit.data.deadline, null, 'even after Budi submits, Ani timer remains unstarted');
+  const aniCardWhileWaiting = await call('/api/student/assessments', { as: 'ani' });
+  const aniTimerCard = aniCardWhileWaiting.data.assessments.find((item) => item.id === assessmentId);
+  assert.strictEqual(aniTimerCard.started, false, 'student list shows that Ani has not started even after Budi completes');
+  assert.strictEqual(aniTimerCard.expired, false);
+  const aniAssessmentStart = await call(`/api/student/assessment/${assessmentId}/start`, { method: 'POST', as: 'ani' });
+  assert.strictEqual(aniAssessmentStart.status, 200);
+  const aniAssessmentResume = await call(`/api/student/assessment/${assessmentId}`, { as: 'ani' });
+  assert.strictEqual(aniAssessmentResume.data.deadline, aniAssessmentStart.data.deadline, 'Ani gets her own stable deadline when she starts');
 
   assert.strictEqual((await call('/api/student/quizzes', { as: 'admin' })).status, 403, 'admin is not a student');
   assert.strictEqual((await call('/api/quiz/q1/publish', { method: 'POST', body: { published: false }, as: 'ani' })).status, 403, 'student cannot publish');
@@ -119,6 +212,29 @@ async function call(path, { method = 'GET', body, as } = {}) {
   const attempts = await call('/api/quiz-attempts?quizId=q1', { as: 'admin' });
   assert.strictEqual(attempts.status, 200);
   assert.ok(attempts.data.attempts.some((a) => a.name === 'Ani' && a.clientScore === 88 && a.score === null), 'admin sees the submission, client score is not trusted');
+
+  const archiveResult = await call('/api/quiz/q1/archive', { method: 'POST', body: {}, as: 'admin' });
+  assert.strictEqual(archiveResult.status, 200, 'admin can archive a legacy quiz without deleting history');
+  const archivedState = await call('/api/data', { as: 'admin' });
+  const archivedQuiz = archivedState.data.quizzes.find((item) => item.id === 'q1');
+  assert.ok(archivedQuiz?.archivedAt, 'archive marker is retained on the quiz record');
+  assert.strictEqual(archivedQuiz.published, false, 'archived quiz is no longer published');
+  assert.strictEqual((await call('/api/quiz/q1/publish', { method: 'POST', body: { published: true }, as: 'admin' })).status, 409,
+    'archived quiz cannot be published again');
+  const studentListAfterArchive = await call('/api/student/quizzes', { as: 'ani' });
+  assert.ok(!studentListAfterArchive.data.quizzes.some((item) => item.id === 'q1'), 'archived quiz disappears from student portal');
+  assert.strictEqual((await call('/api/student/quiz/q1', { as: 'ani' })).status, 404, 'archived quiz cannot be opened by a stale student link');
+
+  const removeFromAdminView = await call('/api/data', { as: 'admin' });
+  removeFromAdminView.data.quizzes = removeFromAdminView.data.quizzes.filter((item) => item.id !== 'q1');
+  assert.strictEqual((await call('/api/data', { method: 'PUT', body: removeFromAdminView.data, as: 'admin' })).status, 200);
+  const retainedAfterStateSave = await call('/api/data', { as: 'admin' });
+  const retainedQuiz = retainedAfterStateSave.data.quizzes.find((item) => item.id === 'q1');
+  assert.ok(retainedQuiz?.archivedAt, 'removing an old quiz from admin payload soft-archives rather than hard-deletes');
+  assert.strictEqual((await call('/api/quiz/q1/html', { as: 'admin' })).status, 200, 'original HTML is retained for admin review');
+  const attemptsAfterArchive = await call('/api/quiz-attempts?quizId=q1', { as: 'admin' });
+  assert.ok(attemptsAfterArchive.data.attempts.some((attempt) => attempt.name === 'Ani'), 'archiving retains submitted student attempt history');
+
 
   assert.strictEqual((await call('/api/logout', { as: 'ani' })).status, 200);
   cookies.student = '';
