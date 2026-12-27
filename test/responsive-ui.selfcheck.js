@@ -124,4 +124,5 @@ assert.ok((adminQuizSection.match(/id="btn-create-assessment"/g) || []).length =
 assert.ok(!adminQuizSection.includes('Kuis Tersimpan (Format Lama)') && !adminQuizSection.includes('admin-assessments-grid" class="quiz-grid" style="margin-top:14px;"></div></div>'), 'the separate assessment card/container must be removed from its former position');
 assert.ok(!app.includes("btn-add-quiz-html').addEventListener"), 'removed legacy import button must not leave an orphaned event listener');
 assert.ok(app.includes('const assessment = res.assessment && { ...res.assessment, id };'), 'student runner must keep the assessment id for submit and drafts');
+assert.ok(app.includes("['PRACTICE', 'EXAM', 'MATERIAL'].includes(item.contentType)") && adminQuizSection.includes('value="MATERIAL"'), 'admin must be able to see and publish materials');
 console.log('self-check passed: admin MINOVA assessment header/button and unified quiz-list card order');

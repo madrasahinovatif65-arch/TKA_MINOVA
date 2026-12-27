@@ -1079,7 +1079,7 @@
     }
 
     function renderOverview() {
-      const publishedCount = (APP.adminAssessments || []).filter((item) => item.status === 'published').length;
+      const publishedCount = (APP.adminAssessments || []).filter((item) => item.status === 'published' && item.contentType !== 'MATERIAL').length;
       $('stat-classes').textContent = APP.data.classes.length;
       $('stat-students').textContent = APP.data.students.length;
       $('stat-quizzes').textContent = publishedCount;
@@ -4236,7 +4236,7 @@
       const grid = $('admin-assessments-grid'), empty = $('admin-assessments-empty');
       try {
         const all = (await ApiClient.listHtmlAssessments()).assessments || [];
-        APP.adminAssessments = all.filter((item) => ['PRACTICE', 'EXAM'].includes(item.contentType));
+        APP.adminAssessments = all.filter((item) => ['PRACTICE', 'EXAM', 'MATERIAL'].includes(item.contentType));
         const fClass = $('quiz-filter-class')?.value || 'all';
         const fType = $('quiz-filter-mode')?.value || 'all';
         const fStatus = $('quiz-filter-status')?.value || 'all';
@@ -4284,7 +4284,7 @@
         empty.textContent = 'Tidak ada Asesmen MINOVA yang sesuai dengan filter.';
         empty.classList.toggle('hidden', list.length > 0);
         const stat = $('stat-quizzes');
-        if (stat) stat.textContent = APP.adminAssessments.filter((item) => item.status === 'published').length;
+        if (stat) stat.textContent = APP.adminAssessments.filter((item) => item.status === 'published' && item.contentType !== 'MATERIAL').length;
       } catch (err) {
         grid.innerHTML = '';
         empty.textContent = `Gagal memuat Asesmen TKA: ${err.message}`;
