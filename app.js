@@ -5592,21 +5592,6 @@
       });
       $('btn-refresh-assessment-results').addEventListener('click', () => initAssessmentResultsSection());
 
-      // Hasil pengerjaan kuis
-      $('btn-refresh-attempts').addEventListener('click', () => {
-        const qId = $('attempt-quiz-select').value;
-        if (qId) loadQuizAttempts(qId);
-      });
-      $('attempt-quiz-select').addEventListener('change', (e) => {
-        if (e.target.value) loadQuizAttempts(e.target.value);
-      });
-      $('attempt-status-filter').addEventListener('change', renderAttemptsTable);
-      $('attempt-search').addEventListener('input', renderAttemptsTable);
-      $('attempts-table-body').addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-view-attempt]');
-        if (btn) openAttemptDetailModal(btn.dataset.viewAttempt);
-      });
-
       // Admin Live Session
       $('form-create-live').addEventListener('submit', handleCreateLiveSession);
       $('btn-copy-live-code').addEventListener('click', copyActiveLiveCode);
