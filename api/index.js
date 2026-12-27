@@ -1164,7 +1164,7 @@ async function handler(req, res) {
           (teacher.assignments || []).some((item) => item.classId === quiz.classId && item.subject === subject));
         if (!allowed) return reply(res, 403, { error: 'Kuis ini bukan bagian dari penugasan Anda.' });
       }
-      const html = quiz.mode === 'html' ? await htmlOf(quiz) : '';
+      const html = quizLib.isStructured(quiz) ? '' : await htmlOf(quiz);
       const parsed = html ? htmlAssessment.parseHtml(html) : null;
       return reply(res, 200, {
         quiz: {
