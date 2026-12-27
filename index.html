@@ -414,7 +414,10 @@
                 <div class="card-title">Asesmen MINOVA</div>
                 <div class="card-subtitle">Susun soal di aplikasi atau impor HTML berformat MINOVA. Asesmen yang sudah punya nilai murid diarsipkan, bukan dihapus.</div>
               </div>
-              <button id="btn-create-assessment" class="btn btn-primary btn-sm">+ Buat Asesmen</button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+                <button id="btn-open-legacy-quiz-manager" class="btn btn-outline btn-sm">Pengelolaan Kuis Lama</button>
+                <button id="btn-create-assessment" class="btn btn-primary btn-sm">+ Buat Asesmen</button>
+              </div>
             </div>
             <div id="admin-assessments-grid" class="quiz-grid" style="margin-top:14px;"></div>
             <div id="admin-assessments-empty" class="empty-state hidden"></div>
@@ -1292,6 +1295,140 @@
     </div>
   </div>
 
+  <!-- Popup pengelolaan kuis legacy; tidak ditampilkan sebagai menu sidebar -->
+  <div id="modal-legacy-quiz-manager" class="modal-overlay hidden">
+    <div class="modal-box modal-lg">
+      <div class="modal-head">
+        <div>
+          <h3>Pengelolaan Kuis Lama</h3>
+          <p class="form-hint">Khusus admin untuk mengelola kuis yang sudah ada. Asesmen baru tetap dibuat melalui Builder MINOVA.</p>
+        </div>
+        <button type="button" class="btn-icon" data-close-modal="modal-legacy-quiz-manager" aria-label="Tutup pengelolaan kuis">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="toolbar legacy-quiz-filters">
+          <div class="form-group">
+            <label for="quiz-filter-mode">Jenis Asesmen / Format</label>
+            <select id="quiz-filter-mode" class="form-control">
+              <option value="all">Semua Jenis</option>
+              <option value="structured">Terstruktur</option>
+              <option value="html">HTML Interaktif</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="quiz-filter-class">Kelas</label>
+            <select id="quiz-filter-class" class="form-control"></select>
+          </div>
+          <div class="form-group">
+            <label for="quiz-filter-status">Status Publikasi</label>
+            <select id="quiz-filter-status" class="form-control">
+              <option value="all">Semua Status</option>
+              <option value="published">Terbit</option>
+              <option value="draft">Draf</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="quiz-filter-search">Pencarian</label>
+            <input id="quiz-filter-search" type="search" class="form-control" placeholder="Cari judul atau petunjuk kuis..." />
+          </div>
+        </div>
+        <div class="card-header" style="padding:8px 0 12px;">
+          <div class="form-hint">Durasi kuis lama dapat diatur hingga 240 menit (4 jam) pada dialog edit.</div>
+          <button type="button" id="btn-add-quiz-html" class="btn btn-primary btn-sm">+ Kuis HTML Lama</button>
+        </div>
+        <div id="quizzes-grid-container" class="quiz-grid"></div>
+        <div id="quizzes-empty" class="empty-state hidden">Tidak ada kuis yang sesuai dengan filter.</div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-outline" data-close-modal="modal-legacy-quiz-manager">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dialog editor kuis lama: durasi, publikasi, petunjuk, soal, dan HTML -->
+  <div id="modal-quiz" class="modal-overlay hidden">
+    <div class="modal-box modal-lg">
+      <div class="modal-head">
+        <div>
+          <h3 id="modal-quiz-title">Edit Kuis Lama</h3>
+          <p class="form-hint">Dialog khusus data kuis lama. Batas waktu pengerjaan maksimal 240 menit.</p>
+        </div>
+        <button type="button" class="btn-icon" data-close-modal="modal-quiz" aria-label="Tutup editor kuis">&times;</button>
+      </div>
+      <form id="form-quiz" style="display:flex;flex-direction:column;min-height:0;flex:1;">
+        <div class="modal-body">
+          <input type="hidden" id="quiz-edit-id" />
+          <input type="hidden" id="quiz-form-mode" value="html" />
+          <div class="form-row-3">
+            <div class="form-group">
+              <label for="quiz-form-title">Judul Kuis</label>
+              <input id="quiz-form-title" type="text" class="form-control" maxlength="160" placeholder="Contoh: Evaluasi Bab 1" required />
+            </div>
+            <div class="form-group">
+              <label for="quiz-form-class">Kelas Tujuan</label>
+              <select id="quiz-form-class" class="form-control" required></select>
+            </div>
+            <div class="form-group">
+              <label for="quiz-form-duration">Batas Waktu Pengerjaan (menit)</label>
+              <input id="quiz-form-duration" type="number" min="1" max="240" step="1" value="30" class="form-control" required />
+              <div class="form-hint">Minimal 1 menit, maksimal 240 menit (4 jam).</div>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="quiz-form-status">Status Publikasi</label>
+              <select id="quiz-form-status" class="form-control">
+                <option value="published">Terbit — tersedia untuk murid</option>
+                <option value="draft">Draf — disembunyikan dari murid</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="quiz-form-description">Petunjuk / Deskripsi</label>
+              <input id="quiz-form-description" type="text" maxlength="500" class="form-control" placeholder="Petunjuk singkat untuk murid" />
+            </div>
+          </div>
+          <div id="quiz-builder-structured">
+            <div class="card-header" style="margin-top:6px;padding-top:12px;border-top:1px solid var(--border);">
+              <div>
+                <div class="card-title" style="font-size:14.5px;">Daftar Pertanyaan Terstruktur</div>
+                <div class="card-subtitle">Editor untuk memperbaiki soal dari kuis lama.</div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-soft btn-xs" data-add-q="multiple_choice">+ PG</button>
+                <button type="button" class="btn btn-soft btn-xs" data-add-q="multiple_select">+ PG Kompleks</button>
+                <button type="button" class="btn btn-soft btn-xs" data-add-q="short_answer">+ Isian Singkat</button>
+                <button type="button" class="btn btn-soft btn-xs" data-add-q="matching">+ Menjodohkan</button>
+              </div>
+            </div>
+            <div id="quiz-questions-container"></div>
+          </div>
+          <div id="quiz-builder-html" class="hidden" style="margin-top:6px;padding-top:12px;border-top:1px solid var(--border);">
+            <div class="card-header">
+              <div>
+                <div class="card-title" style="font-size:14.5px;">Konten HTML Interaktif</div>
+                <div class="card-subtitle">HTML lama tetap dijalankan pada runner kompatibilitas murid, bukan sebagai asesmen MINOVA schema 1.1.</div>
+              </div>
+              <button type="button" id="btn-preview-html-inline" class="btn btn-outline btn-xs">Pratinjau HTML</button>
+            </div>
+            <div class="form-group">
+              <label for="quiz-form-html-file">Unggah Berkas HTML (opsional)</label>
+              <input id="quiz-form-html-file" type="file" accept=".html,.htm,text/html" class="form-control" />
+              <div class="form-hint">Maksimal 900 KB. Konten dimuat ke editor untuk diperiksa sebelum disimpan.</div>
+            </div>
+            <div class="form-group">
+              <label for="quiz-form-html">Kode HTML</label>
+              <textarea id="quiz-form-html" class="form-control mono" rows="12" maxlength="900000" placeholder="<!DOCTYPE html>..."></textarea>
+            </div>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-outline" data-close-modal="modal-quiz">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Kuis</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Modal Impor HTML Asesmen MINOVA -->
   <div id="modal-assessment-import" class="modal-overlay hidden">
     <div class="modal-box modal-lg">
@@ -1302,17 +1439,17 @@
       <div class="modal-body">
         <div class="form-row">
           <div class="form-group">
-            <label for="quiz-form-class">Kelas Tujuan</label>
-            <select id="quiz-form-class" class="form-control" required></select>
+            <label for="assessment-import-class">Kelas Tujuan</label>
+            <select id="assessment-import-class" class="form-control" required></select>
           </div>
           <div class="form-group">
-            <label for="quiz-form-title">Nama Berkas (opsional)</label>
-            <input id="quiz-form-title" type="text" class="form-control" placeholder="Nama berkas HTML" />
+            <label for="assessment-import-filename">Nama Berkas (opsional)</label>
+            <input id="assessment-import-filename" type="text" class="form-control" placeholder="Nama berkas HTML" />
           </div>
         </div>
         <div class="form-group">
-          <label for="quiz-form-html-file">Muat dari File (.html)</label>
-          <input id="quiz-form-html-file" type="file" accept=".html,.htm,text/html" class="form-control" style="padding:7px 10px;" />
+          <label for="assessment-import-html-file">Muat dari File (.html)</label>
+          <input id="assessment-import-html-file" type="file" accept=".html,.htm,text/html" class="form-control" style="padding:7px 10px;" />
           <div class="form-hint">Ukuran maksimal 900 KB. File diperiksa sebagai data, tidak dijalankan.</div>
         </div>
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:10px 0;">
@@ -1338,8 +1475,8 @@
         </div>
         <pre id="html-assessment-import-result" class="hidden" style="white-space:pre-wrap; overflow-wrap:anywhere; max-height:240px; overflow:auto; padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-muted); font:12px/1.55 ui-monospace,monospace;"></pre>
         <div class="form-group">
-          <label for="quiz-form-html">Konten HTML</label>
-          <textarea id="quiz-form-html" class="form-control mono" rows="12" placeholder="<!DOCTYPE html>..."></textarea>
+          <label for="assessment-import-html">Konten HTML</label>
+          <textarea id="assessment-import-html" class="form-control mono" rows="12" placeholder="<!DOCTYPE html>..."></textarea>
         </div>
       </div>
       <div class="modal-foot">
