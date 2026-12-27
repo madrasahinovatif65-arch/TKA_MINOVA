@@ -30,6 +30,8 @@ const status = (url) => new Promise((resolve) => {
   assert.match(html, /data-add-assessment-question="MCQ"/, 'builder provides PG question action');
   assert.match(html, /data-add-assessment-question="MCMA"/, 'builder provides PGK question action');
   assert.match(html, /data-add-assessment-question="CATEGORY"/, 'builder provides category question action');
+  assert.match(html, /id="assessment-builder-duration"[^>]*max="75"/, 'builder caps duration at 75 minutes');
+  assert.match(html, /Maksimal 30 soal[\s\S]*PGK\/MCMA: 3 opsi A–C[\s\S]*Kategori: tepat 3 pernyataan/, 'builder explains the new question limits');
   assert.match(html, /id="btn-create-assessment-from-quizzes"[^>]*>\+ Buat Asesmen TKA</,
     'admin assessment menu opens the visual TKA builder as the primary create action');
   assert.doesNotMatch(html, /id="btn-add-quiz-structured"/, 'legacy structured quiz creation is no longer offered as a new-question entry point');
@@ -39,8 +41,13 @@ const status = (url) => new Promise((resolve) => {
   assert.match(app, /function buildAssessmentBuilderConfig\(\)/, 'builder assembles the MINOVA assessment config');
   assert.match(app, /btn-create-assessment-from-quizzes'\)\.addEventListener\('click', openAssessmentBuilder\)/,
     'admin management screen opens the visual builder');
-  assert.match(app, /question\.type === 'CATEGORY' \? 'Kategori'/,
+  assert.match(app, /question\.type === 'CATEGORY' \? 'PG Kompleks Kategori'/,
     'category questions have an explicit category label instead of falling through to a legacy type');
+  assert.match(app, /type === 'MCMA' \? \['A', 'B', 'C'\]/, 'builder creates exactly three MCMA options');
+  assert.match(app, /\{ id: 'S3', text: '', answer: '' \}/, 'builder creates three category rows without a forced key pattern');
+  assert.match(app, /config\.questions\.length > 30/, 'builder blocks more than 30 questions');
+  assert.match(app, /config\.duration_minutes > 75/, 'builder blocks durations above 75 minutes');
+  assert.doesNotMatch(app, /data-ab-add-statement|data-ab-remove-statement/, 'category builder cannot add or remove required rows');
   assert.match(app, /else if \(question\.type === 'CATEGORY'\)/,
     'category questions use the category statement editor');
   assert.match(app, /if \(!quizId && mode === 'structured'\)\s*\{\s*openAssessmentBuilder\(\);/,

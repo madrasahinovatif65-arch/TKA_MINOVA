@@ -76,7 +76,7 @@ function validateConfig(config) {
   const errors = [];
   const fail = (message) => errors.push(message);
   if (!config || typeof config !== 'object' || Array.isArray(config)) return ['Konfigurasi harus berupa objek JSON.'];
-  if (config.schema_version !== '1.0') fail('schema_version harus 1.0.');
+  if (!['1.0', '1.1'].includes(config.schema_version)) fail('schema_version harus 1.0 atau 1.1.');
   if (!CONTENT_TYPES.has(config.content_type)) fail('content_type harus MATERIAL, PRACTICE, atau EXAM.');
   if (typeof config.title !== 'string' || !config.title.trim() || config.title.length > 160) fail('title wajib diisi (maksimal 160 karakter).');
   if (!SUBJECTS.has(config.subject)) fail('subject harus IND atau MAT.');
@@ -100,9 +100,9 @@ function validateConfig(config) {
     if (Array.isArray(config.questions) && config.questions.length) fail('MATERIAL tidak boleh berisi kunci/soal asesmen.');
     return errors;
   }
-  if (!Number.isInteger(config.duration_minutes) || config.duration_minutes < 1 || config.duration_minutes > 240) fail('duration_minutes harus bilangan bulat 1–240.');
+  if (!Number.isInteger(config.duration_minutes) || config.duration_minutes < 1 || config.duration_minutes > 75) fail('duration_minutes harus bilangan bulat 1–75 menit.');
   if (!Array.isArray(config.questions) || !config.questions.length) return [...errors, 'Asesmen membutuhkan minimal satu soal.'];
-  if (config.questions.length > 100) fail('Maksimal 100 soal per asesmen.');
+  if (config.questions.length > 30) fail('Maksimal 30 soal per asesmen.');
   const questionIds = new Set();
   for (const q of config.questions) {
     if (!q || typeof q !== 'object' || !ID.test(String(q.id || '')) || questionIds.has(q.id)) {
@@ -120,8 +120,10 @@ function validateConfig(config) {
     if (!SCORING.has(q.scoring)) fail('scoring harus EXACT pada versi 1.0: ' + q.id + '.');
 
     if (q.type === 'MCQ' || q.type === 'MCMA') {
-      if (!Array.isArray(q.options) || q.options.length !== 4) {
-        fail('Soal ' + q.id + ' harus memiliki tepat 4 opsi.');
+      const legacySchema = config.schema_version === '1.0';
+      const expectedOptionCount = q.type === 'MCQ' ? 4 : (legacySchema ? 4 : 3);
+      if (!Array.isArray(q.options) || q.options.length !== expectedOptionCount) {
+        fail('Soal ' + q.id + ' harus memiliki tepat ' + expectedOptionCount + ' opsi.');
       } else {
         const optionIds = new Set();
         for (const option of q.options) {
@@ -130,7 +132,8 @@ function validateConfig(config) {
         }
         if (!Array.isArray(q.answer) || q.answer.some((id) => !optionIds.has(id)) || new Set(q.answer).size !== q.answer.length) fail('Kunci opsi tidak valid pada soal ' + q.id + '.');
         else if (q.type === 'MCQ' && q.answer.length !== 1) fail('MCQ harus memiliki tepat satu kunci: ' + q.id + '.');
-        else if (q.type === 'MCMA' && q.answer.length !== 2) fail('MCMA harus memiliki tepat dua kunci: ' + q.id + '.');
+        else if (q.type === 'MCMA' && legacySchema && q.answer.length !== 2) fail('MCMA schema 1.0 harus memiliki tepat dua kunci: ' + q.id + '.');
+        else if (q.type === 'MCMA' && !legacySchema && (q.answer.length < 2 || q.answer.length > 3)) fail('MCMA schema 1.1 harus memiliki 2 atau 3 kunci benar: ' + q.id + '.');
       }
     } else if (q.type === 'CATEGORY') {
       const categories = Array.isArray(q.categories) ? q.categories : [];
@@ -147,7 +150,7 @@ function validateConfig(config) {
         fail('CATEGORY hanya boleh menggunakan pasangan Benar/Salah atau Sesuai/Tidak Sesuai: ' + q.id + '.');
       }
       const statements = Array.isArray(q.statements) ? q.statements : [];
-      if (!Array.isArray(q.statements) || statements.length < 1 || statements.length > 30) fail('CATEGORY harus memiliki 1–30 pernyataan: ' + q.id + '.');
+      if (!Array.isArray(q.statements) || (config.schema_version === '1.1' ? statements.length !== 3 : (statements.length < 1 || statements.length > 30))) fail(config.schema_version === '1.1' ? 'CATEGORY schema 1.1 harus memiliki tepat 3 pernyataan: ' + q.id + '.' : 'CATEGORY schema 1.0 harus memiliki 1–30 pernyataan: ' + q.id + '.');
       const statementIds = new Set();
       for (const statement of statements) {
         if (!statement || !ID.test(String(statement.id || '')) || statementIds.has(statement.id) || typeof statement.text !== 'string' || !statement.text.trim() || !categoryIds.has(statement.answer)) fail('Pernyataan/kunci kategori tidak valid pada soal ' + q.id + '.');
@@ -242,7 +245,7 @@ function parseSemantic(html) {
   });
 
   const config = {
-    schema_version: '1.0',
+    schema_version: '1.1',
     content_type: contentType,
     title: textContent((/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(html) || ['', ''])[1]) || 'Konten HTML tanpa judul',
     subject: String(rootAttrs['data-subject'] || '').toUpperCase(),
