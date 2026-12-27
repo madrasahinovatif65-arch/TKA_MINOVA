@@ -74,9 +74,12 @@ async function call(path, { method = 'GET', body, as } = {}) {
   assert.strictEqual(savedState.data.quizzes[0].hasHtml, true, 'html presence flag kept');
   assert.strictEqual(Object.hasOwn(savedState.data.classes[0].students[0], 'pin'), false, 'student PIN is never returned in app state');
   const blockedLegacyCreation = structuredClone(savedState.data);
-  blockedLegacyCreation.quizzes.push({ id: 'q3', classId: 'c1', title: 'Kuis Baru Legacy', duration: 10, html: '<html>baru</html>', published: true });
-  const blockedLegacySave = await call('/api/data', { method: 'PUT', body: blockedLegacyCreation, as: 'admin' });
-  assert.strictEqual(blockedLegacySave.status, 409, 'server rejects new legacy quiz records once classes already exist');
+  blockedLegacyCreation.quizzes.push({ id: 'q3', classId: 'c1', title: 'Kuis Baru Legacy', duration: 10, html: '<html>baru</html>', published: false });
+  const savedLegacyQuiz = await call('/api/data', { method: 'PUT', body: blockedLegacyCreation, as: 'admin' });
+  assert.strictEqual(savedLegacyQuiz.status, 200, 'admin can create a new legacy quiz directly');
+  const stateAfterLegacyCreate = await call('/api/data', { as: 'admin' });
+  assert.ok(stateAfterLegacyCreate.data.quizzes.some((quiz) => quiz.id === 'q3'),
+    'newly created quiz is available in the admin management list');
   const adminHtml = await call('/api/quiz/q1/html', { as: 'admin' });
   assert.strictEqual(adminHtml.status, 200);
   assert.ok(adminHtml.data.html.includes('pecahan'));
@@ -213,27 +216,42 @@ async function call(path, { method = 'GET', body, as } = {}) {
   assert.strictEqual(attempts.status, 200);
   assert.ok(attempts.data.attempts.some((a) => a.name === 'Ani' && a.clientScore === 88 && a.score === null), 'admin sees the submission, client score is not trusted');
 
-  const archiveResult = await call('/api/quiz/q1/archive', { method: 'POST', body: {}, as: 'admin' });
-  assert.strictEqual(archiveResult.status, 200, 'admin can archive a legacy quiz without deleting history');
-  const archivedState = await call('/api/data', { as: 'admin' });
-  const archivedQuiz = archivedState.data.quizzes.find((item) => item.id === 'q1');
-  assert.ok(archivedQuiz?.archivedAt, 'archive marker is retained on the quiz record');
-  assert.strictEqual(archivedQuiz.published, false, 'archived quiz is no longer published');
-  assert.strictEqual((await call('/api/quiz/q1/publish', { method: 'POST', body: { published: true }, as: 'admin' })).status, 409,
-    'archived quiz cannot be published again');
-  const studentListAfterArchive = await call('/api/student/quizzes', { as: 'ani' });
-  assert.ok(!studentListAfterArchive.data.quizzes.some((item) => item.id === 'q1'), 'archived quiz disappears from student portal');
-  assert.strictEqual((await call('/api/student/quiz/q1', { as: 'ani' })).status, 404, 'archived quiz cannot be opened by a stale student link');
+  const editState = await call('/api/data', { as: 'admin' });
+  editState.data.quizzes.find((item) => item.id === 'q1').title = 'Pecahan Diperbarui';
+  assert.strictEqual((await call('/api/data', { method: 'PUT', body: editState.data, as: 'admin' })).status, 200,
+    'admin may edit an existing quiz through the save-to-server workflow');
+  const afterEdit = await call('/api/data', { as: 'admin' });
+  assert.strictEqual(afterEdit.data.quizzes.find((item) => item.id === 'q1').title, 'Pecahan Diperbarui');
 
-  const removeFromAdminView = await call('/api/data', { as: 'admin' });
-  removeFromAdminView.data.quizzes = removeFromAdminView.data.quizzes.filter((item) => item.id !== 'q1');
-  assert.strictEqual((await call('/api/data', { method: 'PUT', body: removeFromAdminView.data, as: 'admin' })).status, 200);
-  const retainedAfterStateSave = await call('/api/data', { as: 'admin' });
-  const retainedQuiz = retainedAfterStateSave.data.quizzes.find((item) => item.id === 'q1');
-  assert.ok(retainedQuiz?.archivedAt, 'removing an old quiz from admin payload soft-archives rather than hard-deletes');
-  assert.strictEqual((await call('/api/quiz/q1/html', { as: 'admin' })).status, 200, 'original HTML is retained for admin review');
-  const attemptsAfterArchive = await call('/api/quiz-attempts?quizId=q1', { as: 'admin' });
-  assert.ok(attemptsAfterArchive.data.attempts.some((attempt) => attempt.name === 'Ani'), 'archiving retains submitted student attempt history');
+  assert.strictEqual((await call('/api/quiz/q1/archive', { method: 'POST', body: {}, as: 'admin' })).status, 404,
+    'archive endpoint is removed; quiz status is managed directly');
+
+  const adminPreview = await call('/api/quiz/q1/preview', { as: 'admin' });
+  assert.strictEqual(adminPreview.status, 200, 'admin can preview a quiz and its HTML');
+  assert.ok(adminPreview.data.html.includes('pecahan'));
+
+  const generated = await call('/api/quiz/q1/token', { method: 'POST', body: { studentIds: ['s2'] }, as: 'admin' });
+  assert.strictEqual(generated.status, 201, 'admin can issue a public access token before deleting a quiz');
+  const publicToken = generated.data.tokens[0].token;
+  assert.strictEqual((await call('/api/quiz/q1', { method: 'DELETE', as: 'ani' })).status, 403, 'students cannot delete quizzes');
+
+  const deleted = await call('/api/quiz/q1', { method: 'DELETE', as: 'admin' });
+  assert.strictEqual(deleted.status, 200, 'admin can permanently delete a quiz');
+  assert.ok(deleted.data.removedAttempts >= 1, 'delete removes submitted attempts');
+  assert.ok(deleted.data.revokedTokens >= 1, 'delete revokes quiz access tokens');
+  const afterDelete = await call('/api/data', { as: 'admin' });
+  assert.ok(!afterDelete.data.quizzes.some((item) => item.id === 'q1'), 'deleted quiz is removed from app state');
+  assert.ok(afterDelete.data.quizzes.every((item) => !Object.hasOwn(item, 'archivedAt')), 'quiz records no longer carry archive metadata');
+  assert.strictEqual((await call('/api/quiz/q1/html', { as: 'admin' })).status, 404, 'delete removes the stored HTML source');
+  assert.strictEqual((await call('/api/quiz-attempts?quizId=q1', { as: 'admin' })).status, 404, 'delete removes access to quiz attempt history');
+  assert.strictEqual((await call('/api/token/' + publicToken)).status, 401, 'delete invalidates outstanding tokens');
+  assert.strictEqual((await call('/api/student/quiz/q1', { as: 'ani' })).status, 404, 'deleted quiz cannot be opened by a stale student link');
+
+  const removeQ2FromState = await call('/api/data', { as: 'admin' });
+  removeQ2FromState.data.quizzes = removeQ2FromState.data.quizzes.filter((item) => item.id !== 'q2');
+  assert.strictEqual((await call('/api/data', { method: 'PUT', body: removeQ2FromState.data, as: 'admin' })).status, 200);
+  const afterStateDelete = await call('/api/data', { as: 'admin' });
+  assert.ok(!afterStateDelete.data.quizzes.some((item) => item.id === 'q2'), 'removing a quiz through admin state save is a hard delete, not an archive');
 
 
   assert.strictEqual((await call('/api/logout', { as: 'ani' })).status, 200);
