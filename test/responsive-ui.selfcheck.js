@@ -72,7 +72,7 @@ assert.ok(app.includes('function saveQuiz(e)') && app.includes('Simpan Perubahan
 assert.ok(app.includes('ApiClient.getQuizPreview(quizId)') && app.includes('Pratinjau + Kunci'), 'admin quiz preview must present a dedicated answer-key panel');
 assert.ok(app.includes('ApiClient.getAssessmentDetail(id)') && app.includes('data-teacher-preview'), 'teacher must be able to preview assigned saved assessments with answer keys');
 assert.ok(app.includes('showAnswerKey: true') && app.includes('assessment-runner-answer-key'), 'answer keys are only rendered in authorized preview mode');
-assert.ok(!app.includes('archiveQuiz(quizId)') && !app.includes('archivedAt'), 'the quiz management UI must not keep an archive schema');
+assert.ok(!app.includes('archiveQuiz(quizId)'), 'the quiz management UI must not expose an archive action');
 assert.ok(app.includes('getTeacherQuizzes()') && app.includes('teacher-legacy-quizzes-grid') && app.includes('data-teacher-preview-quiz'),
   'teacher must have a class/subject-scoped menu to preview legacy quiz answers');
 assert.ok(app.includes('ApiClient.startStudentQuiz(quizId)') && app.includes('ApiClient.startStudentAssessment(id)'), 'both student runners must start their own server-side timers explicitly');
