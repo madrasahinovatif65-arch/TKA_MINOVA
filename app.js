@@ -66,6 +66,7 @@
       activeAttemptDetail: null,
       assessmentResultsList: [],
       assessmentResultsCurrent: null,
+      assessmentBuilder: null,
       teachers: [],
       teacherProfile: null,
       teacherAssessments: [],
@@ -376,6 +377,7 @@
       // --- Pemeriksaan Asesmen HTML (khusus admin) ---
       inspectHtmlAssessment(html) { return this.request('/assessment/inspect', { method: 'POST', body: { html } }); },
       importHtmlAssessment(html, classId, reviewed) { return this.request('/assessments/import', { method: 'POST', body: { html, classId, reviewed } }); },
+      createAssessment(config, classId, reviewed) { return this.request('/assessments', { method: 'POST', body: { config, classId, reviewed } }); },
       listHtmlAssessments() { return this.request('/assessments'); },
       getTeacherClasses() { return this.request('/teacher/classes'); },
       getTeacherAttendanceSessions() { return this.request('/teacher/attendance/sessions'); },
@@ -4153,6 +4155,7 @@
       } else $('teacher-assessments-grid').innerHTML = `<div class="alert alert-danger">${esc(assessmentResult.reason.message)}</div>`;
       if (classResult.status === 'fulfilled') APP.teacherClasses = classResult.value.classes || [];
       else APP.teacherClasses = [];
+      $('btn-teacher-create-assessment').disabled = APP.teacherClasses.length === 0;
       if (attendanceResult.status === 'fulfilled') APP.teacherAttendanceSessions = attendanceResult.value.sessions || [];
       else APP.teacherAttendanceSessions = [];
       renderTeacherAssessments();
@@ -4562,6 +4565,301 @@
         </article>`).join('');
       $('teacher-monitoring-empty').classList.toggle('hidden', APP.teacherAssessments.length > 0);
     }
+    function assessmentBuilderNewQuestion(type) {
+      const question = {
+        id: 'Q-' + crypto.randomUUID().replace(/-/g, '').slice(0, 12),
+        type: type,
+        structure: 'SINGLE',
+        prompt: '',
+        indicator: '',
+        cognitive_level: 'KU',
+        points: 1,
+        options: ['A', 'B', 'C', 'D'].map((id) => ({ id: id, text: '' })),
+        answer: type === 'MCQ' ? ['A'] : ['A', 'B'],
+        categoryMode: 'truth',
+        statements: [
+          { id: 'S1', text: '', answer: 'first' },
+          { id: 'S2', text: '', answer: 'second' },
+        ],
+      };
+      APP.assessmentBuilder.questions.push(question);
+      renderAssessmentBuilderQuestions();
+    }
+
+    function assessmentBuilderCategoryLabels(mode) {
+      return mode === 'matching' ? ['Sesuai', 'Tidak Sesuai'] : ['Benar', 'Salah'];
+    }
+
+    function renderAssessmentBuilderQuestions() {
+      const state = APP.assessmentBuilder;
+      const container = $('assessment-builder-questions');
+      if (!state || !container) return;
+      if (!state.questions.length) {
+        container.innerHTML = '<div class="empty-state">Belum ada butir soal. Tambahkan PG, PGK, atau Kategori.</div>';
+        return;
+      }
+      container.innerHTML = state.questions.map((question, index) => {
+        const typeLabel = question.type === 'MCQ' ? 'Pilihan Ganda' : question.type === 'MCMA' ? 'Pilihan Ganda Kompleks' : 'Kategori';
+        let body = '';
+        if (question.type === 'MCQ' || question.type === 'MCMA') {
+          body += '<div class="form-group"><label>' +
+            (question.type === 'MCQ' ? 'Empat opsi — pilih satu kunci benar' : 'Empat opsi — centang tepat dua kunci benar') +
+            '</label><div class="assessment-builder-questions">';
+          body += question.options.map((option, optionIndex) => {
+            const checked = question.answer.includes(option.id) ? ' checked' : '';
+            const control = question.type === 'MCQ' ? 'radio' : 'checkbox';
+            return '<div class="assessment-builder-option"><label class="check-label">' +
+              '<input type="' + control + '" name="assessment-builder-answer-' + index + '" value="' + option.id +
+              '" data-ab-question="' + index + '" data-ab-correct="1"' + checked + '><strong>' + option.id + '</strong></label>' +
+              '<input class="form-control" type="text" maxlength="1000" value="' + esc(option.text) +
+              '" placeholder="Teks opsi ' + option.id + '" aria-label="Teks opsi ' + option.id +
+              '" data-ab-question="' + index + '" data-ab-option-text="' + optionIndex + '"></div>';
+          }).join('');
+          body += '</div></div>';
+        } else {
+          const labels = assessmentBuilderCategoryLabels(question.categoryMode);
+          body += '<div class="form-group"><label for="assessment-builder-category-mode-' + index + '">Pasangan Kategori</label>' +
+            '<select id="assessment-builder-category-mode-' + index + '" class="form-control" data-ab-question="' + index + '" data-ab-category-mode>' +
+            '<option value="truth"' + (question.categoryMode === 'truth' ? ' selected' : '') + '>Benar / Salah</option>' +
+            '<option value="matching"' + (question.categoryMode === 'matching' ? ' selected' : '') + '>Sesuai / Tidak Sesuai</option></select></div>';
+          body += '<div class="form-group"><label>Pernyataan dan kunci kategori</label><div class="assessment-builder-questions">';
+          body += question.statements.map((statement, statementIndex) => {
+            return '<div class="assessment-builder-statement">' +
+              '<input type="text" class="form-control" maxlength="1000" value="' + esc(statement.text) +
+              '" placeholder="Pernyataan ' + (statementIndex + 1) + '" aria-label="Pernyataan ' + (statementIndex + 1) +
+              '" data-ab-question="' + index + '" data-ab-statement-text="' + statementIndex + '">' +
+              '<select class="form-control" aria-label="Kunci pernyataan ' + (statementIndex + 1) +
+              '" data-ab-question="' + index + '" data-ab-statement-answer="' + statementIndex + '">' +
+              '<option value="first"' + (statement.answer === 'first' ? ' selected' : '') + '>' + labels[0] + '</option>' +
+              '<option value="second"' + (statement.answer === 'second' ? ' selected' : '') + '>' + labels[1] + '</option></select>' +
+              '<button type="button" class="btn-icon danger" title="Hapus pernyataan" aria-label="Hapus pernyataan ' +
+              (statementIndex + 1) + '" data-ab-remove-statement="' + statementIndex + '" data-ab-question="' + index +
+              '"' + (question.statements.length <= 1 ? ' disabled' : '') + '>&times;</button></div>';
+          }).join('');
+          body += '</div><button type="button" class="btn btn-outline btn-xs" style="margin-top:8px;" data-ab-add-statement="' +
+            index + '"' + (question.statements.length >= 30 ? ' disabled' : '') + '>+ Tambah Pernyataan</button></div>';
+        }
+
+        return '<article class="assessment-builder-question">' +
+          '<div class="assessment-builder-question-head"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+          '<strong>Soal ' + (index + 1) + '</strong><span class="badge badge-primary">' + typeLabel + '</span></div>' +
+          '<button type="button" class="btn-icon danger" data-ab-remove-question="' + index +
+          '" aria-label="Hapus soal ' + (index + 1) + '" title="Hapus soal">&times;</button></div>' +
+          '<div class="form-group"><label for="assessment-builder-prompt-' + index + '">Pertanyaan</label>' +
+          '<textarea id="assessment-builder-prompt-' + index + '" class="form-control" rows="3" maxlength="4000" required ' +
+          'placeholder="Tuliskan pertanyaan..." data-ab-question="' + index + '" data-ab-field="prompt">' +
+          esc(question.prompt) + '</textarea></div>' + body +
+          '<div class="form-row"><div class="form-group"><label for="assessment-builder-indicator-' + index +
+          '">Indikator Soal</label><input id="assessment-builder-indicator-' + index + '" class="form-control" type="text" ' +
+          'maxlength="200" required value="' + esc(question.indicator) + '" placeholder="Kemampuan yang diukur" ' +
+          'data-ab-question="' + index + '" data-ab-field="indicator"></div>' +
+          '<div class="form-group"><label for="assessment-builder-level-' + index + '">Level Kognitif</label>' +
+          '<select id="assessment-builder-level-' + index + '" class="form-control" data-ab-question="' + index +
+          '" data-ab-field="cognitive_level"><option value="KU"' + (question.cognitive_level === 'KU' ? ' selected' : '') +
+          '>Knowing &amp; Understanding (KU)</option><option value="AP"' + (question.cognitive_level === 'AP' ? ' selected' : '') +
+          '>Applying (AP)</option><option value="R"' + (question.cognitive_level === 'R' ? ' selected' : '') +
+          '>Reasoning (R)</option></select></div></div>' +
+          '<div class="form-row"><div class="form-group"><label for="assessment-builder-points-' + index +
+          '">Bobot Internal (poin)</label><input id="assessment-builder-points-' + index +
+          '" class="form-control" type="number" min="1" max="100" step="1" value="' + esc(question.points) +
+          '" data-ab-question="' + index + '" data-ab-field="points"></div>' +
+          '<div class="form-group"><label for="assessment-builder-structure-' + index +
+          '">Struktur Soal</label><select id="assessment-builder-structure-' + index +
+          '" class="form-control" data-ab-question="' + index + '" data-ab-structure>' +
+          '<option value="SINGLE"' + (question.structure === 'SINGLE' ? ' selected' : '') + '>Soal Tunggal</option>' +
+          '<option value="GROUP"' + (question.structure === 'GROUP' ? ' selected' : '') +
+          (!$('assessment-builder-stimulus-enabled').checked ? ' disabled' : '') +
+          '>Kelompok dengan Stimulus</option></select></div></div></article>';
+      }).join('');
+    }
+
+    function openAssessmentBuilder() {
+      if (!['admin', 'teacher'].includes(APP.role)) return;
+      if (APP.role === 'teacher' && !APP.teacherClasses.length) {
+        showToast('Belum ada penugasan kelas dan mata pelajaran untuk akun ini.', 'warning');
+        return;
+      }
+      if (APP.role === 'admin' && !APP.data.classes.length) {
+        showToast('Tambahkan kelas terlebih dahulu sebelum membuat asesmen.', 'warning');
+        return;
+      }
+      APP.assessmentBuilder = { questions: [], stimulus: { enabled: false, type: 'text', content: '' } };
+      $('form-assessment-builder').reset();
+      $('assessment-builder-title').value = '';
+      $('assessment-builder-content-type').value = 'EXAM';
+      $('assessment-builder-duration').value = 30;
+      $('assessment-builder-subject').value = 'IND';
+      $('assessment-builder-stimulus-enabled').checked = false;
+      $('assessment-builder-stimulus-fields').classList.add('hidden');
+      $('assessment-builder-reviewed').checked = false;
+      $('assessment-builder-result').classList.add('hidden');
+      $('assessment-builder-result').textContent = '';
+      $('assessment-builder-preview').classList.add('hidden');
+      $('btn-assessment-builder-preview').setAttribute('aria-expanded', 'false');
+      $('btn-assessment-builder-preview').textContent = 'Lihat Pratinjau';
+      const target = $('assessment-builder-class');
+      if (APP.role === 'teacher') {
+        $('assessment-builder-subject-wrap').classList.add('hidden');
+        target.innerHTML = APP.teacherClasses.map((item) =>
+          '<option value="' + esc(item.id) + '|' + esc(item.subject) + '">' +
+          esc(item.name) + ' — ' + esc(item.subjectName) + '</option>'
+        ).join('');
+      } else {
+        $('assessment-builder-subject-wrap').classList.remove('hidden');
+        target.innerHTML = APP.data.classes.map((item) =>
+          '<option value="' + esc(item.id) + '">' + esc(item.name) + '</option>'
+        ).join('');
+        if (APP.selectedClassId && APP.data.classes.some((item) => item.id === APP.selectedClassId)) target.value = APP.selectedClassId;
+      }
+      renderAssessmentBuilderQuestions();
+      openModal('modal-assessment-builder');
+    }
+
+    function buildAssessmentBuilderConfig() {
+      const state = APP.assessmentBuilder;
+      if (!state) throw new Error('Builder asesmen belum dibuka.');
+      const target = $('assessment-builder-class').value;
+      let classId = target, subject = $('assessment-builder-subject').value;
+      if (APP.role === 'teacher') {
+        const split = target.split('|');
+        classId = split[0];
+        subject = split[1] || '';
+      }
+      const stimuli = state.stimulus.enabled ? [{
+        id: 'ST-1', type: state.stimulus.type, content: state.stimulus.content.trim(),
+      }] : [];
+      const questions = state.questions.map((question) => {
+        const base = {
+          id: question.id, type: question.type, structure: question.structure,
+          stimulus_id: question.structure === 'GROUP' ? 'ST-1' : null,
+          prompt: question.prompt.trim(), indicator: question.indicator.trim(),
+          cognitive_level: question.cognitive_level, points: Number(question.points), scoring: 'EXACT',
+        };
+        if (question.type === 'MCQ' || question.type === 'MCMA') {
+          base.options = question.options.map((option) => ({ id: option.id, text: option.text.trim() }));
+          base.answer = question.answer.slice();
+        } else {
+          const labels = assessmentBuilderCategoryLabels(question.categoryMode);
+          const ids = question.categoryMode === 'matching' ? ['MATCH', 'NOT_MATCH'] : ['TRUE', 'FALSE'];
+          base.categories = [{ id: ids[0], label: labels[0] }, { id: ids[1], label: labels[1] }];
+          base.statements = question.statements.map((statement) => ({
+            id: statement.id, text: statement.text.trim(), answer: statement.answer === 'second' ? ids[1] : ids[0],
+          }));
+        }
+        return base;
+      });
+      return {
+        classId: classId,
+        config: {
+          schema_version: '1.0',
+          content_type: $('assessment-builder-content-type').value,
+          title: $('assessment-builder-title').value.trim(),
+          subject: subject,
+          grade: 6,
+          duration_minutes: Number($('assessment-builder-duration').value),
+          stimuli: stimuli,
+          questions: questions,
+        },
+      };
+    }
+
+    function validateAssessmentBuilderDraft(config) {
+      if (!config.title) throw new Error('Judul asesmen wajib diisi.');
+      if (!config.subject || !config.questions.length) throw new Error('Pilih mata pelajaran dan tambahkan minimal satu soal.');
+      if (!Number.isInteger(config.duration_minutes) || config.duration_minutes < 1 || config.duration_minutes > 240) throw new Error('Durasi harus 1–240 menit.');
+      if (APP.assessmentBuilder.stimulus.enabled && !APP.assessmentBuilder.stimulus.content.trim()) throw new Error('Isi stimulus belum diisi.');
+      const groupCount = config.questions.filter((question) => question.structure === 'GROUP').length;
+      if (groupCount === 1) throw new Error('Stimulus kelompok harus digunakan oleh minimal dua soal.');
+      config.questions.forEach((question, index) => {
+        const number = index + 1;
+        if (!question.prompt) throw new Error('Pertanyaan soal ' + number + ' belum diisi.');
+        if (!question.indicator || question.indicator.length > 200) throw new Error('Indikator soal ' + number + ' wajib diisi (maksimal 200 karakter).');
+        if (!Number.isInteger(question.points) || question.points < 1 || question.points > 100) throw new Error('Bobot soal ' + number + ' harus 1–100.');
+        if (question.type === 'MCQ' || question.type === 'MCMA') {
+          if (question.options.some((option) => !option.text)) throw new Error('Lengkapi keempat opsi pada soal ' + number + '.');
+          const expected = question.type === 'MCQ' ? 1 : 2;
+          if (question.answer.length !== expected) throw new Error('Pilih tepat ' + expected + ' kunci benar pada soal ' + number + '.');
+        } else if (question.statements.some((statement) => !statement.text)) {
+          throw new Error('Lengkapi seluruh pernyataan pada soal ' + number + '.');
+        }
+      });
+    }
+
+    function renderAssessmentBuilderPreview() {
+      const preview = $('assessment-builder-preview');
+      const draft = buildAssessmentBuilderConfig().config;
+      if (!draft.questions.length) {
+        preview.innerHTML = '<div class="empty-state">Tambahkan soal terlebih dahulu untuk melihat pratinjau.</div>';
+        return;
+      }
+      const stimulus = draft.stimuli[0];
+      preview.innerHTML = draft.questions.map((question, index) => {
+        let stimulusHtml = '';
+        if (question.structure === 'GROUP' && stimulus) {
+          stimulusHtml = stimulus.type === 'text'
+            ? '<div class="assessment-builder-preview-choice" style="white-space:pre-wrap;">' + esc(stimulus.content) + '</div>'
+            : '<iframe class="assessment-builder-preview-frame" title="Pratinjau stimulus" sandbox="" srcdoc="' +
+              esc(buildAssessmentStimulusDocument(stimulus)) + '"></iframe>';
+        }
+        let answersHtml = '';
+        if (question.type === 'CATEGORY') {
+          const labels = assessmentBuilderCategoryLabels(APP.assessmentBuilder.questions[index].categoryMode);
+          answersHtml = '<div class="assessment-builder-preview-options">' + question.statements.map((statement, statementIndex) =>
+            '<div class="assessment-builder-preview-choice">' + (statementIndex + 1) + '. ' + esc(statement.text) +
+            '<div class="form-hint">' + esc(labels.join(' / ')) + '</div></div>'
+          ).join('') + '</div>';
+        } else {
+          answersHtml = '<div class="assessment-builder-preview-options">' + question.options.map((option, optionIndex) =>
+            '<div class="assessment-builder-preview-choice">' + String.fromCharCode(65 + optionIndex) + '. ' + esc(option.text) + '</div>'
+          ).join('') + '</div>';
+        }
+        return '<article class="assessment-builder-preview-item">' + stimulusHtml + '<strong>Soal ' +
+          (index + 1) + '</strong><div>' + esc(question.prompt) + '</div>' + answersHtml + '</article>';
+      }).join('');
+    }
+
+    async function saveAssessmentBuilder(event) {
+      event.preventDefault();
+      const button = $('btn-save-assessment-builder');
+      const result = $('assessment-builder-result');
+      if (!$('assessment-builder-reviewed').checked) {
+        showToast('Centang konfirmasi setelah memeriksa isi soal dan kunci jawaban.', 'warning');
+        return;
+      }
+      let payload;
+      try {
+        payload = buildAssessmentBuilderConfig();
+        validateAssessmentBuilderDraft(payload.config);
+        if (!payload.classId) throw new Error('Pilih kelas tujuan.');
+        if (!payload.config.questions.every((question) => question.structure === 'SINGLE' ||
+          (payload.config.stimuli.length && question.stimulus_id === 'ST-1'))) {
+          throw new Error('Soal kelompok memerlukan stimulus yang aktif.');
+        }
+      } catch (error) {
+        result.textContent = error.message;
+        result.classList.remove('hidden');
+        showToast(error.message, 'warning');
+        return;
+      }
+      setButtonLoading(button, true, 'Menyimpan...');
+      result.classList.add('hidden');
+      try {
+        await ApiClient.createAssessment(payload.config, payload.classId, true);
+        closeModal('modal-assessment-builder');
+        showToast('Draf asesmen berhasil disimpan. Periksa kembali sebelum diterbitkan.', 'success', 4000);
+        if (APP.role === 'teacher') await loadTeacherPortal();
+        else if (APP.role === 'admin') await initAssessmentResultsSection();
+      } catch (error) {
+        const details = Array.isArray(error.errors) ? '\n' + error.errors.join('\n') : '';
+        result.textContent = (error.message || 'Gagal menyimpan asesmen.') + details;
+        result.classList.remove('hidden');
+        showToast('Gagal menyimpan draf asesmen. Periksa pesan pada formulir.', 'error');
+      } finally {
+        setButtonLoading(button, false);
+      }
+    }
+
+
     async function loadTeacherResults(id) {
       $('teacher-results-content').innerHTML = '<div class="alert alert-info">Memuat hasil asesmen...</div>';
       try {
