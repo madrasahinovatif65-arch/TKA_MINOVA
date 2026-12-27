@@ -5370,7 +5370,7 @@
       $('btn-create-assessment').addEventListener('click', openAssessmentBuilder);
       $('btn-teacher-create-assessment').addEventListener('click', openAssessmentBuilder);
       $('form-assessment-builder').addEventListener('submit', saveAssessmentBuilder);
-      $('[data-add-assessment-question]').forEach((button) => {
+      $$('[data-add-assessment-question]').forEach((button) => {
         button.addEventListener('click', () => assessmentBuilderNewQuestion(button.dataset.addAssessmentQuestion));
       });
       $('assessment-builder-stimulus-enabled').addEventListener('change', (event) => {
