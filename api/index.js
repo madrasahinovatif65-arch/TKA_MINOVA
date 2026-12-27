@@ -99,6 +99,7 @@ const assessmentStudentKey = (assessmentId, studentId) => crypto.createHash('sha
 const assessmentAttemptPath = (assessmentId, studentId) => `assessmentAttempts/${assessmentStudentKey(assessmentId, studentId)}`;
 const assessmentStartPath = (assessmentId, studentId) => `assessmentStarts/${assessmentStudentKey(assessmentId, studentId)}`;
 const quizStartPath = (classId, quizId, studentId) => `quizStarts/${classId}/${quizId}/${studentId}`;
+const isCurrentAssessmentRecord = (record) => Boolean(record && record.config?.schema_version === '1.1' && htmlAssessment.validateConfig(record.config).length === 0);
 const QUIZ_GRACE_MS = 30 * 1000;
 const hasHtml = (quiz) => Boolean(quiz && (quiz.html || quiz.hasHtml));
 const available = (quiz) => Boolean(quiz && (hasHtml(quiz) || (quizLib.isStructured(quiz) && Array.isArray(quiz.questions) && quiz.questions.length > 0)));
@@ -857,7 +858,7 @@ async function handler(req, res) {
       if (!me || me.role !== 'student') return reply(res, 403, { error: 'Hanya murid.' });
       if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
       const materials = (await db.listAll('assessments')).map((item) => item.value)
-        .filter((record) => record && record.status === 'published' && record.classId === me.classId && record.contentType === 'MATERIAL')
+        .filter((record) => isCurrentAssessmentRecord(record) && record.status === 'published' && record.classId === me.classId && record.contentType === 'MATERIAL')
         .map(({ id, title, subject, publishedAt }) => ({ id, title, subject, publishedAt }))
         .sort((a, b) => b.publishedAt - a.publishedAt);
       return reply(res, 200, { materials });
@@ -868,7 +869,7 @@ async function handler(req, res) {
       if (!me || !['admin', 'teacher', 'student'].includes(me.role)) return reply(res, 403, { error: 'Perlu login.' });
       if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
       const record = await db.get(assessmentPath(material[1]));
-      let allowed = record?.contentType === 'MATERIAL';
+      let allowed = isCurrentAssessmentRecord(record) && record.contentType === 'MATERIAL';
       if (allowed && me.role === 'student') allowed = record.status === 'published' && record.classId === me.classId;
       if (allowed && me.role === 'teacher') {
         const teacher = await db.get(teacherPath(me.teacherId));
@@ -884,7 +885,7 @@ async function handler(req, res) {
       if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
       const items = await db.listAll('assessments');
       const visible = items.map((item) => item.value).filter((record) =>
-        record && record.status === 'published' && record.classId === me.classId &&
+        isCurrentAssessmentRecord(record) && record.status === 'published' && record.classId === me.classId &&
         ['PRACTICE', 'EXAM'].includes(record.contentType)
       );
       const assessments = await mapBatched(visible, async (record) => {
@@ -903,7 +904,7 @@ async function handler(req, res) {
     if (studentAssessment) {
       if (!me || me.role !== 'student') return reply(res, 403, { error: 'Hanya murid.' });
       const record = await db.get(assessmentPath(studentAssessment[1]));
-      if (!record || record.status !== 'published' || record.classId !== me.classId ||
+      if (!isCurrentAssessmentRecord(record) || record.status !== 'published' || record.classId !== me.classId ||
           !['PRACTICE', 'EXAM'].includes(record.contentType)) return reply(res, 404, { error: 'Asesmen tidak tersedia.' });
       const attemptPath = assessmentAttemptPath(record.id, me.studentId);
       const existing = await db.get(attemptPath);

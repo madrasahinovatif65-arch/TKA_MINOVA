@@ -47,11 +47,13 @@ function adminSummary(record) {
 
 function studentProjection(record) {
   if (!record || record.status !== 'published') return null;
+  const assessment = publicAssessment(record.config);
+  if (!assessment) return null;
   return {
     id: record.id,
     classId: record.classId,
     status: record.status,
-    assessment: publicAssessment(record.config),
+    assessment,
   };
 }
 

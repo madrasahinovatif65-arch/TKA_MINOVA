@@ -6,7 +6,7 @@ const assessmentRecords = require('../api/_assessment-record.js');
 const assessmentRuntime = require('../api/_assessment-runtime.js');
 
 const config = {
-  schema_version: '1.0',
+  schema_version: '1.1',
   content_type: 'EXAM',
   title: 'Contoh TKA',
   subject: 'MAT',
@@ -21,13 +21,13 @@ const config = {
     },
     {
       id: 'Q-2', type: 'MCMA', structure: 'GROUP', stimulus_id: 'ST-1',
-      prompt: 'Pilih semua jawaban.', options: [{ id: 'A', text: 'Satu' }, { id: 'B', text: 'Dua' }, { id: 'C', text: 'Tiga' }, { id: 'D', text: 'Empat' }],
+      prompt: 'Pilih semua jawaban.', options: [{ id: 'A', text: 'Satu' }, { id: 'B', text: 'Dua' }, { id: 'C', text: 'Tiga' }],
       answer: ['A', 'C'], indicator: 'Menerapkan konsep', cognitive_level: 'AP', points: 2, scoring: 'EXACT',
     },
     {
       id: 'Q-3', type: 'CATEGORY', structure: 'GROUP', stimulus_id: 'ST-1',
       prompt: 'Kategorikan pernyataan.', categories: [{ id: 'TRUE', label: 'Benar' }, { id: 'FALSE', label: 'Salah' }],
-      statements: [{ id: 'S1', text: 'Pernyataan satu', answer: 'TRUE' }, { id: 'S2', text: 'Pernyataan dua', answer: 'FALSE' }],
+      statements: [{ id: 'S1', text: 'Pernyataan satu', answer: 'TRUE' }, { id: 'S2', text: 'Pernyataan dua', answer: 'TRUE' }, { id: 'S3', text: 'Pernyataan tiga', answer: 'FALSE' }],
       indicator: 'Menalar informasi', cognitive_level: 'R', points: 2, scoring: 'EXACT',
     },
   ],
@@ -68,7 +68,7 @@ for (const question of publicData.questions) {
 // HTML, table, chart, and image stimulus payloads remain available to the isolated renderer.
 const visualConfig = structuredClone(config);
 visualConfig.stimuli = [
-  { id: 'ST-HTML', type: 'html', content: '<article><h2>Informasi</h2><p><strong>Teks tebal</strong></p></article>' },
+  { id: 'ST-1', type: 'html', content: '<article><h2>Informasi</h2><p><strong>Teks tebal</strong></p></article>' },
   { id: 'ST-TABLE', type: 'table', content: '<table><tr><th>Hari</th><td>Senin</td></tr></table>' },
   { id: 'ST-CHART', type: 'chart', content: '<svg viewBox="0 0 10 10"><rect width="8" height="5"/></svg>' },
   { id: 'ST-IMAGE', type: 'image', content: 'data:image/png;base64,AA==' },
@@ -87,6 +87,8 @@ const publishedProjection = assessmentRecords.studentProjection({ ...record, sta
 assert.equal(publishedProjection.assessment.questions[0].answer, undefined, 'student projection strips MCQ key');
 assert.equal(publishedProjection.assessment.questions[2].statements[0].answer, undefined, 'student projection strips CATEGORY key');
 assert.equal(publishedProjection.assessment.stimuli[0].content, 'Bacalah stimulus.');
+const obsoleteRecord = { ...record, status: 'published', config: { ...record.config, schema_version: '1.0' } };
+assert.equal(assessmentRecords.studentProjection(obsoleteRecord), null, 'published records with obsolete schema are blocked from student projection');
 
 
 
@@ -102,18 +104,18 @@ assert.ok(validateConfig(invalidMcqKeyCount).some((message) => message.includes(
 
 const invalidMcmaOptionCount = structuredClone(config);
 invalidMcmaOptionCount.questions[1].options.pop();
-assert.ok(validateConfig(invalidMcmaOptionCount).some((message) => message.includes('tepat 4 opsi')),
-  'MCMA must have exactly four options');
+assert.ok(validateConfig(invalidMcmaOptionCount).some((message) => message.includes('tepat 3 opsi')),
+  'MCMA must have exactly three options');
 
 const invalidMcmaOneKey = structuredClone(config);
 invalidMcmaOneKey.questions[1].answer = ['A'];
-assert.ok(validateConfig(invalidMcmaOneKey).some((message) => message.includes('MCMA harus memiliki tepat dua kunci')),
-  'MCMA must have exactly two correct options');
+assert.ok(validateConfig(invalidMcmaOneKey).some((message) => message.includes('2 atau 3 kunci benar')),
+  'MCMA must have at least two correct options');
 
-const invalidMcmaThreeKeys = structuredClone(config);
-invalidMcmaThreeKeys.questions[1].answer = ['A', 'B', 'C'];
-assert.ok(validateConfig(invalidMcmaThreeKeys).some((message) => message.includes('MCMA harus memiliki tepat dua kunci')),
-  'MCMA cannot have more than two correct options');
+const validMcmaThreeKeys = structuredClone(config);
+validMcmaThreeKeys.questions[1].answer = ['A', 'B', 'C'];
+assert.deepEqual(validateConfig(validMcmaThreeKeys), [],
+  'MCMA may have all three options correct');
 
 const invalidCategoryCount = structuredClone(config);
 invalidCategoryCount.questions[2].categories.push({ id: 'MAYBE', label: 'Mungkin' });
@@ -137,6 +139,53 @@ matchingCategoryPair.questions[2].statements.forEach((statement, index) => {
 });
 assert.deepEqual(validateConfig(matchingCategoryPair), [],
   'CATEGORY also accepts the Sesuai/Tidak Sesuai pair');
+
+const invalidCategoryTwoRows = structuredClone(config);
+invalidCategoryTwoRows.questions[2].statements.pop();
+assert.ok(validateConfig(invalidCategoryTwoRows).some((message) => message.includes('tepat 3 pernyataan')),
+  'CATEGORY requires exactly three statements');
+const invalidCategoryFourRows = structuredClone(config);
+invalidCategoryFourRows.questions[2].statements.push({ id: 'S4', text: 'Pernyataan empat', answer: 'TRUE' });
+assert.ok(validateConfig(invalidCategoryFourRows).some((message) => message.includes('tepat 3 pernyataan')),
+  'CATEGORY cannot contain more than three statements');
+const allTrueCategory = structuredClone(config);
+allTrueCategory.questions[2].statements.forEach((statement) => { statement.answer = 'TRUE'; });
+assert.deepEqual(validateConfig(allTrueCategory), [], 'CATEGORY permits all three rows to have the same key');
+const allFalseCategory = structuredClone(config);
+allFalseCategory.questions[2].statements.forEach((statement) => { statement.answer = 'FALSE'; });
+assert.deepEqual(validateConfig(allFalseCategory), [], 'CATEGORY permits all three rows to be false');
+
+const maxDuration = structuredClone(config);
+maxDuration.duration_minutes = 75;
+assert.deepEqual(validateConfig(maxDuration), [], '75 minutes is the maximum accepted duration');
+const tooLong = structuredClone(config);
+tooLong.duration_minutes = 76;
+assert.ok(validateConfig(tooLong).some((message) => message.includes('1–75 menit')), 'durations above 75 minutes are rejected');
+const maxQuestions = structuredClone(config);
+maxQuestions.questions = Array.from({ length: 30 }, (_, index) => ({
+  ...structuredClone(config.questions[0]), id: 'Q-' + (index + 1), structure: 'SINGLE', stimulus_id: null,
+}));
+assert.deepEqual(validateConfig(maxQuestions), [], '30 questions are accepted');
+const tooManyQuestions = structuredClone(maxQuestions);
+tooManyQuestions.questions.push({ ...structuredClone(maxQuestions.questions[0]), id: 'Q-31' });
+assert.ok(validateConfig(tooManyQuestions).some((message) => message.includes('Maksimal 30 soal')), 'more than 30 questions are rejected');
+
+const unsupportedSchema = structuredClone(config);
+unsupportedSchema.schema_version = '1.0';
+assert.ok(validateConfig(unsupportedSchema).some((message) => message.includes('schema_version harus 1.1')),
+  'schema 1.0 is rejected completely');
+
+const legacyQuestionShapes = structuredClone(config);
+legacyQuestionShapes.questions[1].options.push({ id: 'D', text: 'Empat' });
+legacyQuestionShapes.questions[2].statements = legacyQuestionShapes.questions[2].statements.slice(0, 2);
+assert.ok(validateConfig(legacyQuestionShapes).some((message) => message.includes('tepat 3 opsi')),
+  'the former four-option MCMA shape is no longer accepted');
+assert.ok(validateConfig(legacyQuestionShapes).some((message) => message.includes('tepat 3 pernyataan')),
+  'the former variable-row CATEGORY shape is no longer accepted');
+
+const unsupportedProjection = structuredClone(config);
+unsupportedProjection.schema_version = '1.0';
+assert.equal(publicAssessment(unsupportedProjection), null, 'obsolete schema is never projected to students');
 
 const malformedCategoryCollection = structuredClone(config);
 malformedCategoryCollection.questions[2].categories = { TRUE: 'Benar', FALSE: 'Salah' };
@@ -200,14 +249,14 @@ const semanticComplexHtml = `<!doctype html>
   <label data-option-id="A" data-answer="true">Pilihan A</label>
   <label data-option-id="B">Pilihan B</label>
   <label data-option-id="C" data-answer="true">Pilihan C</label>
-  <label data-option-id="D">Pilihan D</label>
 </section>
 <section data-minova-question data-question-id="Q-CAT" data-question-type="CATEGORY" data-structure="GROUP" data-stimulus-id="ST-READ" data-indicator="Mengevaluasi informasi" data-cognitive-level="R" data-points="2">
   <p data-minova-prompt>Tentukan kategori pernyataan.</p>
   <span data-minova-category data-category-id="TRUE">Benar</span>
   <span data-minova-category data-category-id="FALSE">Salah</span>
   <p data-minova-statement data-statement-id="S1" data-answer="TRUE">Pernyataan benar.</p>
-  <p data-minova-statement data-statement-id="S2" data-answer="FALSE">Pernyataan salah.</p>
+  <p data-minova-statement data-statement-id="S2" data-answer="TRUE">Pernyataan benar kedua.</p>
+  <p data-minova-statement data-statement-id="S3" data-answer="TRUE">Pernyataan benar ketiga.</p>
 </section>
 </body></html>`;
 const complex = parseHtml(semanticComplexHtml);
@@ -216,7 +265,7 @@ assert.equal(complex.status, 'needs_review');
 assert.deepEqual(complex.errors, []);
 assert.deepEqual(complex.config.questions[0].answer, ['A', 'C']);
 assert.equal(complex.config.questions[1].type, 'CATEGORY');
-assert.equal(complex.config.questions[1].statements[1].answer, 'FALSE');
+assert.equal(complex.config.questions[1].statements[1].answer, 'TRUE');
 assert.equal(complex.config.questions[0].stimulus_id, complex.config.questions[1].stimulus_id);
 
 const materialHtml = `<!doctype html>

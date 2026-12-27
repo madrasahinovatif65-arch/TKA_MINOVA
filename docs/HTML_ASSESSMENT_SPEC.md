@@ -1,7 +1,7 @@
 # TKA MINOVA — Spesifikasi HTML Materi dan Asesmen
 
-Status: rancangan fondasi v1.0  
-Branch: `feat/html-assessment-foundation`
+Status: kontrak tunggal aktif schema 1.1 (schema sebelumnya tidak didukung)  
+Branch implementasi: `feat/tka-assessment-format-v1-1`
 
 ## 1. Tujuan dan batas produk
 
@@ -53,7 +53,7 @@ Contoh kerangka:
 
 ```json
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "content_type": "EXAM",
   "title": "Simulasi TKA Matematika",
   "subject": "MAT",
@@ -94,8 +94,7 @@ Contoh kerangka:
       "options": [
         { "id": "A", "text": "Pernyataan A" },
         { "id": "B", "text": "Pernyataan B" },
-        { "id": "C", "text": "Pernyataan C" },
-        { "id": "D", "text": "Pernyataan D" }
+        { "id": "C", "text": "Pernyataan C" }
       ],
       "answer": ["A", "C"],
       "indicator": "Menafsirkan informasi",
@@ -115,7 +114,8 @@ Contoh kerangka:
       ],
       "statements": [
         { "id": "S1", "text": "Pernyataan pertama", "answer": "TRUE" },
-        { "id": "S2", "text": "Pernyataan kedua", "answer": "FALSE" }
+        { "id": "S2", "text": "Pernyataan kedua", "answer": "TRUE" },
+        { "id": "S3", "text": "Pernyataan ketiga", "answer": "FALSE" }
       ],
       "indicator": "Mengevaluasi informasi",
       "cognitive_level": "AP",
@@ -130,7 +130,7 @@ Contoh kerangka:
 
 ### Tipe jawaban
 - `MCQ`: satu pilihan benar; respons berupa satu option ID.
-- `MCMA`: lebih dari satu pilihan benar; respons berupa himpunan option ID.
+- `MCMA`: tepat tiga opsi (A–C); minimal dua opsi benar dan ketiganya boleh benar. Respons berupa himpunan option ID.
 - `CATEGORY`: setiap pernyataan dijawab secara mandiri dengan satu category ID.
 
 ### Struktur soal
@@ -168,6 +168,15 @@ Contoh:
 ```
 
 Server harus menolak ID soal, opsi, pernyataan, atau kategori yang tidak terdaftar. Respons tidak boleh mengubah kunci atau bobot yang tersimpan.
+
+### Batas aktif schema 1.1
+- Maksimal 30 butir soal per asesmen.
+- Durasi wajib untuk PRACTICE/EXAM dan berada pada rentang 1–75 menit.
+- MCQ wajib memiliki tepat empat opsi A–D dan satu kunci.
+- MCMA wajib memiliki tepat tiga opsi A–C dan minimal dua kunci benar (dua atau tiga).
+- CATEGORY wajib memiliki tepat tiga pernyataan dan dua label kategori dari pasangan yang didukung.
+- Kunci CATEGORY ditentukan secara independen untuk setiap pernyataan. Tidak ada pola selang-seling yang diwajibkan; semua baris boleh berkunci kategori yang sama.
+
 
 ## 7. Analisis yang direncanakan
 
@@ -224,7 +233,7 @@ Karena itu, implementasi harus memperluas model secara kompatibel dan menambahka
 
 ## 12. Kontrak atribut semantik untuk HTML biasa
 
-Parser v1 tidak mencoba menebak struktur dari tampilan visual atau menjalankan JavaScript. HTML biasa dapat menyediakan penanda berikut agar MINOVA dapat membuat kandidat data:
+Parser schema 1.1 tidak mencoba menebak struktur dari tampilan visual atau menjalankan JavaScript. HTML biasa dapat menyediakan penanda berikut agar MINOVA dapat membuat kandidat data:
 
 - Elemen root `<html>`: `data-subject="IND|MAT"`, `data-grade="6"`, `data-duration-minutes="30"`, `data-content-type="EXAM|PRACTICE|MATERIAL"`.
 - Stimulus: elemen kontainer dengan `data-minova-stimulus`, `data-stimulus-id`, dan opsional `data-stimulus-type`.
@@ -232,7 +241,8 @@ Parser v1 tidak mencoba menebak struktur dari tampilan visual atau menjalankan J
 - Prompt: elemen di dalam butir dengan `data-minova-prompt`.
 - Opsi MCQ/MCMA: elemen di dalam butir dengan `data-option-id`; opsi benar diberi `data-answer="true"`.
 - Kategori: elemen di dalam butir dengan `data-minova-category` dan `data-category-id`.
-- Pernyataan CATEGORY: elemen dengan `data-minova-statement`, `data-statement-id`, dan `data-answer="<category-id>"`.
+- Pernyataan CATEGORY: elemen dengan `data-minova-statement`, `data-statement-id`, dan `data-answer="<category-id>"`; schema 1.1 harus memuat tepat tiga baris.
+- MCQ memakai empat opsi; MCMA schema 1.1 memakai tepat tiga opsi; setiap opsi tetap menggunakan `data-option-id` dan opsi benar diberi `data-answer="true"`.
 
 Contoh ringkas:
 
@@ -259,7 +269,7 @@ Atribut kunci (`data-answer`) adalah metadata privat saat proses unggah. Jangan 
 
 Materi HTML biasa dapat ditandai dengan `<main data-minova-material data-material-id="MATERI-1">...</main>` pada dokumen root yang memiliki `data-content-type="MATERIAL"`. Parser mengekstrak konten elemen tersebut sebagai materi kandidat; guru tetap harus memeriksanya.
 
-Contoh file lengkap tersedia di `examples/minova-html-standard.html` (metadata JSON MINOVA) dan `examples/minova-semantic-html.html` (HTML biasa dengan atribut semantik). Keduanya adalah contoh sumber untuk proses unggah; jangan sajikan file sumber yang berisi kunci secara langsung kepada murid.
+Contoh file lengkap tersedia di `examples/minova-html-standard.html` (metadata JSON MINOVA schema 1.1) dan `examples/minova-semantic-html.html` (HTML biasa dengan atribut semantik yang dipetakan ke schema 1.1). Keduanya adalah contoh sumber untuk proses unggah; jangan sajikan file sumber yang berisi kunci secara langsung kepada murid.
 
 
 ## Pemeriksaan unggahan pada dashboard (Tahap 3)
@@ -286,3 +296,18 @@ API admin:
 Proyeksi publik `publicAssessment` hanya mengeluarkan teks stimulus/prompt/opsi dan metadata tanpa kunci; markup stimulus diubah menjadi teks biasa. Helper `studentProjection` hanya menghasilkan data bila status record `published`. Belum ada endpoint publik atau penugasan murid pada tahap ini. HTML sumber tidak dijalankan atau disajikan kepada murid.
 
 Batas ukuran konfigurasi impor adalah 800 KiB agar dokumen asesmen tetap berada di bawah batas penyimpanan dokumen Firestore. Asesmen Draft belum dapat dikerjakan murid.
+
+
+## 13. Aturan aktif schema 1.1
+
+Schema 1.1 menjadi format keluaran utama untuk Builder dan Generator Prompt Asesmen TKA. Aturan per jenis soal:
+
+1. **MCQ / Pilihan Ganda Sederhana:** tepat empat opsi A–D, satu kunci benar, ditampilkan sebagai radio button.
+2. **MCMA / Pilihan Ganda Kompleks:** tepat tiga opsi A–C, minimal dua kunci benar (dua atau tiga), ditampilkan sebagai checkbox.
+3. **CATEGORY / Pilihan Ganda Kompleks Kategori:** tepat tiga pernyataan per butir, setiap baris dijawab secara mandiri memakai radio button pada tabel kategori.
+
+Untuk CATEGORY, kunci setiap baris dipilih secara independen. Semua baris boleh Benar, semua boleh Salah, atau kombinasi apa pun yang benar secara materi. Validator tidak mewajibkan pola selang-seling.
+
+Batas schema 1.1: maksimal 30 soal dan durasi 1–75 menit. Validator, impor HTML, Builder, API publik, dan runner murid hanya menerima schema 1.1. File dengan schema lain harus dibuat ulang menggunakan Generator Prompt Asesmen TKA atau Builder MINOVA.
+
+Record dengan schema lama yang mungkin masih tersimpan tidak dihapus otomatis, tetapi tidak dapat diterbitkan ulang, ditampilkan kepada murid, atau dikerjakan. Admin dapat menyimpan arsipnya sebagai referensi lalu membuat ulang asesmen dalam schema 1.1.

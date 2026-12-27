@@ -3255,8 +3255,8 @@
 
     function assessmentAnswered(question) {
       const value = APP.assessmentRunner.answers[question.id];
-      if (question.type === 'MCMA') return Array.isArray(value) && value.length > 0;
-      if (question.type === 'CATEGORY') return value && Object.values(value).some((item) => typeof item === 'string' && item.length > 0);
+      if (question.type === 'MCMA') return Array.isArray(value) && value.length >= 2;
+      if (question.type === 'CATEGORY') return value && Array.isArray(question.statements) && question.statements.length > 0 && question.statements.every((statement) => typeof value[statement.id] === 'string' && value[statement.id].length > 0);
       return typeof value === 'string' && value.length > 0;
     }
 
@@ -3291,7 +3291,7 @@
       if (q.type === 'MCQ' || q.type === 'MCMA') {
         const multiple = q.type === 'MCMA';
         area.innerHTML = `
-          ${multiple ? '<p class="form-hint">Pilih semua jawaban yang benar.</p>' : ''}
+          ${multiple ? '<p class="form-hint">Centang semua opsi yang tepat.</p>' : ''}
           ${(q.options || []).map((option, optionIndex) => {
             const checked = multiple ? (Array.isArray(value) && value.includes(option.id)) : value === option.id;
             return `
@@ -4574,6 +4574,13 @@
       $('teacher-monitoring-empty').classList.toggle('hidden', APP.teacherAssessments.length > 0);
     }
     function assessmentBuilderNewQuestion(type) {
+      const state = APP.assessmentBuilder;
+      if (!state) return;
+      if (state.questions.length >= 30) {
+        showToast('Maksimal 30 soal dalam satu asesmen.', 'warning');
+        return;
+      }
+      const optionIds = type === 'MCMA' ? ['A', 'B', 'C'] : type === 'MCQ' ? ['A', 'B', 'C', 'D'] : [];
       const question = {
         id: 'Q-' + crypto.randomUUID().replace(/-/g, '').slice(0, 12),
         type: type,
@@ -4582,15 +4589,16 @@
         indicator: '',
         cognitive_level: 'KU',
         points: 1,
-        options: ['A', 'B', 'C', 'D'].map((id) => ({ id: id, text: '' })),
+        options: optionIds.map((id) => ({ id: id, text: '' })),
         answer: [],
         categoryMode: 'truth',
         statements: [
-          { id: 'S1', text: '', answer: 'first' },
-          { id: 'S2', text: '', answer: 'second' },
+          { id: 'S1', text: '', answer: '' },
+          { id: 'S2', text: '', answer: '' },
+          { id: 'S3', text: '', answer: '' },
         ],
       };
-      APP.assessmentBuilder.questions.push(question);
+      state.questions.push(question);
       renderAssessmentBuilderQuestions();
     }
 
@@ -4602,16 +4610,17 @@
       const state = APP.assessmentBuilder;
       const container = $('assessment-builder-questions');
       if (!state || !container) return;
+      $$('[data-add-assessment-question]').forEach((button) => { button.disabled = state.questions.length >= 30; });
       if (!state.questions.length) {
         container.innerHTML = '<div class="empty-state">Belum ada butir soal. Tambahkan PG, PGK, atau Kategori.</div>';
         return;
       }
       container.innerHTML = state.questions.map((question, index) => {
-        const typeLabel = question.type === 'MCQ' ? 'Pilihan Ganda' : question.type === 'MCMA' ? 'Pilihan Ganda Kompleks' : question.type === 'CATEGORY' ? 'Kategori' : 'Tipe Tidak Didukung';
+        const typeLabel = question.type === 'MCQ' ? 'Pilihan Ganda Sederhana' : question.type === 'MCMA' ? 'PG Kompleks / MCMA' : question.type === 'CATEGORY' ? 'PG Kompleks Kategori' : 'Tipe Tidak Didukung';
         let body = '';
         if (question.type === 'MCQ' || question.type === 'MCMA') {
           body += '<div class="form-group"><label>' +
-            (question.type === 'MCQ' ? 'Empat opsi — pilih satu kunci benar' : 'Empat opsi — centang tepat dua kunci benar') +
+            (question.type === 'MCQ' ? 'Empat opsi A–D — pilih satu kunci benar' : 'Tiga opsi A–C — centang minimal dua kunci benar') +
             '</label><div class="assessment-builder-questions">';
           body += question.options.map((option, optionIndex) => {
             const checked = question.answer.includes(option.id) ? ' checked' : '';
@@ -4638,14 +4647,11 @@
               '" data-ab-question="' + index + '" data-ab-statement-text="' + statementIndex + '">' +
               '<select class="form-control" aria-label="Kunci pernyataan ' + (statementIndex + 1) +
               '" data-ab-question="' + index + '" data-ab-statement-answer="' + statementIndex + '">' +
+              '<option value=""' + (!statement.answer ? ' selected' : '') + '>Pilih kategori</option>' +
               '<option value="first"' + (statement.answer === 'first' ? ' selected' : '') + '>' + labels[0] + '</option>' +
-              '<option value="second"' + (statement.answer === 'second' ? ' selected' : '') + '>' + labels[1] + '</option></select>' +
-              '<button type="button" class="btn-icon danger" title="Hapus pernyataan" aria-label="Hapus pernyataan ' +
-              (statementIndex + 1) + '" data-ab-remove-statement="' + statementIndex + '" data-ab-question="' + index +
-              '"' + (question.statements.length <= 1 ? ' disabled' : '') + '>&times;</button></div>';
+              '<option value="second"' + (statement.answer === 'second' ? ' selected' : '') + '>' + labels[1] + '</option></select></div>';
           }).join('');
-          body += '</div><button type="button" class="btn btn-outline btn-xs" style="margin-top:8px;" data-ab-add-statement="' +
-            index + '"' + (question.statements.length >= 30 ? ' disabled' : '') + '>+ Tambah Pernyataan</button></div>';
+          body += '</div></div>';
         } else {
           body += '<p class="form-hint" role="alert">Jenis soal tidak dikenali. Hapus butir ini dan tambahkan PG, PGK, atau Kategori.</p>';
         }
@@ -4698,6 +4704,7 @@
       $('assessment-builder-title').value = '';
       $('assessment-builder-content-type').value = 'EXAM';
       $('assessment-builder-duration').value = 30;
+      $('assessment-builder-duration').max = 75;
       $('assessment-builder-subject').value = 'IND';
       $('assessment-builder-stimulus-enabled').checked = false;
       $('assessment-builder-stimulus-fields').classList.add('hidden');
@@ -4759,7 +4766,7 @@
           const ids = question.categoryMode === 'matching' ? ['MATCH', 'NOT_MATCH'] : ['TRUE', 'FALSE'];
           base.categories = [{ id: ids[0], label: labels[0] }, { id: ids[1], label: labels[1] }];
           base.statements = question.statements.map((statement) => ({
-            id: statement.id, text: statement.text.trim(), answer: statement.answer === 'second' ? ids[1] : ids[0],
+            id: statement.id, text: statement.text.trim(), answer: statement.answer === 'second' ? ids[1] : statement.answer === 'first' ? ids[0] : '',
           }));
         }
         return base;
@@ -4767,7 +4774,7 @@
       return {
         classId: classId,
         config: {
-          schema_version: '1.0',
+          schema_version: '1.1',
           content_type: $('assessment-builder-content-type').value,
           title: $('assessment-builder-title').value.trim(),
           subject: subject,
@@ -4782,7 +4789,8 @@
     function validateAssessmentBuilderDraft(config) {
       if (!config.title) throw new Error('Judul asesmen wajib diisi.');
       if (!config.subject || !config.questions.length) throw new Error('Pilih mata pelajaran dan tambahkan minimal satu soal.');
-      if (!Number.isInteger(config.duration_minutes) || config.duration_minutes < 1 || config.duration_minutes > 240) throw new Error('Durasi harus 1–240 menit.');
+      if (config.questions.length > 30) throw new Error('Maksimal 30 soal dalam satu asesmen.');
+      if (!Number.isInteger(config.duration_minutes) || config.duration_minutes < 1 || config.duration_minutes > 75) throw new Error('Durasi harus 1–75 menit.');
       if (APP.assessmentBuilder.stimulus.enabled && !APP.assessmentBuilder.stimulus.content.trim()) throw new Error('Isi stimulus belum diisi.');
       const groupCount = config.questions.filter((question) => question.structure === 'GROUP').length;
       if (groupCount === 1) throw new Error('Stimulus kelompok harus digunakan oleh minimal dua soal.');
@@ -4792,11 +4800,15 @@
         if (!question.indicator || question.indicator.length > 200) throw new Error('Indikator soal ' + number + ' wajib diisi (maksimal 200 karakter).');
         if (!Number.isInteger(question.points) || question.points < 1 || question.points > 100) throw new Error('Bobot soal ' + number + ' harus 1–100.');
         if (question.type === 'MCQ' || question.type === 'MCMA') {
-          if (question.options.some((option) => !option.text)) throw new Error('Lengkapi keempat opsi pada soal ' + number + '.');
-          const expected = question.type === 'MCQ' ? 1 : 2;
-          if (question.answer.length !== expected) throw new Error('Pilih tepat ' + expected + ' kunci benar pada soal ' + number + '.');
-        } else if (question.statements.some((statement) => !statement.text)) {
-          throw new Error('Lengkapi seluruh pernyataan pada soal ' + number + '.');
+          const expectedOptions = question.type === 'MCQ' ? 4 : 3;
+          if (question.options.length !== expectedOptions) throw new Error('Soal ' + number + ' harus memiliki tepat ' + expectedOptions + ' opsi.');
+          if (question.options.some((option) => !option.text)) throw new Error('Lengkapi seluruh opsi pada soal ' + number + '.');
+          if (question.type === 'MCQ' && question.answer.length !== 1) throw new Error('Pilih tepat satu kunci benar pada soal ' + number + '.');
+          if (question.type === 'MCMA' && (question.answer.length < 2 || question.answer.length > 3)) throw new Error('Pilih dua atau tiga kunci benar pada soal ' + number + ' (MCMA).');
+        } else {
+          if (question.statements.length !== 3) throw new Error('Soal kategori ' + number + ' harus memiliki tepat tiga pernyataan.');
+          if (question.statements.some((statement) => !statement.text)) throw new Error('Lengkapi ketiga pernyataan pada soal kategori ' + number + '.');
+          if (question.statements.some((statement) => !['first', 'second'].includes(statement.answer))) throw new Error('Tentukan kategori untuk setiap pernyataan pada soal ' + number + '.');
         }
       });
     }
@@ -4829,7 +4841,8 @@
           ).join('') + '</div>';
         } else {
           answersHtml = '<div class="assessment-builder-preview-options">' + question.options.map((option, optionIndex) =>
-            '<div class="assessment-builder-preview-choice">' + String.fromCharCode(65 + optionIndex) + '. ' + esc(option.text) + '</div>'
+            '<label class="assessment-builder-preview-choice"><input type="' + (question.type === 'MCQ' ? 'radio' : 'checkbox') +
+            '" disabled> <strong>' + String.fromCharCode(65 + optionIndex) + '.</strong> ' + esc(option.text) + '</label>'
           ).join('') + '</div>';
         }
         return '<article class="assessment-builder-preview-item">' + stimulusHtml + '<strong>Soal ' +
@@ -5432,24 +5445,7 @@
           renderAssessmentBuilderQuestions();
           return;
         }
-        const addStatement = event.target.closest('[data-ab-add-statement]');
-        if (addStatement) {
-          const question = APP.assessmentBuilder.questions[Number(addStatement.dataset.abAddStatement)];
-          if (!question || question.statements.length >= 30) return;
-          let id = 1;
-          while (question.statements.some((item) => item.id === 'S' + id)) id += 1;
-          question.statements.push({ id: 'S' + id, text: '', answer: 'first' });
-          renderAssessmentBuilderQuestions();
-          return;
-        }
-        const removeStatement = event.target.closest('[data-ab-remove-statement]');
-        if (removeStatement) {
-          const question = APP.assessmentBuilder.questions[Number(removeStatement.dataset.abQuestion)];
-          if (question && question.statements.length > 1) {
-            question.statements.splice(Number(removeStatement.dataset.abRemoveStatement), 1);
-            renderAssessmentBuilderQuestions();
-          }
-        }
+
       });
       $('assessment-builder-questions').addEventListener('input', (event) => {
         const element = event.target;
