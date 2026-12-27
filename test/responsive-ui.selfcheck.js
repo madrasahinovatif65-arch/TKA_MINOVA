@@ -54,8 +54,10 @@ console.log('self-check passed: assessment runner question navigation, doubt fla
 assert.ok(html.includes('id="btn-preview-assessment-runner"'), 'admin must provide a dedicated student-renderer preview after parsing');
 assert.ok(html.includes('Lihat HTML Asli'), 'raw source preview must be distinguished from the MINOVA assessment preview');
 assert.ok(html.includes('PGK tepat 3 opsi dan 2–3 kunci'), 'admin helper text must describe schema 1.1 MCMA constraints');
-assert.ok(app.includes('function previewInspectedHtmlAssessment()'), 'admin preview must use the parsed safe assessment config');
-assert.ok(app.includes("$('btn-preview-assessment-runner').addEventListener('click', previewInspectedHtmlAssessment)"), 'admin preview action must be wired');
+assert.ok(app.includes('function previewInspectedHtmlAssessment(showAnswerKey = true)'), 'admin preview must use the parsed safe assessment config');
+assert.ok(app.includes("$('btn-preview-assessment-runner').addEventListener('click', () => previewInspectedHtmlAssessment(true))")
+  && app.includes("$('btn-preview-assessment-student').addEventListener('click', () => previewInspectedHtmlAssessment(false))"),
+'teacher answer-key and student-style preview actions must both be wired');
 assert.ok(app.includes('previewOnly: true') && app.includes('state.previewOnly || idx !== assessment.questions.length - 1'), 'preview must be interactive without allowing submission');
 assert.ok(app.includes('if (state.previewOnly || !state.assessment?.id) return;'), 'preview answers and doubt flags must not persist as student drafts');
 assert.ok(app.includes("switchView(state.returnView || 'admin')"), 'closing preview must return to the admin editor');
@@ -65,7 +67,9 @@ assert.ok(app.includes('const legacyArchived = Boolean(q.archivedAt || q.archive
 console.log('self-check passed: HTML import -> parsed interactive preview -> MINOVA student runner routing');
 
 assert.ok(app.includes("if (!state.active || state.previewOnly || state.submitting || state.submitted) return;"), 'admin preview must never submit answers');
-assert.ok(app.includes("active: true, previewOnly: true, showAnswerKey: true, returnView: 'admin'"), 'import preview must return to the admin shell and display answer keys');
+assert.ok(app.includes("active: true, previewOnly: true, showAnswerKey: Boolean(showAnswerKey), returnView: 'admin'")
+  && app.includes('previewInspectedHtmlAssessment(false)'),
+'import preview must support a student view without answer keys and a separate teacher key view');
 
 assert.ok(app.includes("closeModal('modal-assessment-import');\n      switchView('assessment-runner');"), 'opening the student-style preview must close the dedicated assessment import modal');
 assert.ok(app.includes("if (state.returnModal) openModal(state.returnModal);"), 'returning from preview must reopen the HTML editor modal');
@@ -78,6 +82,30 @@ assert.ok(app.includes("if (!Number.isInteger(rawDuration) || rawDuration < 1 ||
 assert.ok(!html.includes('Kuis Kelas untuk Dipratinjau') && !html.includes('teacher-legacy-quizzes-grid'), 'teacher legacy quiz preview section is removed');
 assert.ok(!app.includes('getTeacherQuizzes()') && !app.includes('teacher-legacy-quizzes-grid') && !app.includes('data-teacher-preview-quiz'), 'teacher legacy preview client and renderer are removed');
 assert.ok(html.includes('id="modal-assessment-import"') && html.includes('id="btn-inspect-html-assessment"') && html.includes('id="btn-import-html-assessment"'), 'MINOVA HTML import remains available in its own modal');
+assert.ok(html.includes('id="assessment-import-summary"')
+  && html.includes('id="assessment-import-summary-type"')
+  && html.includes('id="assessment-import-summary-duration"'),
+'import inspection dialog must show assessment type and time limit');
+assert.ok(html.includes('id="btn-preview-assessment-student"') && html.includes('Lihat sebagai Murid'),
+'import dialog must offer a student-style preview action');
+assert.ok(html.includes('id="assessment-import-class-list"')
+  && html.includes('id="assessment-import-class-selection-count"')
+  && !html.includes('id="assessment-import-class"'),
+'import class picker must display visible checkboxes rather than a single dropdown');
+assert.ok(app.includes('function renderAssessmentImportClassOptions(preferredClassIds = null)')
+  && app.includes('APP.data.classes')
+  && app.includes('data-assessment-import-class'),
+'import class checkboxes must be rendered from the loaded class records');
+assert.ok(app.includes('function getSelectedAssessmentImportClassIds()')
+  && app.includes('for (const [index, classId] of classIds.entries())'),
+'import must target every checked class independently');
+assert.ok(!app.includes("$('quiz-form-class').value = APP.selectedClassId")
+  && !app.includes("$('quiz-form-title').value = ''")
+  && !app.includes("$('assessment-import-class').value"),
+'import dialog opening must not access removed legacy or dropdown controls');
+assert.ok(app.includes("assessmentContentTypeLabel(config.content_type)")
+  && app.includes("assessmentDurationLabel(config.duration_minutes)"),
+'import inspection must format content type and duration in the metadata summary');
 assert.ok(app.includes('function openAssessmentImportModal()') && app.includes("openModal('modal-assessment-import')"), 'MINOVA HTML import opens its dedicated modal');
 assert.ok(app.includes('ApiClient.getAssessmentDetail(id)') && app.includes('data-teacher-preview'), 'teacher retains preview of official assigned MINOVA assessments');
 assert.ok(app.includes('showAnswerKey: true') && app.includes('assessment-runner-answer-key'), 'answer keys are only rendered in authorized preview mode');

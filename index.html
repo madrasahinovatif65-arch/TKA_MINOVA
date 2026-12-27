@@ -1264,8 +1264,10 @@
       <div class="modal-body">
         <div class="form-row">
           <div class="form-group">
-            <label for="assessment-import-class">Kelas Tujuan</label>
-            <select id="assessment-import-class" class="form-control" required></select>
+            <label id="assessment-import-class-label">Kelas Tujuan</label>
+            <p class="form-hint" style="margin:0 0 8px;">Centang satu atau beberapa kelas. Setiap kelas akan menerima Draft asesmen tersendiri.</p>
+            <div id="assessment-import-class-list" role="group" aria-labelledby="assessment-import-class-label" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:8px;"></div>
+            <div id="assessment-import-class-selection-count" class="form-hint" aria-live="polite" style="margin-top:6px;">0 kelas dipilih</div>
           </div>
           <div class="form-group">
             <label for="assessment-import-filename">Nama Berkas (opsional)</label>
@@ -1282,9 +1284,40 @@
           <button type="button" id="btn-assessment-import-preview-html" class="btn btn-outline btn-sm">Lihat HTML Asli</button>
           <span class="form-hint">Periksa metadata, isi soal, opsi, dan kunci sebelum impor.</span>
         </div>
+        <section id="assessment-import-summary" class="card hidden" aria-live="polite" style="margin:10px 0 12px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <div class="card-title">Ringkasan Asesmen</div>
+            <span id="assessment-import-summary-status" class="badge badge-success">—</span>
+          </div>
+          <div class="form-row" style="margin-top:8px;">
+            <div class="form-group">
+              <label>Judul</label>
+              <div id="assessment-import-summary-title" style="font-weight:700;">—</div>
+            </div>
+            <div class="form-group">
+              <label>Jenis Asesmen</label>
+              <div id="assessment-import-summary-type" style="font-weight:700;">—</div>
+            </div>
+            <div class="form-group">
+              <label>Batas Waktu</label>
+              <div id="assessment-import-summary-duration" style="font-weight:700;">—</div>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Mata Pelajaran</label>
+              <div id="assessment-import-summary-subject" style="font-weight:700;">—</div>
+            </div>
+            <div class="form-group">
+              <label>Jumlah Soal</label>
+              <div id="assessment-import-summary-questions" style="font-weight:700;">—</div>
+            </div>
+          </div>
+        </section>
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:8px 0 12px;">
+          <button type="button" id="btn-preview-assessment-student" class="btn btn-primary btn-sm" disabled>Lihat sebagai Murid</button>
           <button type="button" id="btn-preview-assessment-runner" class="btn btn-outline btn-sm" disabled>Pratinjau Soal + Kunci</button>
-          <span class="form-hint">Aktif setelah status VALID. Pratinjau tidak menyimpan jawaban dan tidak menjalankan timer.</span>
+          <span class="form-hint">Keduanya aktif setelah status VALID. Tampilan murid tidak menampilkan kunci, timer tidak berjalan, jawaban tidak disimpan, dan tidak bisa dikumpulkan.</span>
         </div>
         <p class="form-hint" style="margin:0 0 10px;">Schema 1.1: PG tepat 4 opsi dan 1 kunci; PGK tepat 3 opsi dan 2–3 kunci; Kategori tepat 3 pernyataan.</p>
         <pre id="html-assessment-inspection" class="hidden" style="white-space:pre-wrap; overflow-wrap:anywhere; max-height:340px; overflow:auto; padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--surface-muted); font:12px/1.55 ui-monospace,monospace;"></pre>
