@@ -252,10 +252,12 @@ function parseHtml(html) {
   if (html.length > 1024 * 1024) {
     return { source: 'unknown', status: 'invalid', config: null, errors: ['Ukuran HTML melebihi batas 1 MiB.'], warnings: [] };
   }
+  const standard = parseStandard(html);
+  if (standard) return standard;
   if (!/<html\b/i.test(html) || !/<\/html\s*>/i.test(html)) {
-    return { source: 'unknown', status: 'invalid', config: null, errors: ['Dokumen harus memiliki tag html pembuka dan penutup.'], warnings: [] };
+    return { source: 'unknown', status: 'invalid', config: null, errors: ['Dokumen harus memiliki tag html pembuka dan penutup, kecuali format standar dengan blok minova-config.'], warnings: [] };
   }
-  return parseStandard(html) || parseSemantic(html) || {
+  return parseSemantic(html) || {
     source: 'unknown', status: 'needs_review', config: null, errors: [],
     warnings: ['Format HTML belum dikenali. Gunakan metadata standar MINOVA atau atribut data-minova-* yang terdokumentasi.'],
   };
