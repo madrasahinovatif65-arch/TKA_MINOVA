@@ -61,7 +61,7 @@ assert.ok(app.includes('const legacyArchived = Boolean(q.archivedAt || q.archive
 console.log('self-check passed: HTML import -> parsed interactive preview -> MINOVA student runner routing');
 
 assert.ok(app.includes("if (!state.active || state.previewOnly || state.submitting || state.submitted) return;"), 'admin preview must never submit answers');
-assert.ok(app.includes("active: true, previewOnly: true, returnView: 'admin'"), 'admin preview must return to the admin shell containing its editor modal');
+assert.ok(app.includes("active: true, previewOnly: true, showAnswerKey: true, returnView: 'admin'"), 'import preview must return to the admin shell and display answer keys');
 
 assert.ok(app.includes("closeModal('modal-assessment-import');\n      switchView('assessment-runner');"), 'opening the student-style preview must close the dedicated assessment import modal');
 assert.ok(app.includes("if (state.returnModal) openModal(state.returnModal);"), 'returning from preview must reopen the HTML editor modal');
@@ -78,4 +78,4 @@ assert.ok(app.includes('ApiClient.startStudentQuiz(quizId)') && app.includes('Ap
 assert.ok(app.includes('const serverDeadline = Number(cfg.expiresAt)') && app.includes('Batas waktu dari server tidak tersedia'), 'legacy quiz runner must use the server deadline and cannot invent a local one');
 assert.ok(app.includes('waktu mulai murid lain tidak mengurangi waktu Anda'), 'student start confirmation must explain individual timer behavior');
 assert.ok(app.includes('studentPortalRefreshTimer') && app.includes('}, 30000);'), 'student portal refreshes periodically outside active runners');
-console.log('self-check passed: direct quiz management, protected answer-key previews, and per-student server-owned timers');
+console.log('self-check passed: MINOVA assessment import, removed legacy menus, protected previews, and per-student timers');
