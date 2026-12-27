@@ -3083,10 +3083,10 @@
 
     function renderStudentTodo() {
       const open = (APP.studentAttendanceSessions || []).filter((s) => s.checkInOpen && ['not_checked_in', 'not_open'].includes(s.status));
-      const unfinished = [...(APP.studentQuizzes || []), ...(APP.studentAssessments || [])].filter((q) => !q.submitted);
+      const unfinished = (APP.studentAssessments || []).filter((item) => !item.submitted);
       renderTodo('student', [
         [open.length, 'kehadiran belum check-in', 'attendance'],
-        [unfinished.length, 'kuis atau asesmen belum dikerjakan', 'quizzes']
+        [unfinished.length, 'asesmen belum dikerjakan', 'quizzes']
       ]);
     }
 
@@ -3096,25 +3096,18 @@
       const btn = $('btn-student-refresh');
       if (!silent) setButtonLoading(btn, true, 'Memuat...');
       try {
-        const [quizResult, assessmentResult, attendanceResult, materialResult] = await Promise.allSettled([
-          ApiClient.getStudentQuizzes(),
+        const [assessmentResult, attendanceResult, materialResult] = await Promise.allSettled([
           ApiClient.getStudentAssessments(),
           ApiClient.getStudentAttendance(),
           ApiClient.getStudentMaterials()
         ]);
         APP.studentMaterials = materialResult.status === 'fulfilled' ? (materialResult.value?.materials || []) : [];
-        const res = quizResult.status === 'fulfilled' ? quizResult.value : { quizzes: [] };
-        APP.studentQuizzes = Array.isArray(res) ? res : (res?.quizzes || []);
         APP.studentAssessments = assessmentResult.status === 'fulfilled'
           ? (assessmentResult.value?.assessments || []) : [];
         APP.studentAttendanceSessions = attendanceResult.status === 'fulfilled' ? (attendanceResult.value?.sessions || []) : [];
-        if (quizResult.status === 'rejected' && assessmentResult.status === 'rejected') throw quizResult.reason;
-        const stu = res?.student || {};
+        if (assessmentResult.status === 'rejected' && assessmentResult.reason?.status !== 404) throw assessmentResult.reason;
         const p = APP.studentProfile || {};
-        APP.studentProfile = { ...p, ...stu };
-        if (assessmentResult.status === 'rejected' && assessmentResult.reason?.status !== 404) {
-          console.warn('Daftar asesmen MINOVA belum dapat dimuat:', assessmentResult.reason);
-        }
+        APP.studentProfile = { ...p };
         const nameLabel = `${APP.studentProfile.name || p.name || 'Murid'} (Absen ${APP.studentProfile.number ?? p.number ?? '-'})`;
         const clsLabel = APP.studentProfile.className || APP.studentProfile.class_name || '';
         $('student-portal-identity').textContent = `${nameLabel}${clsLabel ? ` • ${clsLabel}` : ''}`;
@@ -3125,14 +3118,13 @@
         renderStudentTodo();
         renderStudentMaterials();
         if (materialResult.status === 'rejected') showLoadError('student-materials-list', 'student-materials-empty');
-        const quizFailed = quizResult.status === 'rejected'
-          || (assessmentResult.status === 'rejected' && assessmentResult.reason?.status !== 404);
-        if (quizFailed) {
+        const assessmentFailed = assessmentResult.status === 'rejected' && assessmentResult.reason?.status !== 404;
+        if (assessmentFailed) {
           showLoadError('student-quizzes-grid', 'student-quizzes-empty');
           showLoadError('student-results-list', 'student-results-empty');
         }
         if (attendanceResult.status === 'rejected') showLoadError('student-attendance-list', 'student-attendance-empty');
-        if (quizFailed || attendanceResult.status === 'rejected') {
+        if (assessmentFailed || attendanceResult.status === 'rejected') {
           $('student-todo').textContent = 'Sebagian data gagal dimuat. Tekan Muat Ulang.';
         }
         if (!APP.studentPortalRefreshTimer) {
@@ -3142,7 +3134,7 @@
               APP.studentPortalRefreshTimer = null;
               return;
             }
-            if (APP.assessmentRunner.active || APP.runner.active || $('student-home')?.classList.contains('hidden')) return;
+            if (APP.assessmentRunner.active || $('student-home')?.classList.contains('hidden')) return;
             loadStudentPortal(true);
           }, 30000);
         }
@@ -3163,10 +3155,9 @@
         function renderStudentPortal() {
       const grid = $('student-quizzes-grid');
       const qEmpty = $('student-quizzes-empty');
-      const list = APP.studentQuizzes || [];
       const assessments = APP.studentAssessments || [];
-      const doneCount = list.filter((q) => q.submitted).length + assessments.filter((q) => q.submitted).length;
-      const totalCount = list.length + assessments.length;
+      const doneCount = assessments.filter((item) => item.submitted).length;
+      const totalCount = assessments.length;
       $('student-stat-available').textContent = totalCount;
       $('student-stat-done').textContent = doneCount;
 
@@ -3176,34 +3167,6 @@
         return;
       }
       qEmpty.classList.add('hidden');
-      const legacyCards = list.map((q) => {
-        const id = q.id || q.quizId || q.quiz_id;
-        const submitted = Boolean(q.submitted);
-        const expired = Boolean(q.expired);
-        const dur = q.duration ?? q.durationMinutes ?? 30;
-        const dateLabel = q.date ? formatDateID(q.date) : '';
-        return `
-          <article class="quiz-card">
-            <div style="display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap;">
-              <span class="badge badge-primary">Kuis</span>
-              ${submitted ? '<span class="badge badge-success">Selesai</span>' : (expired ? '<span class="badge badge-warning">Waktu Habis</span>' : '<span class="badge badge-gold">Tersedia</span>')}
-            </div>
-            <div>
-              <div class="quiz-card-title">${esc(q.title || 'Kuis')}</div>
-              ${dateLabel ? `<div style="font-size:13px; color:var(--text-muted); margin-top:3px;">Tanggal: ${esc(dateLabel)}</div>` : ''}
-            </div>
-            <div class="quiz-card-meta">
-              <span><strong>Durasi:</strong> ${esc(dur)} menit</span>
-            </div>
-            <div class="quiz-card-actions">
-              <button class="btn ${submitted ? 'btn-outline' : 'btn-primary'} btn-sm btn-full"
-                data-start-student-quiz="${esc(id)}" ${(submitted || expired) ? 'disabled' : ''}>
-                ${submitted ? 'Sudah Dikumpulkan' : (expired ? 'Waktu Habis' : (q.started ? 'Lanjutkan Kuis' : 'Mulai Kuis'))}
-              </button>
-            </div>
-          </article>
-        `;
-      }).join('');
       const assessmentCards = assessments.map((item) => {
         const done = Boolean(item.submitted);
         const expired = Boolean(item.expired);
@@ -3236,39 +3199,7 @@
           </article>
         `;
       }).join('');
-      grid.innerHTML = legacyCards + assessmentCards;
-    }
-
-    async function handleStartStudentQuiz(quizId) {
-      try {
-        const res = await ApiClient.getStudentQuiz(quizId);
-        if (res.attempt) {
-          showToast('Kuis ini sudah kamu kumpulkan.', 'info');
-          await loadStudentPortal();
-          return;
-        }
-        let deadline = Number(res.deadline) || null;
-        if (!deadline) {
-          const proceed = window.confirm('Timer untuk kuis ini baru dimulai setelah Anda menekan OK. Waktu pengerjaan dihitung khusus untuk akun Anda dan tidak dipengaruhi waktu mulai murid lain. Mulai sekarang?');
-          if (!proceed) return;
-          const started = await ApiClient.startStudentQuiz(quizId);
-          deadline = Number(started.deadline) || null;
-        }
-        if (!deadline) throw new Error('Server belum memberikan batas waktu pengerjaan.');
-        openQuizRunner({
-          source: 'student',
-          quiz: {
-            id: res.id, title: res.title || 'Kuis',
-            mode: res.mode === 'structured' ? 'structured' : 'html',
-            durationMinutes: Number(res.duration) || 30,
-            htmlContent: res.html || ''
-          },
-          questions: normalizeRunnerQuestions(res.questions || []),
-          expiresAt: deadline
-        });
-      } catch (err) {
-        showToast(`Tidak dapat memulai kuis: ${err.message}`, 'error');
-      }
+      grid.innerHTML = assessmentCards;
     }
 
         async function handleStartStudentAssessment(id) {
@@ -4820,19 +4751,13 @@
 
     function renderStudentResults() {
       const results = (APP.studentAssessments || []).filter((item) => item.submitted);
-      const legacy = (APP.studentQuizzes || []).filter((item) => item.submitted);
       const assessmentHtml = results.map((item) => `
         <div class="selectable-item"><div class="item-title">${esc(item.title)}</div>
           <div class="item-sub">${item.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia'} • ${item.contentType === 'EXAM' ? 'Ujian' : 'Latihan'}</div>
           <div><span class="badge badge-success">Selesai</span> ${item.result?.score !== null && item.result?.score !== undefined ? `<strong>Nilai: ${esc(item.result.score)}</strong>` : '<span class="item-sub">Nilai belum dipublikasikan</span>'}</div>
         </div>`).join('');
-      const legacyHtml = legacy.map((item) => `
-        <div class="selectable-item"><div class="item-title">${esc(item.title || 'Kuis')}</div>
-          <div class="item-sub">Kuis kelas • ${item.date ? formatDateID(item.date) : 'Tanggal tidak tersedia'}</div>
-          <div><span class="badge badge-success">Sudah Dikumpulkan</span><span class="item-sub"> Nilai ditampilkan jika tersedia pada hasil resmi.</span></div>
-        </div>`).join('');
-      $('student-results-list').innerHTML = assessmentHtml + legacyHtml;
-      $('student-results-empty').classList.toggle('hidden', results.length + legacy.length > 0);
+      $('student-results-list').innerHTML = assessmentHtml;
+      $('student-results-empty').classList.toggle('hidden', results.length > 0);
     }
 
     function renderTeacherAssessments() {
@@ -5736,10 +5661,6 @@
       $('student-attendance-list').addEventListener('click', (e) => {
         const button = e.target.closest('[data-student-checkin]');
         if (button) handleStudentCheckIn(button.dataset.studentCheckin);
-      });
-      $('student-quizzes-grid').addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-start-student-quiz]');
-        if (btn && !btn.disabled) handleStartStudentQuiz(btn.dataset.startStudentQuiz);
       });
 
       $('student-quizzes-grid').addEventListener('click', (e) => {
