@@ -5471,7 +5471,6 @@
       });
 
       // Pengelolaan kuis lama: daftar dan filter berada di halaman, editor tetap melalui dialog.
-      $('btn-add-quiz-html').addEventListener('click', () => openQuizModal('html'));
       $('form-quiz').addEventListener('submit', saveQuiz);
       $('quiz-filter-class').addEventListener('change', renderQuizzes);
       $('quiz-filter-mode').addEventListener('change', renderQuizzes);
