@@ -116,6 +116,8 @@ const nextAuthVersion = () => crypto.randomUUID();
 const assessmentStudentKey = (assessmentId, studentId) => crypto.createHash('sha256').update(`${assessmentId}:${studentId}`).digest('hex');
 const assessmentAttemptPath = (assessmentId, studentId) => `assessmentAttempts/${assessmentStudentKey(assessmentId, studentId)}`;
 const assessmentStartPath = (assessmentId, studentId) => `assessmentStarts/${assessmentStudentKey(assessmentId, studentId)}`;
+// Waktu mulai hanya berlaku untuk putaran yang belum dikumpulkan.
+const isOpenRound = (start, rounds) => Boolean(start?.deadline && (start.round || 1) === rounds + 1);
 const quizStartPath = (classId, quizId, studentId) => `quizStarts/${classId}/${quizId}/${studentId}`;
 const isCurrentAssessmentRecord = (record) => Boolean(record && record.config?.schema_version === '1.1' && htmlAssessment.validateConfig(record.config).length === 0);
 const QUIZ_GRACE_MS = 30 * 1000;
@@ -1057,16 +1059,22 @@ async function handler(req, res) {
       );
       const assessments = await mapBatched(visible, async (record) => {
         const attempt = await db.get(assessmentAttemptPath(record.id, me.studentId));
-        const start = attempt ? null : await db.get(assessmentStartPath(record.id, me.studentId));
+        const practice = record.contentType === 'PRACTICE';
+        const start = attempt && !practice ? null : await db.get(assessmentStartPath(record.id, me.studentId));
         const access = record.contentType === 'EXAM' ? await db.get(assessmentAccessPath(record.id)) : null;
+        const rounds = assessmentRuntime.attemptRounds(attempt);
+        const late = Boolean(start?.deadline && Date.now() > start.deadline + 30000);
+        // Latihan yang waktunya habis boleh dimulai lagi; ujian tidak.
+        const open = practice ? isOpenRound(start, rounds.length) && !late : !attempt && Boolean(start?.deadline);
         return {
           id: record.id, title: record.title, subject: record.subject, grade: record.grade,
           contentType: record.contentType, questionCount: record.questionCount,
-          durationMinutes: record.config.duration_minutes, submitted: Boolean(attempt),
-          started: Boolean(start?.deadline),
-          expired: Boolean(start?.deadline && Date.now() > start.deadline + 30000),
+          durationMinutes: record.config.duration_minutes, submitted: Boolean(attempt) && !(practice && open),
+          started: open,
+          expired: !practice && late,
+          history: rounds.map((item) => item.score),
           accessTokenActive: Boolean(access?.tokenHash && access.active && access.classId === record.classId),
-          result: assessmentRuntime.studentAttempt(attempt),
+          result: rounds.at(-1) || null,
         };
       });
       return reply(res, 200, { assessments });
@@ -1079,7 +1087,9 @@ async function handler(req, res) {
       const record = await db.get(assessmentPath(studentAssessmentStart[1]));
       if (!isCurrentAssessmentRecord(record) || record.status !== 'published' || record.classId !== me.classId ||
           !['PRACTICE', 'EXAM'].includes(record.contentType)) return reply(res, 404, { error: 'Asesmen tidak tersedia.' });
-      if (await db.get(assessmentAttemptPath(record.id, me.studentId))) {
+      const practice = record.contentType === 'PRACTICE';
+      const done = assessmentRuntime.attemptRounds(await db.get(assessmentAttemptPath(record.id, me.studentId))).length;
+      if (done && !practice) {
         return reply(res, 409, { error: 'Jawaban asesmen ini sudah dikirim.' });
       }
       const startPath = assessmentStartPath(record.id, me.studentId);
@@ -1104,9 +1114,31 @@ async function handler(req, res) {
         extra.accessGranted = true;
         extra.accessGrantedAt = Date.now();
       }
-      const start = await getOrCreateStartRecord(startPath, record.config.duration_minutes, extra);
+      let start = practice && currentStart?.deadline && (!isOpenRound(currentStart, done) || Date.now() > currentStart.deadline + 30000)
+        ? null : await getOrCreateStartRecord(startPath, record.config.duration_minutes, done ? { round: done + 1 } : extra);
+      if (!start) {
+        const now = Date.now();
+        start = { startedAt: now, deadline: now + record.config.duration_minutes * 60000, round: done + 1 };
+        await db.set(startPath, start);
+      }
       if (Date.now() > start.deadline + 30000) return reply(res, 410, { error: 'Waktu asesmen ini telah berakhir.' });
       return reply(res, 200, { started: true, startedAt: start.startedAt, deadline: start.deadline });
+    }
+
+    const studentReview = pathname.match(/^\/api\/student\/assessment\/(asm_[A-Za-z0-9-]{1,80})\/review$/);
+    if (studentReview) {
+      if (!me || me.role !== 'student') return reply(res, 403, { error: 'Hanya murid.' });
+      if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
+      const record = await db.get(assessmentPath(studentReview[1]));
+      // Kunci hanya untuk Latihan; kunci Ujian tidak pernah dikirim ke murid.
+      if (!isCurrentAssessmentRecord(record) || record.status !== 'published' || record.classId !== me.classId ||
+          record.contentType !== 'PRACTICE') return reply(res, 404, { error: 'Kunci tidak tersedia.' });
+      const rounds = assessmentRuntime.attemptRounds(await db.get(assessmentAttemptPath(record.id, me.studentId)));
+      const start = await db.get(assessmentStartPath(record.id, me.studentId));
+      if (!rounds.length || (isOpenRound(start, rounds.length) && Date.now() <= start.deadline + 30000)) {
+        return reply(res, 403, { error: 'Kumpulkan jawaban dulu untuk melihat kunci.' });
+      }
+      return reply(res, 200, { assessment: record.config });
     }
 
     const studentAssessment = pathname.match(/^\/api\/student\/assessment\/(asm_[A-Za-z0-9-]{1,80})$/);
@@ -1125,13 +1157,16 @@ async function handler(req, res) {
       if (record.contentType === 'EXAM' && !existing && !start?.accessGranted) {
         return reply(res, 403, { error: 'Masukkan token Try Out sebelum membuka soal.' });
       }
+      const practice = record.contentType === 'PRACTICE';
+      const done = assessmentRuntime.attemptRounds(existing).length;
+      const retrying = practice && done > 0 && isOpenRound(start, done);
       if (req.method === 'GET') {
         if (!existing && start?.deadline && Date.now() > start.deadline + 30000) return reply(res, 410, { error: 'Waktu asesmen ini telah berakhir.' });
         const projection = assessmentRecords.studentProjection(record);
-        return reply(res, 200, { assessment: projection.assessment, submitted: Boolean(existing), result: assessmentRuntime.studentAttempt(existing), started: Boolean(start?.deadline), deadline: start?.deadline || null });
+        return reply(res, 200, { assessment: projection.assessment, submitted: Boolean(existing) && !retrying, result: assessmentRuntime.attemptRounds(existing).at(-1) || null, started: Boolean(start?.deadline), deadline: start?.deadline || null });
       }
       if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
-      if (existing) return reply(res, 409, { error: 'Jawaban asesmen ini sudah dikirim.' });
+      if (existing && !retrying) return reply(res, 409, { error: 'Jawaban asesmen ini sudah dikirim.' });
       let submitStart = await db.get(assessmentStartPath(record.id, me.studentId));
       if (record.contentType === 'EXAM' && submitStart?.deadline && !submitStart.accessGranted) {
         submitStart = { ...submitStart, accessGranted: true, accessGrantedAt: submitStart.startedAt || Date.now(), accessGrantSource: 'pre-token-attempt' };
@@ -1150,8 +1185,14 @@ async function handler(req, res) {
         studentName: me.name, responses: graded.results, earned: graded.earned,
         maximum: graded.maximum, score: graded.score, submittedAt: Date.now(),
       };
-      const created = await db.create(attemptPath, attempt);
-      if (!created) return reply(res, 409, { error: 'Jawaban asesmen ini sudah dikirim.' });
+      if (existing) {
+        // Percobaan pertama tetap utuh (dipakai rekap dan analisis); ulangan ditambahkan ke riwayat.
+        const entry = { earned: attempt.earned, maximum: attempt.maximum, score: attempt.score, submittedAt: attempt.submittedAt };
+        await db.set(attemptPath, { ...existing, history: [...(existing.history || []), entry] });
+      } else {
+        const created = await db.create(attemptPath, attempt);
+        if (!created) return reply(res, 409, { error: 'Jawaban asesmen ini sudah dikirim.' });
+      }
       return reply(res, 201, { ok: true, result: assessmentRuntime.studentAttempt(attempt) });
     }
 

@@ -242,6 +242,34 @@ async function call(path, { method = 'GET', body, as } = {}) {
     method: 'POST', body: { token: generatedToken.data.token }, as: 'dina',
   })).status, 200, 'newly generated token admits another student in the same class');
 
+  // Latihan boleh diulang; semua nilai tersimpan; kunci hanya setelah dikumpulkan. Ujian tidak berubah.
+  const practiceId = (await call('/api/assessments', { method: 'POST', as: 'admin', body: { classId: 'c1', reviewed: true, config: { ...timerConfig, content_type: 'PRACTICE' } } })).data.assessment.id;
+  await call(`/api/assessments/${practiceId}/publish`, { method: 'POST', body: { published: true }, as: 'admin' });
+  const practice = (suffix = '', options = {}) => call(`/api/student/assessment/${practiceId}${suffix}`, { as: 'ani', ...options });
+  const answer = (responses) => practice('', { method: 'POST', body: { responses } });
+  assert.strictEqual((await practice('/review')).status, 403, 'no key before submitting');
+  await practice('/start', { method: 'POST' });
+  assert.strictEqual((await answer({})).data.result.score, 0);
+  const review = await practice('/review');
+  assert.deepStrictEqual(review.data.assessment.questions[0].answer, ['A'], 'key is shown after submitting');
+  assert.strictEqual((await answer({})).status, 409, 'a retry must be started before submitting again');
+  await practice('/start', { method: 'POST' });
+  assert.strictEqual((await practice('/review')).status, 403, 'key is hidden while retrying');
+  const during = await practice();
+  assert.strictEqual(during.data.submitted, false);
+  assert.ok(!('answer' in during.data.assessment.questions[0]));
+  const second = await answer({ 'Q-1': 'A' });
+  assert.ok(second.data.result.score > 0);
+  assert.strictEqual((await answer({ 'Q-1': 'A' })).status, 409, 'double submit of the same round is rejected');
+  const card = (await call('/api/student/assessments', { as: 'ani' })).data.assessments.find((a) => a.id === practiceId);
+  assert.deepStrictEqual(card.history, [0, second.data.result.score]);
+  assert.strictEqual(card.result.score, second.data.result.score, 'card shows the latest score');
+  const person = (await call(`/api/assessments/${practiceId}/results`, { as: 'admin' })).data.analysis.participants.find((p) => p.history.length);
+  assert.strictEqual(person.score, 0, 'recap and item analysis keep the first attempt');
+  assert.deepStrictEqual(person.history, card.history);
+  assert.strictEqual((await call(`/api/student/assessment/${assessmentId}/review`, { as: 'budi' })).status, 404, 'exam key is never sent to students');
+  assert.strictEqual((await call(`/api/student/assessment/${assessmentId}/start`, { method: 'POST', as: 'budi' })).status, 409, 'exam cannot be retaken');
+
   // Hapus asesmen: yang sudah punya nilai diarsipkan, yang belum dihapus.
   const newAssessment = async () => (await call('/api/assessments', { method: 'POST', as: 'admin', body: { classId: 'c1', reviewed: true, config: timerConfig } })).data.assessment.id;
   const remove = (id, as = 'admin') => call(`/api/assessments/${id}`, { method: 'DELETE', as });

@@ -409,6 +409,7 @@
       },
 
       getStudentAssessments() { return this.request('/student/assessments'); },
+      getStudentAssessmentReview(id) { return this.request(`/student/assessment/${encodeURIComponent(id)}/review`); },
       getStudentAssessment(id) { return this.request(`/student/assessment/${encodeURIComponent(id)}`); },
       startStudentAssessment(id, token = '') { return this.request(`/student/assessment/${encodeURIComponent(id)}/start`, { method: 'POST', body: token ? { token } : {} }); },
       submitStudentAssessment(id, responses) {
@@ -2424,10 +2425,14 @@
       }
     }
 
+    // Riwayat nilai Latihan, urut dari percobaan pertama. Kosong jika baru sekali.
+    const scoreHistory = (scores) => (scores?.length > 1 ? `Riwayat: ${scores.map((score) => score ?? '—').join(' → ')}` : '');
+
     async function previewSavedAssessment(id, returnView = 'admin') {
       try {
-        const response = await ApiClient.getAssessmentDetail(id);
-        const assessment = response.assessment?.config;
+        const forStudent = returnView === 'student';
+        const response = forStudent ? await ApiClient.getStudentAssessmentReview(id) : await ApiClient.getAssessmentDetail(id);
+        const assessment = forStudent ? response.assessment : response.assessment?.config;
         if (!assessment || !Array.isArray(assessment.questions) || !assessment.questions.length) {
           throw new Error('Konfigurasi soal dan kunci jawaban tidak tersedia.');
         }
@@ -2437,10 +2442,10 @@
           assessment, answers: {}, markedDoubt: [], currentIndex: 0, deadline: null,
           timer: null, submitting: false, submitted: false,
         };
-        $('assessment-runner-title').textContent = 'Pratinjau + Kunci — ' + (assessment.title || 'Asesmen MINOVA');
+        $('assessment-runner-title').textContent = (forStudent ? 'Kunci Jawaban — ' : 'Pratinjau + Kunci — ') + (assessment.title || 'Asesmen MINOVA');
         $('assessment-runner-meta').textContent =
           (assessment.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia') +
-          ' • Kelas ' + (assessment.grade || 6) + ' • ' + assessment.questions.length + ' soal • Khusus admin/guru';
+          ' • Kelas ' + (assessment.grade || 6) + ' • ' + assessment.questions.length + ' soal' + (forStudent ? '' : ' • Khusus admin/guru');
         $('assessment-runner-timer-pill').classList.add('hidden');
         $('assessment-runner-exit').textContent = 'Kembali';
         $('assessment-runner-result').classList.add('hidden');
@@ -3266,12 +3271,15 @@
                 <span>${esc(item.durationMinutes || 30)} menit</span>
               </div>
             </div>
-            ${done && item.result ? `<div class="alert alert-success" style="margin:0;">Nilai: <strong>${esc(item.result.score ?? '—')}</strong></div>` : ''}
+            ${done && item.result ? `<div class="alert alert-success" style="margin:0;">Nilai: <strong>${esc(item.result.score ?? '—')}</strong>${scoreHistory(item.history) ? `<br>${esc(scoreHistory(item.history))}` : ''}</div>` : ''}
             <div class="quiz-card-actions">
+              ${done && item.contentType === 'PRACTICE' ? `
+              <button class="btn btn-primary btn-sm" data-start-student-assessment="${esc(item.id)}">Ulangi Latihan</button>
+              <button class="btn btn-soft btn-sm" data-review-student-assessment="${esc(item.id)}">Lihat Kunci</button>` : `
               <button class="btn ${done || expired ? 'btn-outline' : 'btn-primary'} btn-sm btn-full"
                 data-start-student-assessment="${esc(item.id)}" ${(done || expired || tokenUnavailable) ? 'disabled' : ''}>
                 ${buttonLabel}
-              </button>
+              </button>`}
             </div>
           </article>
         `;
@@ -3283,7 +3291,7 @@
       try {
         const item = (APP.studentAssessments || []).find((assessment) => assessment.id === id);
         if (!item) throw new Error('Penugasan asesmen tidak ditemukan. Muat ulang portal murid.');
-        if (item.submitted) {
+        if (item.submitted && item.contentType !== 'PRACTICE') {
           showToast('Asesmen ini sudah kamu kumpulkan.', 'info');
           closeModal('modal-student-assessment-token');
           await loadStudentPortal();
@@ -3509,7 +3517,7 @@
         const showKey = state.previewOnly === true && state.showAnswerKey === true;
         keyPanel.classList.toggle('hidden', !showKey);
         keyPanel.innerHTML = showKey
-          ? '<strong>Kunci Jawaban — Khusus Admin/Guru</strong><p>' + esc(assessmentAnswerKeyLabel(q)) + '</p>'
+          ? '<strong>' + (state.returnView === 'student' ? 'Kunci Jawaban' : 'Kunci Jawaban — Khusus Admin/Guru') + '</strong><p>' + esc(assessmentAnswerKeyLabel(q)) + '</p>'
           : '';
       }
       $('assessment-runner-prev').disabled = idx === 0;
@@ -3586,6 +3594,8 @@
         clearDraft(draftKey('asm', state.assessment.id));
         $('assessment-runner-content').classList.add('hidden');
         $('assessment-runner-result').classList.remove('hidden');
+        const practice = (APP.studentAssessments || []).some((item) => item.id === state.assessment.id && item.contentType === 'PRACTICE');
+        $('assessment-runner-review').classList.toggle('hidden', !practice);
         $('assessment-result-score').textContent = result.result?.score ?? '—';
         $('assessment-result-detail').textContent = `Jawaban tersimpan. Skor ${result.result?.earned ?? 0} dari ${result.result?.maximum ?? 0} poin.`;
         $('assessment-runner-time-alert').classList.add('hidden');
@@ -3603,6 +3613,7 @@
         state.active = false;
         state.previewOnly = false;
         switchView(state.returnView || 'admin');
+        if (state.returnView === 'student') loadStudentPortal();
         $('assessment-runner-time-alert').classList.add('hidden');
         $('assessment-runner-timer-pill').classList.remove('hidden');
         $('assessment-runner-exit').textContent = 'Keluar';
@@ -4422,7 +4433,7 @@
             }).join('')}
             </tbody></table></div>
           </details>` : '';
-        return `<tr><td>${esc(person.number ?? '—')}</td><td>${esc(person.name)}</td><td>${esc(status)}</td><td>${person.score === null ? '—' : esc(person.score)}</td><td>${person.submittedAt ? esc(new Date(person.submittedAt).toLocaleString('id-ID')) : '—'}</td></tr><tr><td colspan="5">${detail}</td></tr>`;
+        return `<tr><td>${esc(person.number ?? '—')}</td><td>${esc(person.name)}</td><td>${esc(status)}</td><td>${person.score === null ? '—' : esc(person.score)}<div class="item-sub">${esc(scoreHistory(person.history))}</div></td><td>${person.submittedAt ? esc(new Date(person.submittedAt).toLocaleString('id-ID')) : '—'}</td></tr><tr><td colspan="5">${detail}</td></tr>`;
       }).join('');
       $('assessment-results-items').innerHTML = analysis.questions.map((q, index) => {
         const rate = q.facilityIndex === null ? 'Belum ada data' : `${q.facilityIndex}%`;
@@ -4945,7 +4956,7 @@
       const assessmentHtml = results.map((item) => `
         <div class="selectable-item"><div class="item-title">${esc(item.title)}</div>
           <div class="item-sub">${item.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia'} • ${item.contentType === 'EXAM' ? 'Ujian' : 'Latihan'}</div>
-          <div><span class="badge badge-success">Selesai</span> ${item.result?.score !== null && item.result?.score !== undefined ? `<strong>Nilai: ${esc(item.result.score)}</strong>` : '<span class="item-sub">Nilai belum dipublikasikan</span>'}</div>
+          <div><span class="badge badge-success">Selesai</span> ${item.result?.score !== null && item.result?.score !== undefined ? `<strong>Nilai: ${esc(item.result.score)}</strong> <span class="item-sub">${esc(scoreHistory(item.history))}</span>` : '<span class="item-sub">Nilai belum dipublikasikan</span>'}</div>
         </div>`).join('');
       $('student-results-list').innerHTML = assessmentHtml;
       $('student-results-empty').classList.toggle('hidden', results.length > 0);
@@ -5310,7 +5321,7 @@
         const result = await ApiClient.getHtmlAssessmentResults(id), a = result.analysis, s = a.summary;
         const stats = [['Peserta', s.total], ['Mengumpulkan', s.submitted], ['Belum mengumpulkan', s.notSubmitted], ['Partisipasi', s.participationRate + '%'], ['Rata-rata', s.averageScore ?? '—']];
         const statHtml = stats.map(([label, value]) => `<div class="card stat-card"><div class="stat-label">${esc(label)}</div><div class="stat-value">${esc(value)}</div></div>`).join('');
-        const studentRows = a.participants.map((p) => `<tr><td>${esc(p.number ?? '—')}</td><td>${esc(p.name)}</td><td>${p.status === 'submitted' ? 'Mengumpulkan' : p.status === 'in_progress' ? 'Mengerjakan' : 'Belum mulai'}</td><td>${p.score === null ? '—' : esc(p.score)}</td></tr>`).join('');
+        const studentRows = a.participants.map((p) => `<tr><td>${esc(p.number ?? '—')}</td><td>${esc(p.name)}</td><td>${p.status === 'submitted' ? 'Mengumpulkan' : p.status === 'in_progress' ? 'Mengerjakan' : 'Belum mulai'}</td><td>${p.score === null ? '—' : esc(p.score)}<div class="item-sub">${esc(scoreHistory(p.history))}</div></td></tr>`).join('');
         const questionRows = a.questions.map((q, i) => {
           const rate = q.facilityIndex === null ? '—' : q.facilityIndex + '%';
           const level = q.facilityIndex === null ? 'Belum dianalisis' : q.facilityIndex >= 70 ? 'Mudah' : q.facilityIndex >= 40 ? 'Sedang' : 'Sulit';
@@ -5834,6 +5845,8 @@
       });
 
       $('student-quizzes-grid').addEventListener('click', (e) => {
+        const review = e.target.closest('[data-review-student-assessment]');
+        if (review) return previewSavedAssessment(review.dataset.reviewStudentAssessment, 'student');
         const btn = e.target.closest('[data-start-student-assessment]');
         if (btn && !btn.disabled) handleStartStudentAssessment(btn.dataset.startStudentAssessment);
       });
@@ -5872,6 +5885,7 @@
         navigateAssessmentQuestion(APP.assessmentRunner.currentIndex + 1);
       });
       $('assessment-runner-submit').addEventListener('click', () => submitStudentAssessment(false));
+      $('assessment-runner-review').addEventListener('click', () => previewSavedAssessment(APP.assessmentRunner.assessment.id, 'student'));
       $('assessment-runner-exit').addEventListener('click', exitAssessmentRunner);
       $('assessment-runner-back').addEventListener('click', () => { switchView('student'); loadStudentPortal(); });
 

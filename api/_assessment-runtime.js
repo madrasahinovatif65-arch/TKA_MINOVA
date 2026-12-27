@@ -37,6 +37,11 @@ function studentAttempt(attempt) {
   return { submittedAt: attempt.submittedAt, score: attempt.score, earned: attempt.earned, maximum: attempt.maximum };
 }
 
+// Latihan bisa diulang: dokumen percobaan pertama menyimpan percobaan berikutnya di `history`.
+function attemptRounds(attempt) {
+  return attempt ? [attempt, ...(attempt.history || [])].map(studentAttempt) : [];
+}
+
 
 const percentOf = (part, whole) => (whole ? Math.round(part / whole * 1000) / 10 : null);
 
@@ -127,6 +132,7 @@ function analyzeAssessment(config, participants) {
       earned: attempt?.earned ?? null,
       maximum: attempt?.maximum ?? null,
       responses: attempt?.responses || {},
+      history: attemptRounds(attempt).map((item) => item.score),
     })),
     questions,
     byCognitiveLevel: mastery(config, attempts, (question) => question.cognitive_level)
@@ -135,4 +141,4 @@ function analyzeAssessment(config, participants) {
   };
 }
 
-module.exports = { gradeAssessment, studentAttempt, analyzeAssessment };
+module.exports = { gradeAssessment, studentAttempt, attemptRounds, analyzeAssessment };
