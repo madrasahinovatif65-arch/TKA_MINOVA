@@ -119,8 +119,12 @@ async function extraChecks(adminCookie) {
 
   const state = await call('PUT', '/api/data', {
     classes: [{ id: 'kelas-6a', name: 'Kelas 6A', students: [{ id: 'murid01', name: 'Murid Satu', number: 1, pin: '1234' }] }],
-    quizzes: [{ id: 'legacy-preview', classId: 'kelas-6a', subject: 'MAT', title: 'Kuis Guru', mode: 'structured', duration: 20, published: true, archivedAt: Date.now(),
-      questions: [{ id: 'Q1', type: 'mcq', prompt: 'Hasil 2 + 2?', options: [{ id: 'A', text: '3' }, { id: 'B', text: '4' }], correct: ['B'], points: 1 }] }], grades: [],
+    quizzes: [
+      { id: 'legacy-preview', classId: 'kelas-6a', subject: 'MAT', title: 'Kuis Arsip Lama', mode: 'structured', duration: 20, published: true, archivedAt: Date.now(),
+        questions: [{ id: 'Q1', type: 'mcq', prompt: 'Hasil 2 + 2?', options: [{ id: 'A', text: '3' }, { id: 'B', text: '4' }], correct: ['B'], points: 1 }] },
+      { id: 'legacy-published', classId: 'kelas-6a', subject: 'MAT', title: 'Kuis Terbit', mode: 'structured', duration: 20, published: true,
+        questions: [{ id: 'Q1', type: 'mcq', prompt: 'Hasil 3 + 3?', options: [{ id: 'A', text: '5' }, { id: 'B', text: '6' }], correct: ['B'], points: 1 }] },
+    ], grades: [],
   }, adminCookie);
   assert.equal(state.status, 200);
   const adminLegacyQuizList = await call('GET', '/api/data', null, adminCookie);
@@ -162,20 +166,23 @@ async function extraChecks(adminCookie) {
   const secondTeacherLogin = await call('POST', '/api/login', { identifier: 'guru.ind', credential: '654321' }, null, '192.0.2.22');
   assert.equal(secondTeacherLogin.status, 200);
   const secondTeacherCookie = cookieOf(secondTeacherLogin);
-  const teacherQuizPreview = await call('GET', '/api/quiz/legacy-preview/preview', null, teacherCookie);
+  const teacherQuizPreview = await call('GET', '/api/quiz/legacy-published/preview', null, teacherCookie);
   assert.equal(teacherQuizPreview.status, 200, 'teacher may preview quiz answer keys in assigned class and subject');
   assert.deepEqual(teacherQuizPreview.data.questions[0].correct, ['B']);
   const teacherLegacyQuizList = await call('GET', '/api/teacher/quizzes', null, teacherCookie);
   assert.equal(teacherLegacyQuizList.status, 200);
-  assert.deepEqual(teacherLegacyQuizList.data.quizzes.map((quiz) => quiz.id), ['legacy-preview'],
-    'teacher receives only legacy quizzes for assigned class and subject');
-  assert.equal(teacherLegacyQuizList.data.quizzes[0].published, false, 'teacher and admin receive the same unpublished status for the migrated draft');
+  assert.deepEqual(teacherLegacyQuizList.data.quizzes.map((quiz) => quiz.id), ['legacy-published'],
+    'teacher receives only published legacy quizzes for assigned class and subject');
+  assert.equal(teacherLegacyQuizList.data.quizzes.some((quiz) => quiz.id === 'legacy-preview'), false,
+    'migrated archived draft is hidden from the teacher inventory');
+  assert.equal((await call('GET', '/api/quiz/legacy-preview/preview', null, teacherCookie)).status, 404,
+    'teacher cannot preview an unpublished legacy quiz even when assigned');
   const indLegacyQuizList = await call('GET', '/api/teacher/quizzes', null, secondTeacherCookie);
   assert.equal(indLegacyQuizList.status, 200);
   assert.equal(indLegacyQuizList.data.quizzes.some((quiz) => quiz.id === 'legacy-preview'), false,
     'unassigned subject teacher does not receive this legacy quiz');
 
-  assert.equal((await call('GET', '/api/quiz/legacy-preview/preview', null, secondTeacherCookie)).status, 403,
+  assert.equal((await call('GET', '/api/quiz/legacy-published/preview', null, secondTeacherCookie)).status, 403,
     'teacher cannot preview a quiz from an unassigned subject');
   assert.equal((await call('GET', '/api/quiz/legacy-preview/preview', null, adminCookie)).status, 200,
     'admin may preview quiz answer keys across the school');
@@ -183,12 +190,15 @@ async function extraChecks(adminCookie) {
   assert.equal((await call('GET', '/api/teachers', null, teacherCookie)).status, 403);
   const teacherList = await call('GET', '/api/assessments', null, teacherCookie);
   assert.equal(teacherList.status, 200);
-  assert.deepEqual(teacherList.data.assessments.map((item) => item.id), [matId],
-    'teacher sees only assessments in assigned class and subject');
+  assert.deepEqual(teacherList.data.assessments.map((item) => item.id), [],
+    'teacher does not see assigned assessments while they are drafts');
   assert.equal((await call('POST', '/api/assessments/' + indId + '/publish', { published: true }, teacherCookie)).status, 403,
     'teacher cannot publish an unassigned subject assessment');
   assert.equal((await call('POST', '/api/assessments/' + matId + '/publish', { published: true }, teacherCookie)).status, 200,
     'teacher may publish an assigned assessment');
+  const publishedTeacherList = await call('GET', '/api/assessments', null, teacherCookie);
+  assert.deepEqual(publishedTeacherList.data.assessments.map((item) => item.id), [matId],
+    'teacher sees an assigned assessment after it is published');
   const adminBuilderCreate = await call('POST', '/api/assessments', {
     classId: 'kelas-6a', reviewed: true, config: builderConfig('MAT'),
     status: 'published', createdBy: 'spoofed-client',
