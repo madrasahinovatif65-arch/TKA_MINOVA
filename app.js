@@ -391,7 +391,7 @@
 
       // --- Pemeriksaan Asesmen HTML (khusus admin) ---
       inspectHtmlAssessment(html, durationMinutes) { return this.request('/assessment/inspect', { method: 'POST', body: { html, durationMinutes } }); },
-      importHtmlAssessment(html, classId, reviewed, durationMinutes, minimumAccessMinutes) { return this.request('/assessments/import', { method: 'POST', body: { html, classId, reviewed, durationMinutes, minimumAccessMinutes } }); },
+      importHtmlAssessment(html, classId, reviewed, durationMinutes, minimumAccessMinutes, materialSlides) { return this.request('/assessments/import', { method: 'POST', body: { html, classId, reviewed, durationMinutes, minimumAccessMinutes, materialSlides } }); },
       updateAssessment(id, payload) { return this.request(`/assessments/${encodeURIComponent(id)}`, { method: 'PATCH', body: payload }); },
       createAssessment(config, classId, reviewed) { return this.request('/assessments', { method: 'POST', body: { config, classId, reviewed } }); },
       listHtmlAssessments() { return this.request('/assessments'); },
@@ -2543,11 +2543,31 @@
       $('assessment-import-material-preview').classList.add('hidden');
     }
 
+
+    function renderMaterialSlideReview() {
+      const wrap = $('assessment-import-material-slides');
+      const list = $('assessment-import-material-slide-list');
+      const slides = APP.adminHtmlAssessmentPreview?.material_slides;
+      if (!wrap || !list) return;
+      if (!Array.isArray(slides) || !slides.length) { wrap.classList.add('hidden'); list.innerHTML = ''; return; }
+      wrap.classList.remove('hidden');
+      list.innerHTML = slides.map((slide, index) => '<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--border);"><div style="flex:1;min-width:0"><strong>' + (index + 1) + '. ' + esc(slide.title || 'Slide') + '</strong><div class="form-hint">' + esc([slide.topic, slide.subtopic].filter(Boolean).join(' / ')) + '</div></div><button type="button" class="btn btn-outline btn-xs" data-material-slide-move="' + index + '" data-direction="-1" ' + (index === 0 ? 'disabled' : '') + ' aria-label="Naikkan slide">↑</button><button type="button" class="btn btn-outline btn-xs" data-material-slide-move="' + index + '" data-direction="1" ' + (index === slides.length - 1 ? 'disabled' : '') + ' aria-label="Turunkan slide">↓</button></div>').join('');
+    }
+    function moveInspectedMaterialSlide(index, delta) {
+      const slides = APP.adminHtmlAssessmentPreview?.material_slides;
+      const target = index + delta;
+      if (!Array.isArray(slides) || target < 0 || target >= slides.length) return;
+      [slides[index], slides[target]] = [slides[target], slides[index]];
+      renderMaterialSlideReview();
+    }
+
     // File baru berarti durasi dan hasil pemeriksaan lama tidak berlaku.
     function clearImportInspection() {
       APP.adminHtmlAssessmentPreview = null;
       $('assessment-import-duration').value = '';
       $('assessment-import-minimum-access').value = '0';
+      $('assessment-import-material-slides')?.classList.add('hidden');
+      if ($('assessment-import-material-slide-list')) $('assessment-import-material-slide-list').innerHTML = '';
       $('btn-preview-assessment-runner').disabled = true;
       $('btn-preview-assessment-student').disabled = true;
       resetAssessmentImportSummary();
@@ -2593,6 +2613,11 @@
       openModal('modal-assessment-import');
     }
 
+    document.addEventListener('click', (event) => {
+      const move = event.target.closest('[data-material-slide-move]');
+      if (move) moveInspectedMaterialSlide(Number(move.dataset.materialSlideMove), Number(move.dataset.direction));
+    });
+
     async function importUploadedHtmlAssessment() {
       const html = $('assessment-import-html').value || '';
       const classIds = getSelectedAssessmentImportClassIds();
@@ -2612,7 +2637,7 @@
           const klass = APP.data.classes.find((item) => String(item.id) === String(classId));
           output.textContent = 'Mengimpor ke kelas ' + (klass?.name || classId) + ' (' + (index + 1) + '/' + classIds.length + ')...';
           try {
-            const response = await ApiClient.importHtmlAssessment(html, classId, true, $('assessment-import-duration').value, APP.adminHtmlAssessmentPreview?.content_type === 'MATERIAL' ? $('assessment-import-minimum-access').value : 0);
+            const response = await ApiClient.importHtmlAssessment(html, classId, true, $('assessment-import-duration').value, APP.adminHtmlAssessmentPreview?.content_type === 'MATERIAL' ? $('assessment-import-minimum-access').value : 0, APP.adminHtmlAssessmentPreview?.content_type === 'MATERIAL' ? APP.adminHtmlAssessmentPreview.material_slides : undefined);
             successes.push({ item: response.assessment || {}, className: klass?.name || classId });
           } catch (err) {
             const inspection = err.payload?.inspection;
@@ -2730,6 +2755,7 @@
         const material = config.content_type === 'MATERIAL';
         const validPreview = Boolean(result.config) && !(result.errors || []).length;
         APP.adminHtmlAssessmentPreview = validPreview ? config : null;
+        renderMaterialSlideReview();
         applyImportType(config.content_type);
         if (!material && config.duration_minutes) $('assessment-import-duration').value = config.duration_minutes;
         $('btn-preview-assessment-runner').disabled = !validPreview;
