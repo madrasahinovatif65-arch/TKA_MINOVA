@@ -38,7 +38,9 @@ async function call(method, url, body, cookie) {
 
   // PIN baru untuk banyak murid ditulis bersamaan, maksimal 20.
   peak = 0;
-  assert.equal((await call('PUT', '/api/data', stateWith(students), cookie)).status, 200);
+  // Rotasi PIN memaksa 50 kredensial ditulis ulang; payload identik hanya menguji simpan state.
+  const rotatedStudents = students.map((student) => ({ ...student, pin: '5678' }));
+  assert.equal((await call('PUT', '/api/data', stateWith(rotatedStudents), cookie)).status, 200);
   assert.ok(peak > 1 && peak <= 20, 'tulis PIN bersamaan: ' + peak);
 
   const load = await call('GET', '/api/data', null, cookie);
