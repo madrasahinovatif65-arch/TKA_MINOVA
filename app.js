@@ -3775,7 +3775,9 @@
       const submissionId = state.pendingSubmissionId || uid('sub');
       state.pendingSubmissionId = submissionId;
       try {
-        await putAttemptRecovery({ submissionId, studentId: APP.studentProfile?.studentId, assessmentId: state.assessment.id, deadline: state.deadline, capturedAt: Date.now(), responses: state.answers });
+        const draftSubmissionId = assessmentRecoveryDraftId(APP.studentProfile?.studentId, state.assessment.id, state.deadline);
+        await putAttemptRecovery({ kind: 'submission', submissionId, draftSubmissionId, studentId: APP.studentProfile?.studentId, assessmentId: state.assessment.id, deadline: state.deadline, capturedAt: Date.now(), responses: state.answers });
+        await deleteAttemptRecovery(draftSubmissionId);
       } catch {
         state.submitting = false;
         showToast('Cadangan offline gagal disimpan. Jangan tutup halaman; periksa ruang penyimpanan browser.', 'error', 6500);
