@@ -9,7 +9,7 @@ const api = fs.readFileSync(path.join(root, 'api', 'index.js'), 'utf8');
 
 assert.match(app, /indexedDB\.open\(ATTEMPT_RECOVERY_DB, 1\)/, 'offline submissions use IndexedDB');
 assert.match(app, /createObjectStore\('submissions', \{ keyPath: 'submissionId' \}\)/, 'pending submissions have stable idempotency keys');
-assert.match(app, /putAttemptRecovery\(\{ submissionId, studentId: APP\.studentProfile\?\.studentId, assessmentId:/, 'assessment answers are persisted before attempting network submission');
+assert.match(app, /putAttemptRecovery\(\{ kind: 'submission', submissionId, draftSubmissionId, studentId: APP\.studentProfile\?\.studentId, assessmentId:/, 'assessment answers are persisted before attempting network submission');
 assert.match(app, /window\.addEventListener\('online',[\s\S]*syncPendingAttemptRecoveries\(\); syncPendingLiveRecoveries\(\)/, 'both assessment and Live Session queues retry on reconnection');
 assert.match(app, /recoveryDraft\?\.responses \|\| assessmentDraft\.answers/, 'pending assessment answers are restored when the attempt is reopened');
 assert.match(app, /kind: 'draft', studentId, assessmentId: state\.assessment\.id/, 'assessment answers are persisted continuously while the murid works');
