@@ -41,9 +41,9 @@ assert.match(app, /timerPill\.classList\.toggle\('danger', !completed && remaini
 assert.match(app, /timerText\.textContent = completed \? 'TERPENUHI'/, 'material timer clearly marks completed access requirements');
 assert.match(app, /_materialScrollLoadListener/, 'parent observes scroll on the sandboxed student material document');
 assert.match(app, /material-reading-scrolled/, 'student reading status can hide while scrolling down');
-assert.match(html, /<iframe sandbox="allow-same-origin" title="Isi materi"><\\/iframe>/, 'student material iframe keeps scripts disabled while allowing parent scroll observation');
-assert.doesNotMatch(html, /sandbox="[^"]*allow-scripts/, 'uploaded material scripts remain disabled');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+assert.match(html, /<iframe sandbox="allow-same-origin" title="Isi materi"><\/iframe>/, 'student material iframe keeps scripts disabled while allowing parent scroll observation');
+assert.doesNotMatch(html, /sandbox="[^"]*allow-scripts/, 'uploaded material scripts remain disabled');
 const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
 assert.match(html, /id="student-material-timer-pill" class="timer-pill material-access-timer hidden"/, 'material timer reuses the exam timer pill component');
 assert.match(css, /\.material-viewer-toolbar \.material-access-timer\s*\{[\s\S]*?background:var\(--primary-deep\)/, 'material timer remains legible on the light material toolbar');
