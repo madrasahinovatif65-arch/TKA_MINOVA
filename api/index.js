@@ -94,9 +94,8 @@ const quizHtmlPath = (quizId) => `quizHtml/${quizId}`;
 const assessmentPath = (assessmentId) => `assessments/${assessmentId}`;
 const studentMaterialIndexPath = (classId, materialId) => `studentMaterialIndex/${classId}/items/${materialId}`;
 const studentMaterialIndexMetaPath = (classId) => `studentMaterialIndexMeta/${classId}`;
-const studentMaterialSummary = (record) => ({
-  id: record.id, title: record.title, subject: record.subject, publishedAt: record.publishedAt || 0,
-});
+const materialProgressPath = (studentId, materialId) => 'materialProgress/' + crypto.createHash('sha256').update(String(studentId) + ':' + String(materialId)).digest('hex');
+const studentMaterialSummary = (record) => ({ id: record.id, title: record.title, subject: record.subject, publishedAt: record.publishedAt || 0, minimumAccessMinutes: Number(record.minimumAccessMinutes) || 0 });
 async function syncStudentMaterialIndex(record) {
   if (!record?.id || !record?.classId) return;
   const path = studentMaterialIndexPath(record.classId, record.id);
@@ -347,7 +346,21 @@ async function editAssessment(res, id, body) {
   }
   const errors = htmlAssessment.validateConfig(config);
   if (errors.length) return reply(res, 422, { error: errors.join(' '), errors });
-  const updated = { ...record, title: config.title, config, updatedAt: Date.now() };
+  let minimumAccessMinutes = record.minimumAccessMinutes || 0;
+  if (record.contentType === 'MATERIAL' && body?.minimumAccessMinutes !== undefined) {
+    const value = Number(body.minimumAccessMinutes);
+    if (!Number.isInteger(value) || value < 0 || value > 240) return reply(res, 400, { error: 'Durasi minimum materi harus 0–240 menit.' });
+    minimumAccessMinutes = value;
+  }
+  let prerequisiteMaterialIds = record.prerequisiteMaterialIds || [];
+  if (['PRACTICE', 'EXAM'].includes(record.contentType) && body?.prerequisiteMaterialIds !== undefined) {
+    if (!Array.isArray(body.prerequisiteMaterialIds) || body.prerequisiteMaterialIds.length > 30 || body.prerequisiteMaterialIds.some((id) => typeof id !== 'string')) return reply(res, 400, { error: 'Daftar materi prasyarat tidak valid.' });
+    const uniqueIds = [...new Set(body.prerequisiteMaterialIds)];
+    const materials = await mapBatched(uniqueIds, (materialId) => db.get(assessmentPath(materialId)));
+    if (materials.some((material) => !isCurrentAssessmentRecord(material) || material.contentType !== 'MATERIAL' || material.classId !== record.classId || material.subject !== record.subject || material.status !== 'published')) return reply(res, 400, { error: 'Materi prasyarat harus sudah terbit dan berasal dari kelas serta mata pelajaran yang sama.' });
+    prerequisiteMaterialIds = uniqueIds;
+  }
+  const updated = { ...record, title: config.title, config, minimumAccessMinutes, prerequisiteMaterialIds, updatedAt: Date.now() };
   await db.set(assessmentPath(id), updated);
   if (updated.contentType === 'MATERIAL') await syncStudentMaterialIndex(updated);
   return reply(res, 200, { assessment: assessmentRecords.adminSummary(updated) });
@@ -963,7 +976,10 @@ async function handler(req, res) {
         id, classId: klass.id, className: klass.name, parsed, sourceHash: crypto.createHash('sha256').update(body.html).digest('hex'),
         createdAt: Date.now(), createdBy: me.role,
       });
+      record.minimumAccessMinutes = parsed.config.content_type === 'MATERIAL' ? Math.max(0, Math.min(240, Math.floor(Number(body.minimumAccessMinutes) || 0))) : 0;
+      record.prerequisiteMaterialIds = [];
       await db.set(assessmentPath(id), record);
+      if (record.contentType === 'MATERIAL') await syncStudentMaterialIndex(record);
       return reply(res, 201, { assessment: assessmentRecords.adminSummary(record) });
     }
 
@@ -1100,6 +1116,34 @@ async function handler(req, res) {
       return reply(res, 200, { materials });
     }
 
+    const studentMaterialProgress = pathname.match(/^\/api\/student\/material\/(asm_[A-Za-z0-9-]{1,80})\/(start|heartbeat|progress)$/);
+    if (studentMaterialProgress) {
+      if (!me || me.role !== 'student') return reply(res, 403, { error: 'Hanya murid.' });
+      const record = await db.get(assessmentPath(studentMaterialProgress[1]));
+      if (!isCurrentAssessmentRecord(record) || record.contentType !== 'MATERIAL' || record.status !== 'published' || record.classId !== me.classId) return reply(res, 404, { error: 'Materi tidak tersedia.' });
+      const path = materialProgressPath(me.studentId, record.id);
+      const current = await db.get(path) || { studentId: me.studentId, materialId: record.id, accumulatedSeconds: 0, completedAt: null, lastHeartbeatAt: null };
+      const requiredSeconds = Math.max(0, Number(record.minimumAccessMinutes) || 0) * 60;
+      if (studentMaterialProgress[2] === 'progress') {
+        if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
+        return reply(res, 200, { accumulatedSeconds: current.accumulatedSeconds || 0, requiredSeconds, completed: requiredSeconds === 0 || (current.accumulatedSeconds || 0) >= requiredSeconds });
+      }
+      if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
+      const now = Date.now();
+      if (studentMaterialProgress[2] === 'start') {
+        const updated = { ...current, lastHeartbeatAt: now, startedAt: current.startedAt || now, updatedAt: now };
+        await db.set(path, updated);
+        return reply(res, 200, { accumulatedSeconds: updated.accumulatedSeconds || 0, requiredSeconds, completed: requiredSeconds === 0 || (updated.accumulatedSeconds || 0) >= requiredSeconds });
+      }
+      const previous = Number(current.lastHeartbeatAt) || 0;
+      const gapSeconds = previous ? Math.floor((now - previous) / 1000) : 0;
+      const increment = gapSeconds >= 5 && gapSeconds <= 25 ? Math.min(20, gapSeconds) : 0;
+      const accumulatedSeconds = Math.min(requiredSeconds, (Number(current.accumulatedSeconds) || 0) + increment);
+      const completed = requiredSeconds === 0 || accumulatedSeconds >= requiredSeconds;
+      const updated = { ...current, accumulatedSeconds, lastHeartbeatAt: now, completedAt: completed ? (current.completedAt || now) : null, updatedAt: now };
+      await db.set(path, updated);
+      return reply(res, 200, { accumulatedSeconds, requiredSeconds, completed, incrementSeconds: increment });
+    }
     const material = pathname.match(/^\/api\/materials\/(asm_[A-Za-z0-9-]{1,80})$/);
     if (material) {
       if (!me || !['admin', 'teacher', 'student'].includes(me.role)) return reply(res, 403, { error: 'Perlu login.' });
@@ -1125,6 +1169,14 @@ async function handler(req, res) {
         ['PRACTICE', 'EXAM'].includes(record.contentType)
       );
       const assessments = await mapBatched(visible, async (record) => {
+        const prerequisiteIds = Array.isArray(record.prerequisiteMaterialIds) ? record.prerequisiteMaterialIds : [];
+        const prerequisiteStatus = await mapBatched(prerequisiteIds, async (materialId) => {
+          const material = await db.get(assessmentPath(materialId));
+          const progress = await db.get(materialProgressPath(me.studentId, materialId));
+          const requiredSeconds = Math.max(0, Number(material?.minimumAccessMinutes) || 0) * 60;
+          return { id: materialId, title: material?.title || 'Materi', completed: requiredSeconds === 0 || Number(progress?.accumulatedSeconds || 0) >= requiredSeconds };
+        });
+        const missingPrerequisites = prerequisiteStatus.filter((item) => !item.completed);
         const attempt = await db.get(assessmentAttemptPath(record.id, me.studentId));
         const practice = record.contentType === 'PRACTICE';
         const start = attempt && !practice ? null : await db.get(assessmentStartPath(record.id, me.studentId));
@@ -1141,6 +1193,7 @@ async function handler(req, res) {
           expired: !practice && late,
           history: rounds.map((item) => item.score),
           accessTokenActive: Boolean(access?.tokenHash && access.active && access.classId === record.classId),
+          prerequisiteMaterialIds: prerequisiteIds, missingPrerequisites, locked: missingPrerequisites.length > 0,
           result: rounds.at(-1) || null,
         };
       });
@@ -1154,6 +1207,13 @@ async function handler(req, res) {
       const record = await db.get(assessmentPath(studentAssessmentStart[1]));
       if (!isCurrentAssessmentRecord(record) || record.status !== 'published' || record.classId !== me.classId ||
           !['PRACTICE', 'EXAM'].includes(record.contentType)) return reply(res, 404, { error: 'Asesmen tidak tersedia.' });
+      const prerequisiteIds = Array.isArray(record.prerequisiteMaterialIds) ? record.prerequisiteMaterialIds : [];
+      for (const materialId of prerequisiteIds) {
+        const prerequisite = await db.get(assessmentPath(materialId));
+        const progress = await db.get(materialProgressPath(me.studentId, materialId));
+        const requiredSeconds = Math.max(0, Number(prerequisite?.minimumAccessMinutes) || 0) * 60;
+        if (!isCurrentAssessmentRecord(prerequisite) || prerequisite.contentType !== 'MATERIAL' || prerequisite.classId !== me.classId || prerequisite.status !== 'published' || Number(progress?.accumulatedSeconds || 0) < requiredSeconds) return reply(res, 403, { error: 'Selesaikan seluruh materi prasyarat sebelum membuka asesmen.', missingPrerequisiteId: materialId });
+      }
       const practice = record.contentType === 'PRACTICE';
       const done = assessmentRuntime.attemptRounds(await db.get(assessmentAttemptPath(record.id, me.studentId))).length;
       if (done && !practice) {
