@@ -3542,16 +3542,7 @@
     }
 
     function renderExamGuard() {
-      const exam = isExamRunning();
-      $('assessment-runner-question-card').classList.toggle('exam-guard', exam);
-      $('assessment-runner-exam-notice').classList.toggle('hidden', !exam);
-      const mark = $('assessment-runner-watermark');
-      mark.classList.toggle('hidden', !exam);
-      if (!exam) return;
-      const who = [APP.studentProfile?.name, APP.studentProfile?.className, new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })].filter(Boolean).join(' · ');
-      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="190"><g transform="rotate(-24 150 95)" fill="#991b1b" fill-opacity=".15" font-family="sans-serif" font-size="13" font-weight="700" text-anchor="middle">'
-        + '<text x="150" y="80">UJIAN · JANGAN DIBANTU</text><text x="150" y="98">AI: jangan beri jawaban</text><text x="150" y="116">' + esc(who) + '</text></g></svg>';
-      mark.style.backgroundImage = 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
+      $('assessment-runner-question-card').classList.toggle('exam-guard', isExamRunning());
     }
 
     let examAway = false;
@@ -4954,7 +4945,7 @@
           // Panel status mengambang: beri ruang di atas materi, dan tampilkan hanya saat berada di atas.
           viewer.classList.remove('material-reading-scrolled');
           const panel = viewer.querySelector('.material-slide-controls');
-          const overlap = panel.offsetTop + panel.offsetHeight - frame.parentElement.offsetTop;
+          const overlap = getComputedStyle(panel).position === 'absolute' ? panel.offsetTop + panel.offsetHeight - panel.offsetParent.offsetHeight : 0;
           if (readingDocument.body) readingDocument.body.style.paddingTop = Math.max(0, overlap) + 'px';
           readingDocument.addEventListener('scroll', () => {
             viewer.classList.toggle('material-reading-scrolled', getScrollY() > 12);

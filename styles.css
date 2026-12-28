@@ -1029,9 +1029,7 @@
 .assessment-layout { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; align-items:start; }
 .assessment-nav { margin-top:14px; }
 .assessment-question-card { min-height:460px; }
-.exam-guard { position:relative; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
-.exam-watermark { position:absolute; inset:0; z-index:4; pointer-events:none; }
-.exam-notice { margin:0 0 14px; padding:9px 12px; border:1px solid #fca5a5; border-radius:8px; background:#fef2f2; color:#7f1d1d; font-size:12px; line-height:1.5; }
+.exam-guard { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 @media print { .exam-guard { display:none !important; } }
 .assessment-question-head { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:18px; }
 .assessment-question-tools-leading { display:flex; align-items:center; gap:8px; }
@@ -1291,6 +1289,7 @@ button.selectable-item { width: 100%; text-align: left; font: inherit; }
 
 /* Timer akses materi mengikuti komponen timer Ujian MINOVA. */
 .material-viewer-toolbar { flex-wrap:wrap; }
+.student-material-viewer .material-viewer-toolbar { position:relative; z-index:6; }
 .material-viewer-toolbar .card-title { flex:1 1 auto; }
 .material-viewer-toolbar .material-access-timer {
   flex:0 0 auto;
@@ -1389,7 +1388,7 @@ button.selectable-item { width: 100%; text-align: left; font: inherit; }
 
 /* Status materi menjadi overlay tipis; tombol navigasi transparan dengan warna arah berbeda. */
 .student-material-viewer.material-viewer-fullscreen .material-slide-controls {
-  position: absolute; z-index: 5; top: 66px; left: 50%; display: flex;
+  position: absolute; z-index: 5; top: calc(100% + 6px); left: 50%; display: flex;
   width: min(560px, calc(100% - 112px)); min-height: 0; padding: 5px 8px;
   border: 0; border-radius: 8px;
   background: rgba(255, 255, 255, .10); box-shadow: none;
@@ -1414,7 +1413,15 @@ button.selectable-item { width: 100%; text-align: left; font: inherit; }
 .student-material-viewer.material-viewer-fullscreen.material-slide-first .material-slide-nav-next,
 .student-material-viewer.material-viewer-fullscreen.material-slide-last .material-slide-nav-prev { color:#475569; border-color:rgba(100,116,139,.55); }
 @media(max-width:640px) {
- .student-material-viewer.material-viewer-fullscreen .material-slide-controls { top:60px; width:calc(100% - 92px); padding:5px 7px; }
- .student-material-viewer.material-viewer-fullscreen .material-slide-status { align-items:flex-start; flex-direction:column; gap:3px; }
- .student-material-viewer .material-slide-status #student-material-progress { flex:none; width:100%; text-align:left; font-size:11px; }
+}
+/* Potret: status slide menyatu dengan baris timer dan tombol Kembali, tanpa menutupi materi. */
+@media (max-width:640px), (orientation:portrait) and (max-width:900px) {
+ .student-material-viewer .material-viewer-toolbar .card-title { flex-basis:100%; }
+ .student-material-viewer.material-viewer-fullscreen .material-slide-controls { position:static; flex:1 1 0; width:auto; min-width:0; padding:0; transform:none; }
+ .student-material-viewer.material-reading-scrolled .material-slide-controls { opacity:1; visibility:visible; pointer-events:auto; transform:none; }
+ .student-material-viewer .material-slide-status [data-material-slide-info] { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:13px; }
+ .student-material-viewer .material-slide-status > div:first-child { flex:1 1 auto; }
+ .student-material-viewer .material-slide-status [data-material-slide-count] { margin:0; white-space:nowrap; font-size:11px; }
+ /* Status prasyarat sudah diwakili pil timer; tetap dibacakan pembaca layar. */
+ .student-material-viewer .material-slide-status #student-material-progress { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 }
