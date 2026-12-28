@@ -164,6 +164,24 @@ async function call(path, { method = 'GET', body, as } = {}) {
         indicator: 'Menalar informasi', cognitive_level: 'R', points: 1, scoring: 'EXACT' },
     ],
   };
+  const materialHtml = '<!doctype html><html data-content-type="MATERIAL" data-subject="MAT" data-grade="6"><head><title>Materi Pecahan</title></head><body><section data-minova-material data-material-id="M-1"><h1>Materi Pecahan</h1><p>Isi materi.</p></section></body></html>';
+  const materialCreated = await call('/api/assessments/import', {
+    method: 'POST', as: 'admin', body: { classId: 'c1', reviewed: true, html: materialHtml },
+  });
+  assert.strictEqual(materialCreated.status, 201, 'valid MINOVA material is imported');
+  const materialId = materialCreated.data.assessment.id;
+  assert.strictEqual((await call(`/api/assessments/${materialId}/publish`, { method: 'POST', body: { published: true }, as: 'admin' })).status, 200);
+  const studentMaterials = await call('/api/student/materials', { as: 'ani' });
+  assert.ok(studentMaterials.data.materials.some((item) => item.id === materialId), 'student material list uses the lightweight class index');
+  assert.strictEqual((await call(`/api/materials/${materialId}`, { as: 'ani' })).data.blocks[0], '<h1>Materi Pecahan</h1><p>Isi materi.</p>',
+    'student can fetch the full material content after it is selected');
+  assert.strictEqual((await call(`/api/assessments/${materialId}/publish`, { method: 'POST', body: { published: false }, as: 'admin' })).status, 200);
+  assert.ok(!(await call('/api/student/materials', { as: 'ani' })).data.materials.some((item) => item.id === materialId),
+    'unpublished material is removed from the student index');
+  assert.strictEqual((await call(`/api/assessments/${materialId}/publish`, { method: 'POST', body: { published: true }, as: 'admin' })).status, 200);
+  assert.ok((await call('/api/student/materials', { as: 'ani' })).data.materials.some((item) => item.id === materialId),
+    'republished material is restored in the student index');
+
   const assessmentCreated = await call('/api/assessments', {
     method: 'POST', as: 'admin', body: { classId: 'c1', reviewed: true, config: timerConfig },
   });

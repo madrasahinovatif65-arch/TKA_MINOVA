@@ -4740,22 +4740,36 @@
 
     async function openMaterial(role, id) {
       const viewer = $(`${role}-material-viewer`);
+      const isStudent = role === 'student';
+      const loading = isStudent ? $('student-material-loading') : null;
+      const frame = viewer.querySelector('iframe');
+      if (isStudent) {
+        viewer.classList.remove('hidden');
+        viewer.classList.add('material-viewer-fullscreen');
+        document.body.classList.add('student-material-open');
+        document.body.style.overflow = 'hidden';
+        viewer.querySelector('.card-title').textContent = 'Memuat materi...';
+        if (frame) frame.classList.add('hidden');
+        loading?.classList.remove('hidden');
+        $('btn-close-student-material')?.focus();
+      }
       try {
         const material = await ApiClient.getMaterial(id);
         viewer.querySelector('.card-title').textContent = material.title;
-        viewer.querySelector('iframe').srcdoc = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+        frame.srcdoc = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
           + '<style>html,body{min-height:100%;}body{font-family:system-ui,sans-serif;line-height:1.6;margin:12px;overflow-wrap:anywhere}img,video,svg{max-width:100%;height:auto}table{max-width:100%;}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>'
           + material.blocks.join('\\n');
-        viewer.classList.remove('hidden');
-        if (role === 'student') {
-          viewer.classList.add('material-viewer-fullscreen');
-          document.body.classList.add('student-material-open');
-          document.body.style.overflow = 'hidden';
-          $('btn-close-student-material')?.focus();
+        if (isStudent) {
+          loading?.classList.add('hidden');
+          frame.classList.remove('hidden');
         } else {
+          viewer.classList.remove('hidden');
           viewer.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
-      } catch (err) { showToast(err.message, 'error'); }
+      } catch (err) {
+        if (isStudent) closeStudentMaterial();
+        showToast(err.message, 'error');
+      }
     }
 
     // Membungkus isi guru ke format MATERIAL yang dikenali importir server.
