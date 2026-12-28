@@ -4817,6 +4817,8 @@
     let studentMaterialHeartbeatTimer = null;
     let activeStudentMaterialId = null;
     let studentMaterialHeartbeatPending = false;
+    let activeMaterialSlides = [];
+    let activeMaterialSlideIndex = 0;
     function stopStudentMaterialHeartbeat() {
       if (studentMaterialHeartbeatTimer) clearInterval(studentMaterialHeartbeatTimer);
       studentMaterialHeartbeatTimer = null;
@@ -4836,6 +4838,35 @@
       document.body.classList.remove('student-material-open');
       document.body.style.overflow = '';
       $('student-materials-list')?.focus?.();
+    }
+
+
+    function materialSlideDocument(slide) {
+      return '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+        + '<style>html,body{min-height:100%;}body{font-family:system-ui,sans-serif;line-height:1.65;margin:clamp(16px,4vw,42px);overflow-wrap:anywhere;color:#172b25}img,video,svg{max-width:100%;height:auto}table{max-width:100%}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>'
+        + String(slide && slide.content || '');
+    }
+    function renderMaterialSlide(role) {
+      const viewer = $(role + '-material-viewer');
+      if (!viewer) return;
+      const slide = activeMaterialSlides[activeMaterialSlideIndex];
+      if (!slide) return;
+      const frame = viewer.querySelector('iframe');
+      const info = viewer.querySelector('[data-material-slide-info]');
+      const count = viewer.querySelector('[data-material-slide-count]');
+      const prev = viewer.querySelector('[data-material-prev]');
+      const next = viewer.querySelector('[data-material-next]');
+      if (info) info.textContent = [slide.topic, slide.subtopic].filter(Boolean).join(' / ') || slide.title || 'Materi';
+      if (count) count.textContent = 'Slide ' + (activeMaterialSlideIndex + 1) + ' dari ' + activeMaterialSlides.length;
+      if (prev) { prev.disabled = activeMaterialSlideIndex === 0; prev.onclick = () => moveMaterialSlide(role, -1); }
+      if (next) { next.disabled = activeMaterialSlideIndex >= activeMaterialSlides.length - 1; next.onclick = () => moveMaterialSlide(role, 1); }
+      if (frame) frame.srcdoc = materialSlideDocument(slide);
+    }
+    function moveMaterialSlide(role, delta) {
+      const next = activeMaterialSlideIndex + delta;
+      if (next < 0 || next >= activeMaterialSlides.length) return;
+      activeMaterialSlideIndex = next;
+      renderMaterialSlide(role);
     }
 
     async function openMaterial(role, id) {
@@ -4875,6 +4906,8 @@
         const material = await ApiClient.getMaterial(id);
         if (isStudent && requestId !== studentMaterialOpenRequest) return;
         viewer.querySelector('.card-title').textContent = material.title;
+        activeMaterialSlides = Array.isArray(material.slides) && material.slides.length ? material.slides : [{ title: 'Materi', topic: 'Materi', subtopic: '', content: (material.blocks || []).join('\\n') }];
+        activeMaterialSlideIndex = 0;
         if (isStudent) {
           if (frame._studentMaterialLoadTimer) clearTimeout(frame._studentMaterialLoadTimer);
           frame.onload = () => {
@@ -4888,9 +4921,7 @@
             if (requestId === studentMaterialOpenRequest) loading?.classList.add('hidden');
           }, 10000);
         }
-        frame.srcdoc = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-          + '<style>html,body{min-height:100%;}body{font-family:system-ui,sans-serif;line-height:1.6;margin:12px;overflow-wrap:anywhere}img,video,svg{max-width:100%;height:auto}table{max-width:100%;}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>'
-          + material.blocks.join('\\n');
+        renderMaterialSlide(role);
         if (isStudent) {
           // Spinner disembunyikan oleh event load setelah dokumen iframe selesai diproses.
         } else {
