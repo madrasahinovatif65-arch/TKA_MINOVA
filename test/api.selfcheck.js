@@ -173,7 +173,7 @@ async function call(path, { method = 'GET', body, as } = {}) {
   assert.strictEqual((await call(`/api/assessments/${materialId}/publish`, { method: 'POST', body: { published: true }, as: 'admin' })).status, 200);
   const studentMaterials = await call('/api/student/materials', { as: 'ani' });
   assert.ok(studentMaterials.data.materials.some((item) => item.id === materialId), 'student material list uses the lightweight class index');
-  assert.strictEqual((await call(`/api/materials/${materialId}`, { as: 'ani' })).data.blocks[0], '<h1>Materi Pecahan</h1><p>Isi materi.</p>',
+  assert.strictEqual((await call(`/api/materials/${materialId}`, { as: 'ani' })).data.slides[0].content, '<h1>Materi Pecahan</h1><p>Isi materi.</p>',
     'student can fetch the full material content after it is selected');
   assert.strictEqual((await call(`/api/assessments/${materialId}/publish`, { method: 'POST', body: { published: false }, as: 'admin' })).status, 200);
   assert.ok(!(await call('/api/student/materials', { as: 'ani' })).data.materials.some((item) => item.id === materialId),
