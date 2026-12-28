@@ -1330,7 +1330,6 @@ async function handler(req, res) {
         return reply(res, 200, { assessment: projection.assessment, submitted: Boolean(existing) && !retrying, result: assessmentRuntime.attemptRounds(existing).at(-1) || null, started: Boolean(start?.deadline), deadline: start?.deadline || null });
       }
       if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
-      if (existing && !retrying) return reply(res, 409, { error: 'Jawaban asesmen ini sudah dikirim.' });
       let submitStart = await db.get(assessmentStartPath(record.id, me.studentId));
       if (record.contentType === 'EXAM' && submitStart?.deadline && !submitStart.accessGranted) {
         submitStart = { ...submitStart, accessGranted: true, accessGrantedAt: submitStart.startedAt || Date.now(), accessGrantSource: 'pre-token-attempt' };
@@ -1338,26 +1337,35 @@ async function handler(req, res) {
       }
       if (record.contentType === 'EXAM' && !submitStart?.accessGranted) return reply(res, 403, { error: 'Token Try Out belum divalidasi.' });
       if (!submitStart?.deadline) return reply(res, 409, { error: 'Waktu pengerjaan belum dimulai. Buka kembali asesmen terlebih dahulu.' });
-      if (Date.now() > submitStart.deadline + 30000) return reply(res, 410, { error: 'Waktu pengerjaan asesmen telah berakhir.' });
       const body = await readJson(req);
       const responses = body?.responses;
+      const submissionId = typeof body?.submissionId === 'string' && /^[A-Za-z0-9_-]{8,80}$/.test(body.submissionId) ? body.submissionId : '';
       if (!responses || typeof responses !== 'object' || Array.isArray(responses) ||
           JSON.stringify(responses).length > 50000) return reply(res, 400, { error: 'Format jawaban tidak valid.' });
+      if (existing && submissionId && (existing.submissionId === submissionId || existing.lastSubmissionId === submissionId)) {
+        const latest = assessmentRuntime.attemptRounds(existing).at(-1);
+        return reply(res, 200, { ok: true, result: latest || assessmentRuntime.studentAttempt(existing), duplicate: true, lateRecovery: Boolean(existing.lateRecovery) });
+      }
+      if (existing && !retrying) return reply(res, 409, { error: 'Jawaban asesmen ini sudah dikirim.' });
+      const lateRecovery = Date.now() > submitStart.deadline + 30000;
+      if (lateRecovery && (body?.offlineRecovery !== true || Date.now() > submitStart.deadline + 24 * 60 * 60 * 1000)) {
+        return reply(res, 410, { error: 'Waktu pengerjaan asesmen telah berakhir; batas pemulihan offline 24 jam telah lewat.' });
+      }
       const graded = assessmentRuntime.gradeAssessment(record.config, responses);
       const attempt = {
         assessmentId: record.id, classId: me.classId, studentId: me.studentId,
         studentName: me.name, responses: graded.results, earned: graded.earned,
-        maximum: graded.maximum, score: graded.score, submittedAt: Date.now(),
+        maximum: graded.maximum, score: graded.score, submittedAt: Date.now(), submissionId: submissionId || null, lateRecovery,
       };
       if (existing) {
         // Percobaan pertama tetap utuh (dipakai rekap dan analisis); ulangan ditambahkan ke riwayat.
         const entry = { earned: attempt.earned, maximum: attempt.maximum, score: attempt.score, submittedAt: attempt.submittedAt };
-        await db.set(attemptPath, { ...existing, history: [...(existing.history || []), entry] });
+        await db.set(attemptPath, { ...existing, history: [...(existing.history || []), entry], lastSubmissionId: submissionId || null, lateRecovery });
       } else {
         const created = await db.create(attemptPath, attempt);
         if (!created) return reply(res, 409, { error: 'Jawaban asesmen ini sudah dikirim.' });
       }
-      return reply(res, 201, { ok: true, result: assessmentRuntime.studentAttempt(attempt) });
+      return reply(res, existing ? 200 : 201, { ok: true, result: assessmentRuntime.studentAttempt(attempt), lateRecovery });
     }
 
 
