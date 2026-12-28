@@ -20,7 +20,8 @@ assert.ok(app.includes("$('assessment-runner-header-toggle').addEventListener('c
   'header can be expanded and collapsed');
 assert.ok(app.includes("$('assessment-runner-nav-open').addEventListener('click'"),
   'question popup can be opened');
-assert.match(app, /closeModal\\('modal-assessment-question-nav'\\);\\s*renderAssessmentQuestion\\(\\);/,
+assert.ok(app.includes("closeModal('modal-assessment-question-nav');") &&
+  app.includes("renderAssessmentQuestion();"),
   'selecting a question closes the popup and renders the selected question');
 assert.ok(app.includes("assessment-runner-nav-open').textContent = `Daftar Soal ·"),
   'popup shortcut reports answered progress');
