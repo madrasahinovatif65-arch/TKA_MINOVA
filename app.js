@@ -3369,7 +3369,7 @@
             ${locked ? `<div class="alert alert-info" style="margin:0;">Materi yang harus diselesaikan: ${esc((item.missingPrerequisites || []).map((entry) => entry.title).join(', '))}</div>` : ''}
             ${done && item.result ? `<div class="alert alert-success" style="margin:0;">Nilai: <strong>${esc(item.result.score ?? '—')}</strong>${scoreHistory(item.history) ? `<br>${esc(scoreHistory(item.history))}` : ''}</div>` : ''}
             <div class="quiz-card-actions">
-              ${done && item.contentType === 'PRACTICE' ? `
+              ${done && item.contentType === 'PRACTICE' && !locked ? `
               <button class="btn btn-primary btn-sm" data-start-student-assessment="${esc(item.id)}">Ulangi Latihan</button>
               <button class="btn btn-soft btn-sm" data-review-student-assessment="${esc(item.id)}">Lihat Kunci</button>` : `
               <button class="btn ${done || expired ? 'btn-outline' : 'btn-primary'} btn-sm btn-full"
