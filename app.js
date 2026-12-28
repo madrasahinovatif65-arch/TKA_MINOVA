@@ -300,7 +300,12 @@
     const MATERIAL_CACHE_LIMIT = 4;
     const materialCache = new Map();
     const materialRequests = new Map();
-    function clearMaterialCache() { materialCache.clear(); materialRequests.clear(); }
+    let materialCacheGeneration = 0;
+    function clearMaterialCache() {
+      materialCacheGeneration += 1;
+      materialCache.clear();
+      materialRequests.clear();
+    }
     function getCachedMaterial(id) {
       const key = String(id || '');
       const cached = materialCache.get(key);
@@ -448,8 +453,12 @@
         const cached = getCachedMaterial(key);
         if (cached) return Promise.resolve(cached);
         if (materialRequests.has(key)) return materialRequests.get(key);
+        const generation = materialCacheGeneration;
         const request = this.request(`/materials/${encodeURIComponent(key)}`)
-          .then((material) => { cacheMaterial(key, material); return material; })
+          .then((material) => {
+            if (generation === materialCacheGeneration) cacheMaterial(key, material);
+            return material;
+          })
           .finally(() => materialRequests.delete(key));
         materialRequests.set(key, request);
         return request;
