@@ -4395,6 +4395,7 @@
       if (!name) { showToast('Masukkan nama lengkap Anda.', 'warning'); return; }
       r.name = name;
       r.started = true;
+      syncPendingLiveRecoveries();
       r.startedAt = Date.now();
       const saved = readLiveDraft(r.code);
       const resume = saved?.answers.name === name ? saved : null;
