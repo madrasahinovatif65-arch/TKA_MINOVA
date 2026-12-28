@@ -3445,7 +3445,7 @@
         const assessmentDraft = loadAssessmentDraft(draftKey('asm', assessment.id), deadline);
         let recoveryDraft = null;
         try {
-          recoveryDraft = (await listAttemptRecoveries(APP.studentProfile?.studentId || '')).find((item) => item.assessmentId === assessment.id && item.deadline === deadline) || null;
+          recoveryDraft = (await listAttemptRecoveries(APP.studentProfile?.studentId || '')).find((item) => item.kind === 'draft' && item.assessmentId === assessment.id && item.deadline === deadline) || null;
         } catch { /* regular local draft remains available */ }
         APP.assessmentRunner = {
           active: true, previewOnly: false, returnView: 'student', assessment, answers: recoveryDraft?.responses || assessmentDraft.answers, pendingSubmissionId: recoveryDraft?.submissionId || null,
@@ -3692,6 +3692,14 @@
       const state = APP.assessmentRunner;
       if (state.previewOnly || !state.assessment?.id) return;
       saveAssessmentDraft(draftKey('asm', state.assessment.id), state.deadline, state.answers, state.markedDoubt);
+      const studentId = APP.studentProfile?.studentId;
+      if (studentId && state.deadline) {
+        putAttemptRecovery({
+          kind: 'draft', studentId, assessmentId: state.assessment.id, deadline: state.deadline,
+          submissionId: assessmentRecoveryDraftId(studentId, state.assessment.id, state.deadline),
+          responses: state.answers, markedDoubt: state.markedDoubt, updatedAt: Date.now(),
+        }).catch(() => {});
+      }
     }
 
     function toggleAssessmentDoubt() {
@@ -3776,6 +3784,7 @@
       try {
         const result = await ApiClient.submitStudentAssessment(state.assessment.id, state.answers, submissionId, Date.now() > state.deadline + 30000);
         await deleteAttemptRecovery(submissionId);
+        await deleteAttemptRecovery(assessmentRecoveryDraftId(APP.studentProfile?.studentId, state.assessment.id, state.deadline));
         state.submitted = true;
         state.active = false;
         clearDraft(draftKey('asm', state.assessment.id));
@@ -4130,16 +4139,28 @@
       }
     }
     let attemptRecoverySyncPromise = null;
+    function assessmentRecoveryDraftId(studentId, assessmentId, deadline) {
+      return `draft_${String(studentId || '').slice(0, 10)}_${String(assessmentId || '').slice(-16)}_${Number(deadline) || 0}`;
+    }
+
     async function syncPendingAttemptRecoveries() {
       const studentId = APP.studentProfile?.studentId;
       if (!studentId || !navigator.onLine || attemptRecoverySyncPromise) return attemptRecoverySyncPromise;
       attemptRecoverySyncPromise = (async () => {
         let pending = [];
         try { pending = await listAttemptRecoveries(studentId); } catch { return; }
-        for (const item of pending) {
+        for (let item of pending) {
+          if (item.kind === 'draft') {
+            if (Date.now() <= Number(item.deadline || 0) + 30000) continue;
+            const draftSubmissionId = item.submissionId;
+            item = { ...item, kind: 'submission', submissionId: uid('sub'), capturedAt: item.updatedAt || Date.now() };
+            try { await putAttemptRecovery(item); } catch { break; }
+            item.draftSubmissionId = draftSubmissionId;
+          }
           try {
             const result = await ApiClient.submitStudentAssessment(item.assessmentId, item.responses, item.submissionId, true);
             await deleteAttemptRecovery(item.submissionId);
+            if (item.draftSubmissionId) await deleteAttemptRecovery(item.draftSubmissionId);
             if (APP.assessmentRunner?.assessment?.id === item.assessmentId) {
               APP.assessmentRunner.submitted = true;
               APP.assessmentRunner.active = false;
