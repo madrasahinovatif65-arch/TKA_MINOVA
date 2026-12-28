@@ -954,30 +954,10 @@
 
     async function handleLogout() {
       const performLogout = async () => {
-        if (typeof stopAdminLivePolling === 'function') stopAdminLivePolling();
-        if (typeof leaveLiveRunner === 'function' && APP.liveRunner?.active) leaveLiveRunner();
-        if (typeof clearRunnerTimers === 'function') clearRunnerTimers();
-
-        try { await ApiClient.logout(); } catch { /* tetap bersihkan UI */ }
-        APP.role = null;
-        APP.isDirty = false;
-        APP.studentProfile = null;
-        APP.teacherProfile = null;
-        APP.teacherAssessments = [];
-        APP.teacherMaterials = [];
-        APP.studentMaterials = [];
-        stopTeacherLivePolling();
-        APP.teacherLive = null;
-        $('teacher-live-stage').classList.add('hidden');
-        document.querySelectorAll('.material-viewer').forEach((el) => { el.classList.add('hidden'); el.querySelector('iframe').srcdoc = ''; });
-        APP.selectedTeacherAttendanceId = null;
-        $('teacher-attendance-detail').innerHTML = '';
-        APP.data = { classes: [], students: [], sessions: [], grades: [], quizzes: [] };
-        APP.selectedClassId = null;
-        APP.selectedSessionId = null;
-        APP.revealedPinIds.clear();
-        switchView('auth');
-        showToast('Anda telah keluar dari sesi.', 'info', 2500);
+        // Jika server tidak terjangkau, cookie sesi masih ada; jangan berpura-pura sudah keluar.
+        try { await ApiClient.logout(); } catch { showToast('Gagal keluar. Periksa koneksi, lalu coba lagi.', 'error'); return; }
+        APP.role = null; APP.isDirty = false; // agar beforeunload tidak menahan muat ulang
+        window.location.replace('/'); // muat ulang penuh: seluruh data di memori ikut terbuang
       };
 
       if (APP.role === 'admin' && APP.isDirty) {
