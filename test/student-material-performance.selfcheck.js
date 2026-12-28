@@ -50,8 +50,10 @@ assert.match(html, /id="student-material-timer-pill" class="timer-pill material-
 assert.match(css, /\.material-viewer-toolbar \.material-access-timer\s*\{[\s\S]*?background:var\(--primary-deep\)/, 'material timer remains legible on the light material toolbar');
 assert.match(html, /class="material-slide-status"[\s\S]*id="student-material-progress"/, 'slide position and prerequisite status share one panel');
 assert.match(css, /material-reading-scrolled \.material-slide-controls/, 'combined status panel hides during downward reading scroll');
-assert.match(css, /material-slide-nav-prev \{ background:rgba\(25,55,110,\.18\); \}/, 'previous navigation uses a subtle translucent blue');
-assert.match(css, /material-slide-nav-next \{ background:rgba\(4,120,87,\.18\); \}/, 'next navigation uses the same transparency in a distinct green');
+assert.match(app, /material-slide-first/ , 'first slide state is exposed for navigation color styling');
+assert.match(app, /material-slide-last/ , 'last slide state is exposed for navigation color styling');
+assert.match(css, /material-slide-nav-prev,[\s\S]*?material-slide-nav-next \{ background:rgba\(4,120,87,\.10\); \}/, 'both navigation buttons are green at ten percent opacity by default');
+assert.match(css, /material-slide-first .material-slide-nav-next,[\s\S]*?material-slide-last .material-slide-nav-prev \{ background:rgba\(255,255,255,\.10\); \}/, 'the inward navigation button is white at either end, with matching ten percent opacity');
 assert.match(css, /background: rgba\(255, 255, 255, \.10\); box-shadow: none;/, 'student status overlay does not obscure the reading content');
 assert.doesNotMatch(css, /material-slide-nav[^}]*background:[^}]*\.94/, 'student navigation is not rendered nearly opaque');
 
