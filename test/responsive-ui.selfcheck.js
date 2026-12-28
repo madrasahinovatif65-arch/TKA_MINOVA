@@ -138,3 +138,10 @@ console.log('self-check passed: student material full-frame viewer, return contr
 
 assert.ok(html.includes('id="student-material-loading"') && app.includes("loading?.classList.remove('hidden')"), 'student material viewer must show an immediate loading state while content is fetched');
 assert.ok(app.includes("frame.classList.remove('hidden')") && app.includes("loading?.classList.add('hidden')"), 'student material loading state must be replaced by the content frame after fetch');
+
+const materialViewerMarkup = html.slice(html.indexOf('id="student-material-viewer"'), html.indexOf('id="student-section-quizzes"'));
+assert.ok(materialViewerMarkup.includes('class="material-slide-stage"') && materialViewerMarkup.includes('data-material-prev') && materialViewerMarkup.includes('data-material-next'), 'student material slide navigation must float over the loaded content stage');
+assert.ok(materialViewerMarkup.includes('aria-label="Slide sebelumnya"') && materialViewerMarkup.includes('aria-label="Slide berikutnya"'), 'floating material navigation controls must have accessible labels');
+assert.ok(baseCss.includes('.material-slide-nav {') && baseCss.includes('backdrop-filter: blur(8px)') && baseCss.includes('top: 50%'), 'material navigation controls must be semi-transparent, blurred, and vertically centered');
+assert.ok(baseCss.includes('@media (max-width: 640px)') && baseCss.includes('width: 38px') && baseCss.includes('right: 7px'), 'floating navigation must be compact and inset on portrait mobile');
+assert.ok(html.includes('class="material-slide-stage"') && (html.match(/class="material-slide-nav material-slide-nav-prev"/g) || []).length === 3, 'student, teacher, and admin material viewers must share floating navigation controls');
