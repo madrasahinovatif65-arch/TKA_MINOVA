@@ -209,7 +209,7 @@ function parseStandard(html) {
   let config;
   try { config = JSON.parse(scripts[0]); }
   catch { return { source: 'standard', status: 'invalid', config: null, errors: ['JSON minova-config tidak valid.'], warnings: [] }; }
-  if (config.content_type === 'MATERIAL' && !Array.isArray(config.material_slides)) config.material_slides = config.stimuli.flatMap((stimulus) => splitMaterialSlides(stimulus.content));
+  if (config.content_type === 'MATERIAL' && !Array.isArray(config.material_slides)) config.material_slides = (Array.isArray(config.stimuli) ? config.stimuli : []).flatMap((stimulus) => splitMaterialSlides(stimulus?.content));
   const errors = validateConfig(config);
   return { source: 'standard', status: errors.length ? 'invalid' : 'valid', config, errors, warnings: [] };
 }
