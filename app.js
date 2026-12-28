@@ -4884,8 +4884,12 @@
       const next = viewer.querySelector('[data-material-next]');
       if (info) info.textContent = [slide.topic, slide.subtopic].filter(Boolean).join(' / ') || slide.title || 'Materi';
       if (count) count.textContent = 'Slide ' + (activeMaterialSlideIndex + 1) + ' dari ' + activeMaterialSlides.length;
-      if (prev) { prev.disabled = activeMaterialSlideIndex === 0; prev.onclick = () => moveMaterialSlide(role, -1); }
-      if (next) { next.disabled = activeMaterialSlideIndex >= activeMaterialSlides.length - 1; next.onclick = () => moveMaterialSlide(role, 1); }
+      const isFirstSlide = activeMaterialSlideIndex === 0;
+      const isLastSlide = activeMaterialSlideIndex >= activeMaterialSlides.length - 1;
+      viewer.classList.toggle('material-slide-first', isFirstSlide);
+      viewer.classList.toggle('material-slide-last', isLastSlide);
+      if (prev) { prev.disabled = isFirstSlide; prev.onclick = () => moveMaterialSlide(role, -1); }
+      if (next) { next.disabled = isLastSlide; next.onclick = () => moveMaterialSlide(role, 1); }
       if (frame) frame.srcdoc = materialSlideDocument(slide);
     }
     function moveMaterialSlide(role, delta) {
@@ -4903,15 +4907,20 @@
       const frame = viewer.querySelector('iframe');
       if (isStudent && frame && !frame._materialScrollLoadListener) {
         frame._materialScrollLoadListener = () => {
-          const readingWindow = frame.contentWindow;
-          if (!readingWindow) return;
-          let lastY = readingWindow.scrollY || 0;
-          readingWindow.addEventListener('scroll', () => {
-            const currentY = readingWindow.scrollY || 0;
+          const readingDocument = frame.contentDocument;
+          if (!readingDocument) return;
+          const getScrollY = () => Math.max(
+            readingDocument.scrollingElement?.scrollTop || 0,
+            readingDocument.documentElement?.scrollTop || 0,
+            readingDocument.body?.scrollTop || 0
+          );
+          let lastY = getScrollY();
+          readingDocument.addEventListener('scroll', () => {
+            const currentY = getScrollY();
             if (currentY < 12) viewer.classList.remove('material-reading-scrolled');
-            else if (Math.abs(currentY - lastY) > 6) viewer.classList.toggle('material-reading-scrolled', currentY > lastY);
+            else if (Math.abs(currentY - lastY) > 2) viewer.classList.toggle('material-reading-scrolled', currentY > lastY);
             lastY = currentY;
-          }, { passive: true });
+          }, { capture: true, passive: true });
         };
         frame.addEventListener('load', frame._materialScrollLoadListener);
       }

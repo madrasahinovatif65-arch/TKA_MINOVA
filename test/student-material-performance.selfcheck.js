@@ -39,7 +39,7 @@ assert.match(app, /student-material-timer-pill/, 'student material viewer has a 
 assert.match(app, /formatTimer\(elapsed \* 1000\)/, 'material access time uses the same timer formatter as the exam runner');
 assert.match(app, /timerPill\.classList\.toggle\('danger', !completed && remaining <= 60\)/, 'material timer uses the exam warning threshold near completion');
 assert.match(app, /timerText\.textContent = completed \? 'TERPENUHI'/, 'material timer clearly marks completed access requirements');
-assert.match(app, /_materialScrollLoadListener/, 'parent observes scroll on the sandboxed student material document');
+assert.match(app, /readingDocument\.addEventListener\('scroll',[\s\S]*?\{ capture: true, passive: true \}\)/, 'parent captures scroll events from the student material document');
 assert.match(app, /material-reading-scrolled/, 'student reading status can hide while scrolling down');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const studentMaterialIframe = html.match(/<iframe\b(?=[^>]*title="Isi materi")[^>]*>/)?.[0] || '';
@@ -50,6 +50,11 @@ assert.match(html, /id="student-material-timer-pill" class="timer-pill material-
 assert.match(css, /\.material-viewer-toolbar \.material-access-timer\s*\{[\s\S]*?background:var\(--primary-deep\)/, 'material timer remains legible on the light material toolbar');
 assert.match(html, /class="material-slide-status"[\s\S]*id="student-material-progress"/, 'slide position and prerequisite status share one panel');
 assert.match(css, /material-reading-scrolled \.material-slide-controls/, 'combined status panel hides during downward reading scroll');
-assert.match(css, /background:\s*rgba\(15,\s*35,\s*30,\s*\.94\)/, 'student floating navigation uses near-opaque contrast for readability');
+assert.match(app, /material-slide-first/ , 'first slide state is exposed for navigation color styling');
+assert.match(app, /material-slide-last/ , 'last slide state is exposed for navigation color styling');
+assert.match(css, /material-slide-nav-prev,[\s\S]*?material-slide-nav-next \{ background:rgba\(4,120,87,\.10\); \}/, 'both navigation buttons are green at ten percent opacity by default');
+assert.match(css, /material-slide-first .material-slide-nav-next,[\s\S]*?material-slide-last .material-slide-nav-prev \{ background:rgba\(255,255,255,\.10\); \}/, 'the inward navigation button is white at either end, with matching ten percent opacity');
+assert.match(css, /background: rgba\(255, 255, 255, \.10\); box-shadow: none;/, 'student status overlay does not obscure the reading content');
+assert.doesNotMatch(css, /material-slide-nav[^}]*background:[^}]*\.94/, 'student navigation is not rendered nearly opaque');
 
 console.log('self-check passed: student material prefetch, cache, iframe loading, access timer, and access boundaries');
