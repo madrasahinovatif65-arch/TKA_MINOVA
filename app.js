@@ -391,7 +391,7 @@
 
       // --- Pemeriksaan Asesmen HTML (khusus admin) ---
       inspectHtmlAssessment(html, durationMinutes) { return this.request('/assessment/inspect', { method: 'POST', body: { html, durationMinutes } }); },
-      importHtmlAssessment(html, classId, reviewed, durationMinutes) { return this.request('/assessments/import', { method: 'POST', body: { html, classId, reviewed, durationMinutes } }); },
+      importHtmlAssessment(html, classId, reviewed, durationMinutes, minimumAccessMinutes) { return this.request('/assessments/import', { method: 'POST', body: { html, classId, reviewed, durationMinutes, minimumAccessMinutes } }); },
       updateAssessment(id, payload) { return this.request(`/assessments/${encodeURIComponent(id)}`, { method: 'PATCH', body: payload }); },
       createAssessment(config, classId, reviewed) { return this.request('/assessments', { method: 'POST', body: { config, classId, reviewed } }); },
       listHtmlAssessments() { return this.request('/assessments'); },
@@ -457,6 +457,8 @@
       createLiveSession(payload) { return this.request('/sessions', { method: 'POST', body: payload }); },
       getLiveSession(code) { return this.request(`/join/${encodeURIComponent(code)}`); },
       getStudentMaterials() { return this.request('/student/materials'); },
+      startStudentMaterial(id) { return this.request('/student/material/' + encodeURIComponent(id) + '/start', { method: 'POST', body: {} }); },
+      heartbeatStudentMaterial(id) { return this.request('/student/material/' + encodeURIComponent(id) + '/heartbeat', { method: 'POST', body: {} }); },
       getMaterial(id) {
         const key = String(id || '');
         const cached = getCachedMaterial(key);
@@ -2534,6 +2536,7 @@
     function applyImportType(contentType) {
       const material = contentType === 'MATERIAL';
       $('assessment-import-duration-group').classList.toggle('hidden', material);
+      $('assessment-import-minimum-access-group').classList.toggle('hidden', !material);
       $('assessment-import-summary-duration').parentElement.classList.toggle('hidden', material);
       $('assessment-import-summary-questions').parentElement.classList.toggle('hidden', material);
       $('btn-preview-assessment-runner').classList.toggle('hidden', material);
@@ -2544,6 +2547,7 @@
     function clearImportInspection() {
       APP.adminHtmlAssessmentPreview = null;
       $('assessment-import-duration').value = '';
+      $('assessment-import-minimum-access').value = '0';
       $('btn-preview-assessment-runner').disabled = true;
       $('btn-preview-assessment-student').disabled = true;
       resetAssessmentImportSummary();
@@ -2608,7 +2612,7 @@
           const klass = APP.data.classes.find((item) => String(item.id) === String(classId));
           output.textContent = 'Mengimpor ke kelas ' + (klass?.name || classId) + ' (' + (index + 1) + '/' + classIds.length + ')...';
           try {
-            const response = await ApiClient.importHtmlAssessment(html, classId, true, $('assessment-import-duration').value);
+            const response = await ApiClient.importHtmlAssessment(html, classId, true, $('assessment-import-duration').value, APP.adminHtmlAssessmentPreview?.content_type === 'MATERIAL' ? $('assessment-import-minimum-access').value : 0);
             successes.push({ item: response.assessment || {}, className: klass?.name || classId });
           } catch (err) {
             const inspection = err.payload?.inspection;
@@ -3345,9 +3349,10 @@
         const typeLabel = item.contentType === 'EXAM' ? 'Ujian' : 'Latihan';
         const needsToken = item.contentType === 'EXAM' && !started;
         const tokenUnavailable = needsToken && !item.accessTokenActive;
-        const statusLabel = done ? 'Selesai' : expired ? 'Waktu Habis' : started ? 'Sedang Dikerjakan' : tokenUnavailable ? 'Menunggu Token Guru' : needsToken ? 'Token Try Out Aktif' : typeLabel;
+        const locked = Boolean(item.locked);
+        const statusLabel = locked ? 'Materi Prasyarat Belum Selesai' : done ? 'Selesai' : expired ? 'Waktu Habis' : started ? 'Sedang Dikerjakan' : tokenUnavailable ? 'Menunggu Token Guru' : needsToken ? 'Token Try Out Aktif' : typeLabel;
         const statusClass = done ? 'badge-success' : expired || tokenUnavailable ? 'badge-warning' : started ? 'badge-info' : 'badge-gold';
-        const buttonLabel = done ? 'Sudah Dikumpulkan' : expired ? 'Waktu Habis' : started ? 'Lanjutkan Asesmen' : tokenUnavailable ? 'Token Belum Dibuka' : needsToken ? 'Masukkan Token' : 'Mulai Latihan';
+        const buttonLabel = locked ? 'Selesaikan Materi Dahulu' : done ? 'Sudah Dikumpulkan' : expired ? 'Waktu Habis' : started ? 'Lanjutkan Asesmen' : tokenUnavailable ? 'Token Belum Dibuka' : needsToken ? 'Masukkan Token' : 'Mulai Latihan';
         return `
           <article class="quiz-card assessment-card">
             <div style="display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap;">
@@ -3361,13 +3366,14 @@
                 <span>${esc(item.durationMinutes || 30)} menit</span>
               </div>
             </div>
+            ${locked ? `<div class="alert alert-info" style="margin:0;">Materi yang harus diselesaikan: ${esc((item.missingPrerequisites || []).map((entry) => entry.title).join(', '))}</div>` : ''}
             ${done && item.result ? `<div class="alert alert-success" style="margin:0;">Nilai: <strong>${esc(item.result.score ?? '—')}</strong>${scoreHistory(item.history) ? `<br>${esc(scoreHistory(item.history))}` : ''}</div>` : ''}
             <div class="quiz-card-actions">
               ${done && item.contentType === 'PRACTICE' ? `
               <button class="btn btn-primary btn-sm" data-start-student-assessment="${esc(item.id)}">Ulangi Latihan</button>
               <button class="btn btn-soft btn-sm" data-review-student-assessment="${esc(item.id)}">Lihat Kunci</button>` : `
               <button class="btn ${done || expired ? 'btn-outline' : 'btn-primary'} btn-sm btn-full"
-                data-start-student-assessment="${esc(item.id)}" ${(done || expired || tokenUnavailable) ? 'disabled' : ''}>
+                data-start-student-assessment="${esc(item.id)}" ${(done || expired || tokenUnavailable || locked) ? 'disabled' : ''}>
                 ${buttonLabel}
               </button>`}
             </div>
@@ -4423,7 +4429,14 @@
       $('form-assessment-edit').dataset.id = id;
       $('assessment-edit-title').value = item.title || '';
       $('assessment-edit-duration').value = item.durationMinutes || '';
+      $('assessment-edit-minimum-access').value = String(item.minimumAccessMinutes || 0);
+      $('assessment-edit-minimum-access-group').classList.toggle('hidden', !material);
       $('assessment-edit-duration').required = !material;
+      const prereqWrap = $('assessment-edit-prerequisites');
+      const selectedPrereqs = new Set(item.prerequisiteMaterialIds || []);
+      const eligible = (APP.adminAssessments || []).filter((entry) => entry.contentType === 'MATERIAL' && entry.status === 'published' && entry.classId === item.classId && entry.subject === item.subject);
+      prereqWrap.innerHTML = eligible.length ? eligible.map((entry) => '<label class="check-label" style="display:flex;gap:8px;margin:6px 0;"><input type="checkbox" value="' + esc(entry.id) + '" ' + (selectedPrereqs.has(entry.id) ? 'checked' : '') + '><span>' + esc(entry.title) + '</span></label>').join('') : '<div class="form-hint">Belum ada materi terbit pada kelas dan mata pelajaran ini.</div>';
+      $('assessment-edit-prerequisites-group').classList.toggle('hidden', material);
       $('assessment-edit-duration-group').classList.toggle('hidden', material);
       $('assessment-edit-hint').textContent = item.contentType === 'EXAM'
         ? 'Durasi Ujian terkunci begitu ada murid yang mengerjakan.'
@@ -4438,6 +4451,8 @@
       try {
         await ApiClient.updateAssessment(form.dataset.id, {
           title: $('assessment-edit-title').value, durationMinutes: $('assessment-edit-duration').value,
+          minimumAccessMinutes: $('assessment-edit-minimum-access').value,
+          prerequisiteMaterialIds: Array.from($('assessment-edit-prerequisites').querySelectorAll('input[type="checkbox"]:checked')).map((input) => input.value),
         });
         closeModal('modal-assessment-edit');
         showToast('Perubahan disimpan.', 'success');
@@ -4799,7 +4814,17 @@
     }
 
     let studentMaterialOpenRequest = 0;
+    let studentMaterialHeartbeatTimer = null;
+    let activeStudentMaterialId = null;
+    let studentMaterialHeartbeatPending = false;
+    function stopStudentMaterialHeartbeat() {
+      if (studentMaterialHeartbeatTimer) clearInterval(studentMaterialHeartbeatTimer);
+      studentMaterialHeartbeatTimer = null;
+      activeStudentMaterialId = null;
+      studentMaterialHeartbeatPending = false;
+    }
     function closeStudentMaterial() {
+      stopStudentMaterialHeartbeat();
       studentMaterialOpenRequest += 1;
       const viewer = $('student-material-viewer');
       if (!viewer) return;
@@ -4830,6 +4855,23 @@
         $('btn-close-student-material')?.focus();
       }
       try {
+        if (isStudent) {
+          stopStudentMaterialHeartbeat();
+          const progress = await ApiClient.startStudentMaterial(id);
+          activeStudentMaterialId = id;
+          const progressNode = $('student-material-progress');
+          const updateProgress = (value) => {
+            if (!progressNode) return;
+            const required = Number(value.requiredSeconds) || 0, elapsed = Number(value.accumulatedSeconds) || 0;
+            progressNode.textContent = required === 0 ? 'Tidak ada durasi minimum.' : value.completed ? 'Materi selesai dipelajari. Prasyarat sudah terpenuhi.' : 'Waktu akses: ' + Math.floor(elapsed / 60) + ' dari ' + Math.ceil(required / 60) + ' menit.';
+          };
+          updateProgress(progress);
+          studentMaterialHeartbeatTimer = setInterval(async () => {
+            if (studentMaterialHeartbeatPending || activeStudentMaterialId !== id || document.visibilityState !== 'visible' || $('student-material-viewer')?.classList.contains('hidden')) return;
+            studentMaterialHeartbeatPending = true;
+            try { updateProgress(await ApiClient.heartbeatStudentMaterial(id)); } catch (error) { console.warn('Gagal mencatat waktu akses materi', error); } finally { studentMaterialHeartbeatPending = false; }
+          }, 10000);
+        }
         const material = await ApiClient.getMaterial(id);
         if (isStudent && requestId !== studentMaterialOpenRequest) return;
         viewer.querySelector('.card-title').textContent = material.title;
@@ -4878,6 +4920,7 @@
     async function createTeacherMaterial(e) {
       e.preventDefault();
       const [classId, subject] = $('material-class').value.split('|');
+      const minimumAccessMinutes = $('material-minimum-access').value;
       const text = $('material-text').value.trim();
       const file = $('material-file').files[0];
       if (!text && !file) { showToast('Isi materi atau pilih file HTML.', 'warning'); return; }
@@ -4885,7 +4928,7 @@
       setButtonLoading(button, true, 'Menyimpan...');
       try {
         const html = await buildMaterialHtml(subject, $('material-title').value.trim(), text, file);
-        await ApiClient.importHtmlAssessment(html, classId, true);
+        await ApiClient.importHtmlAssessment(html, classId, true, '', minimumAccessMinutes);
         e.target.reset();
         await loadTeacherPortal();
         showToast('Materi tersimpan sebagai draf. Tekan Terbitkan agar murid bisa membacanya.', 'success');
