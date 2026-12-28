@@ -4109,6 +4109,26 @@
         tx.onerror = () => reject(tx.error || new Error('Gagal menghapus antrean.'));
       });
     }
+    async function syncPendingLiveRecoveries() {
+      if (!navigator.onLine) return;
+      let pending = [];
+      try { pending = await listAttemptRecoveries('live'); } catch { return; }
+      for (const item of pending) {
+        try {
+          await ApiClient.submitLiveAttempt(item.code, { name: item.name, answer: item.answer, submissionId: item.submissionId });
+          await deleteAttemptRecovery(item.submissionId);
+          if (APP.liveRunner?.code === item.code) {
+            APP.liveRunner.submitted = true;
+            if (APP.liveRunner.timerInterval) clearInterval(APP.liveRunner.timerInterval);
+            $('live-frame-wrap')?.classList.add('hidden');
+            $('live-done-wrap')?.classList.remove('hidden');
+            $('live-done-title').textContent = 'Jawaban berhasil disinkronkan';
+            $('live-session-iframe').srcdoc = '';
+          }
+          showToast('Jawaban Live Session berhasil disinkronkan.', 'success');
+        } catch { break; }
+      }
+    }
     let attemptRecoverySyncPromise = null;
     async function syncPendingAttemptRecoveries() {
       const studentId = APP.studentProfile?.studentId;
@@ -4412,9 +4432,14 @@
       if (!r?.active || r.submitted) return;
       const btn = $('btn-live-submit');
       setButtonLoading(btn, true, 'Mengirim...');
+      const submissionId = r.pendingSubmissionId || uid('live');
+      r.pendingSubmissionId = submissionId;
+      const payload = { completed: true, submittedAt: new Date().toISOString(), result: r.lastResult ?? r.sheet ?? null };
+      const answer = JSON.stringify(payload).slice(0, 20000);
       try {
-        const payload = { completed: true, submittedAt: new Date().toISOString(), result: r.lastResult ?? r.sheet ?? null };
-        await ApiClient.submitLiveAttempt(r.code, { name: r.name, answer: JSON.stringify(payload).slice(0, 20000) });
+        await putAttemptRecovery({ kind: 'live', studentId: 'live', submissionId, code: r.code, name: r.name, answer, capturedAt: Date.now() });
+        await ApiClient.submitLiveAttempt(r.code, { name: r.name, answer, submissionId });
+        await deleteAttemptRecovery(submissionId);
         r.submitted = true;
         clearDraft(liveDraftKey(r.code));
         if (r.timerInterval) { clearInterval(r.timerInterval); r.timerInterval = null; }
@@ -4426,7 +4451,7 @@
         $('live-session-iframe').srcdoc = '';
         showToast(auto ? 'Waktu habis. Jawaban dikirim otomatis.' : 'Jawaban berhasil dikirim.', 'success');
       } catch (err) {
-        showToast(`Gagal mengirim jawaban: ${err.message}`, 'error');
+        showToast('Jawaban Live Session tersimpan di perangkat dan menunggu sinkronisasi saat koneksi kembali.', 'warning', 6500);
       } finally {
         setButtonLoading(btn, false);
       }
@@ -6524,7 +6549,7 @@
       });
       $('btn-live-done-home').addEventListener('click', leaveLiveRunner);
 
-      window.addEventListener('online', () => { syncPendingAttemptRecoveries(); });
+      window.addEventListener('online', () => { syncPendingAttemptRecoveries(); syncPendingLiveRecoveries(); });
 
       // Peringatan sebelum menutup tab jika ada perubahan belum disimpan / kuis aktif
       window.addEventListener('beforeunload', (e) => {
