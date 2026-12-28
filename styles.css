@@ -1283,3 +1283,22 @@ button.selectable-item { width: 100%; text-align: left; font: inherit; }
 .material-slide-actions{display:flex;gap:8px;flex-wrap:wrap}
 .material-slide-actions button:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:640px){.material-slide-controls{align-items:flex-start;flex-direction:column;padding:9px 12px}.material-slide-actions{width:100%}.material-slide-actions button{flex:1}}
+
+
+/* Timer akses materi mengikuti komponen timer Ujian MINOVA. */
+.material-viewer-toolbar { flex-wrap:wrap; }
+.material-viewer-toolbar .card-title { flex:1 1 auto; }
+.material-viewer-toolbar .material-access-timer {
+  flex:0 0 auto;
+  background:var(--primary-deep);
+  border-color:rgba(252,211,77,.85);
+  color:#fff;
+}
+.material-viewer-toolbar .material-access-timer.is-complete {
+  background:#047857;
+  border-color:#6ee7b7;
+  animation:none;
+}
+@media(max-width:640px) {
+  .material-viewer-toolbar .material-access-timer { padding:6px 10px; font-size:14px; }
+}
