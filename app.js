@@ -4884,8 +4884,12 @@
       const next = viewer.querySelector('[data-material-next]');
       if (info) info.textContent = [slide.topic, slide.subtopic].filter(Boolean).join(' / ') || slide.title || 'Materi';
       if (count) count.textContent = 'Slide ' + (activeMaterialSlideIndex + 1) + ' dari ' + activeMaterialSlides.length;
-      if (prev) { prev.disabled = activeMaterialSlideIndex === 0; prev.onclick = () => moveMaterialSlide(role, -1); }
-      if (next) { next.disabled = activeMaterialSlideIndex >= activeMaterialSlides.length - 1; next.onclick = () => moveMaterialSlide(role, 1); }
+      const isFirstSlide = activeMaterialSlideIndex === 0;
+      const isLastSlide = activeMaterialSlideIndex >= activeMaterialSlides.length - 1;
+      viewer.classList.toggle('material-slide-first', isFirstSlide);
+      viewer.classList.toggle('material-slide-last', isLastSlide);
+      if (prev) { prev.disabled = isFirstSlide; prev.onclick = () => moveMaterialSlide(role, -1); }
+      if (next) { next.disabled = isLastSlide; next.onclick = () => moveMaterialSlide(role, 1); }
       if (frame) frame.srcdoc = materialSlideDocument(slide);
     }
     function moveMaterialSlide(role, delta) {
