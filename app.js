@@ -4870,7 +4870,6 @@
     function materialSlideDocument(slide) {
       return '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
         + '<style>html,body{min-height:100%;}body{font-family:system-ui,sans-serif;line-height:1.65;margin:clamp(16px,4vw,42px);overflow-wrap:anywhere;color:#172b25}img,video,svg{max-width:100%;height:auto}table{max-width:100%}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>'
-        + '<script>(()=>{let lastY=0;let queued=false;const send=direction=>parent.postMessage({type:"minova-material-scroll",direction},"*");addEventListener("scroll",()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{const y=scrollY||document.documentElement.scrollTop||0;const delta=y-lastY;if(y<12)send("up");else if(Math.abs(delta)>6)send(delta>0?"down":"up");lastY=y;queued=false;});},{passive:true});})();<\\/script>'
         + String(slide && slide.content || '');
     }
     function renderMaterialSlide(role) {
@@ -4902,12 +4901,19 @@
       const isStudent = role === 'student';
       const loading = isStudent ? $('student-material-loading') : null;
       const frame = viewer.querySelector('iframe');
-      if (isStudent && frame && !frame._materialScrollListener) {
-        frame._materialScrollListener = (event) => {
-          if (event.source !== frame.contentWindow || event.data?.type !== 'minova-material-scroll') return;
-          viewer.classList.toggle('material-reading-scrolled', event.data.direction === 'down');
+      if (isStudent && frame && !frame._materialScrollLoadListener) {
+        frame._materialScrollLoadListener = () => {
+          const readingWindow = frame.contentWindow;
+          if (!readingWindow) return;
+          let lastY = readingWindow.scrollY || 0;
+          readingWindow.addEventListener('scroll', () => {
+            const currentY = readingWindow.scrollY || 0;
+            if (currentY < 12) viewer.classList.remove('material-reading-scrolled');
+            else if (Math.abs(currentY - lastY) > 6) viewer.classList.toggle('material-reading-scrolled', currentY > lastY);
+            lastY = currentY;
+          }, { passive: true });
         };
-        window.addEventListener('message', frame._materialScrollListener);
+        frame.addEventListener('load', frame._materialScrollLoadListener);
       }
       if (isStudent) {
         viewer.classList.remove('hidden');
