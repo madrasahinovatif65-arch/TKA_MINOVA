@@ -1157,7 +1157,7 @@ async function handler(req, res) {
       }
       if (!allowed) return reply(res, 404, { error: 'Materi tidak tersedia.' });
       // Konten mentah: klien wajib menampilkannya di iframe sandbox tanpa skrip.
-      return reply(res, 200, { id: record.id, title: record.title, subject: record.subject, blocks: record.config.stimuli.map((s) => s.content) });
+      return reply(res, 200, { id: record.id, title: record.title, subject: record.subject, slides: Array.isArray(record.config.material_slides) && record.config.material_slides.length ? record.config.material_slides : record.config.stimuli.map((s, index) => ({ id: 'SLIDE-' + (index + 1), title: 'Materi ' + (index + 1), topic: 'Materi', subtopic: '', content: s.content })) });
     }
 
     if (pathname === '/api/student/assessments') {
