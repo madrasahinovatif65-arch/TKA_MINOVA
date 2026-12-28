@@ -963,6 +963,18 @@ async function handler(req, res) {
       const teacher = me.role === 'teacher' ? await db.get(teacherPath(me.teacherId)) : null;
       if (me.role === 'teacher' && (!teacher || teacher.active === false)) return reply(res, 401, { error: 'Akun guru tidak aktif.' });
       const parsed = withDuration(htmlAssessment.parseHtml(body.html), body.durationMinutes);
+      if (parsed.config?.content_type === 'MATERIAL' && body.materialSlides !== undefined) {
+        const slides = body.materialSlides;
+        if (!Array.isArray(slides) || !slides.length || slides.length > 100 ||
+            slides.some((slide) => !slide || typeof slide.title !== 'string' || typeof slide.content !== 'string' || !slide.content.trim() || slide.content.length > 100000)) {
+          return reply(res, 400, { error: 'Susunan slide materi tidak valid.' });
+        }
+        parsed.config.material_slides = slides.map((slide, index) => ({
+          id: 'SLIDE-' + (index + 1), title: String(slide.title).slice(0, 160),
+          topic: String(slide.topic || '').slice(0, 160), subtopic: String(slide.subtopic || '').slice(0, 160),
+          content: slide.content,
+        }));
+      }
       if (!parsed.config || parsed.errors?.length) {
         return reply(res, 422, { error: 'Struktur asesmen belum layak diimpor.', inspection: parsed });
       }
