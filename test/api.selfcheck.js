@@ -247,6 +247,12 @@ async function call(path, { method = 'GET', body, as } = {}) {
   const disabledToken = await call(tokenRoute, { method: 'POST', body: { active: false }, as: 'admin' });
   assert.strictEqual(disabledToken.status, 200);
   assert.strictEqual(disabledToken.data.accessToken.active, false, 'admin can deactivate the class token');
+  // Anti-cheat: keluar halaman Ujian dicatat per murid dan terlihat di hasil.
+  assert.strictEqual((await call(`/api/student/assessment/${assessmentId}/leave`, { method: 'POST', body: {}, as: 'cici' })).status, 404);
+  assert.strictEqual((await call(`/api/student/assessment/${assessmentId}/leave`, { method: 'POST', body: {}, as: 'ani' })).data.recorded, true);
+  await call(`/api/student/assessment/${assessmentId}/leave`, { method: 'POST', body: {}, as: 'ani' });
+  const leaveResults = await call(`/api/assessments/${assessmentId}/results`, { as: 'admin' });
+  assert.deepStrictEqual(leaveResults.data.analysis.participants.map((p) => p.leaveCount).filter(Boolean), [2]);
   const aniResumeAfterDisable = await call(`/api/student/assessment/${assessmentId}/start`, { method: 'POST', body: {}, as: 'ani' });
   assert.strictEqual(aniResumeAfterDisable.status, 200, 'students with an authorized attempt can resume after token rotation/deactivation');
   assert.strictEqual(aniResumeAfterDisable.data.deadline, aniAssessmentStart.data.deadline);

@@ -47,3 +47,25 @@ assert.equal(mcq.correctCount, 1);
 assert.equal(mcq.facilityIndex, 50);
 assert.equal(analyzeAssessment(tagged, []).questions[0].optionStats[0].percentage, null);
 console.log('self-check passed: assessment server-side grading (MCQ, MCMA, CATEGORY)');
+
+{
+  const { shuffleForStudent } = require('../api/_assessment-runtime.js');
+  const opts = (...t) => t.map((text, i) => ({ id: 'o' + i, text }));
+  const exam = { questions: [
+    ...[1, 2, 3, 4].map((n) => ({ id: 'q' + n, options: opts('satu', 'dua', 'tiga', 'empat') })),
+    ...[5, 6, 7].map((n) => ({ id: 'q' + n, structure: 'GROUP', stimulus_id: 's1', options: opts('x', 'y', 'semua benar') })),
+  ] };
+  const orders = new Set();
+  for (let i = 0; i < 20; i++) {
+    const a = shuffleForStudent(exam, 'murid' + i);
+    require('node:assert').deepStrictEqual(a, shuffleForStudent(exam, 'murid' + i), 'urutan tetap sama setelah muat ulang');
+    const ids = a.questions.map((q) => q.id);
+    require('node:assert').deepStrictEqual([...ids].sort(), exam.questions.map((q) => q.id));
+    const group = ids.map((id, at) => (['q5', 'q6', 'q7'].includes(id) ? at : -1)).filter((at) => at >= 0);
+    require('node:assert').strictEqual(group[2] - group[0], 2, 'soal satu stimulus tetap berurutan');
+    a.questions.filter((q) => q.structure === 'GROUP').forEach((q) => require('node:assert').strictEqual(q.options[2].text, 'semua benar'));
+    orders.add(ids.join() + a.questions.map((q) => q.options.map((o) => o.id).join()).join('|'));
+  }
+  require('node:assert').ok(orders.size > 10, 'urutan berbeda antar murid');
+  console.log('self-check passed: exam shuffle');
+}

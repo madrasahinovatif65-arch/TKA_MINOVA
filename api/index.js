@@ -144,6 +144,7 @@ const nextAuthVersion = () => crypto.randomUUID();
 const assessmentStudentKey = (assessmentId, studentId) => crypto.createHash('sha256').update(`${assessmentId}:${studentId}`).digest('hex');
 const assessmentAttemptPath = (assessmentId, studentId) => `assessmentAttempts/${assessmentStudentKey(assessmentId, studentId)}`;
 const assessmentStartPath = (assessmentId, studentId) => `assessmentStarts/${assessmentStudentKey(assessmentId, studentId)}`;
+const assessmentLeavePath = (assessmentId, studentId) => `assessmentLeaves/${assessmentStudentKey(assessmentId, studentId)}`;
 // Waktu mulai hanya berlaku untuk putaran yang belum dikumpulkan.
 const isOpenRound = (start, rounds) => Boolean(start?.deadline && (start.round || 1) === rounds + 1);
 const quizStartPath = (classId, quizId, studentId) => `quizStarts/${classId}/${quizId}/${studentId}`;
@@ -1264,6 +1265,23 @@ async function handler(req, res) {
       return reply(res, 200, { started: true, startedAt: start.startedAt, deadline: start.deadline });
     }
 
+    // Catatan anti-cheat: berapa kali murid meninggalkan halaman Ujian.
+    const studentLeave = pathname.match(/^\/api\/student\/assessment\/(asm_[A-Za-z0-9-]{1,80})\/leave$/);
+    if (studentLeave) {
+      if (!me || me.role !== 'student') return reply(res, 403, { error: 'Hanya murid.' });
+      if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
+      const record = await db.get(assessmentPath(studentLeave[1]));
+      if (!record || record.status !== 'published' || record.classId !== me.classId || record.contentType !== 'EXAM') {
+        return reply(res, 404, { error: 'Asesmen tidak tersedia.' });
+      }
+      const [start, attempt] = await Promise.all([db.get(assessmentStartPath(record.id, me.studentId)), db.get(assessmentAttemptPath(record.id, me.studentId))]);
+      if (attempt || !start?.deadline || Date.now() > start.deadline + 30000) return reply(res, 200, { recorded: false });
+      // shortcut: baca-tulis tidak atomik; cukup untuk satu murid pada satu perangkat.
+      const path = assessmentLeavePath(record.id, me.studentId);
+      await db.set(path, { count: ((await db.get(path))?.count || 0) + 1, lastAt: Date.now() });
+      return reply(res, 200, { recorded: true });
+    }
+
     const studentReview = pathname.match(/^\/api\/student\/assessment\/(asm_[A-Za-z0-9-]{1,80})\/review$/);
     if (studentReview) {
       if (!me || me.role !== 'student') return reply(res, 403, { error: 'Hanya murid.' });
@@ -1308,6 +1326,7 @@ async function handler(req, res) {
       if (req.method === 'GET') {
         if (!existing && start?.deadline && Date.now() > start.deadline + 30000) return reply(res, 410, { error: 'Waktu asesmen ini telah berakhir.' });
         const projection = assessmentRecords.studentProjection(record);
+        if (record.contentType === 'EXAM') projection.assessment = assessmentRuntime.shuffleForStudent(projection.assessment, assessmentStudentKey(record.id, me.studentId));
         return reply(res, 200, { assessment: projection.assessment, submitted: Boolean(existing) && !retrying, result: assessmentRuntime.attemptRounds(existing).at(-1) || null, started: Boolean(start?.deadline), deadline: start?.deadline || null });
       }
       if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
@@ -1359,9 +1378,10 @@ async function handler(req, res) {
       const participants = await mapBatched(klass.students || [], async (student) => {
         const attempt = await db.get(assessmentAttemptPath(record.id, student.id));
         const start = attempt ? null : await db.get(assessmentStartPath(record.id, student.id));
+        const leave = record.contentType === 'EXAM' ? await db.get(assessmentLeavePath(record.id, student.id)) : null;
         return {
           studentId: student.id, name: student.name, number: student.number,
-          startedAt: start?.startedAt || null, attempt,
+          startedAt: start?.startedAt || null, attempt, leaveCount: leave?.count || 0,
         };
       });
       return reply(res, 200, {

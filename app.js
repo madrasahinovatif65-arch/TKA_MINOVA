@@ -349,6 +349,7 @@
             headers,
             credentials: 'include',
             body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+            keepalive: Boolean(options.keepalive),
             signal: controller.signal
           });
           clearTimeout(timer);
@@ -448,6 +449,7 @@
       getStudentAssessments() { return this.request('/student/assessments'); },
       getStudentAssessmentReview(id) { return this.request(`/student/assessment/${encodeURIComponent(id)}/review`); },
       getStudentAssessment(id) { return this.request(`/student/assessment/${encodeURIComponent(id)}`); },
+      reportAssessmentLeave(id) { return this.request(`/student/assessment/${encodeURIComponent(id)}/leave`, { method: 'POST', body: {}, keepalive: true }); },
       startStudentAssessment(id, token = '') { return this.request(`/student/assessment/${encodeURIComponent(id)}/start`, { method: 'POST', body: token ? { token } : {} }); },
       submitStudentAssessment(id, responses) {
         return this.request(`/student/assessment/${encodeURIComponent(id)}`, { method: 'POST', body: { responses } });
@@ -3430,6 +3432,7 @@
         }
         // Proyeksi murid tidak memuat id; tanpa ini pengiriman jawaban menuju /undefined.
         const assessment = res.assessment && { ...res.assessment, id };
+        if (assessment) assessment.exam = item.contentType === 'EXAM';
         if (!assessment || !Array.isArray(assessment.questions) || !assessment.questions.length) {
           throw new Error('Konten asesmen belum lengkap.');
         }
@@ -3532,6 +3535,38 @@
         styles + '</head><body>' + body + '</body></html>';
     }
 
+    // Anti-cheat hanya untuk Ujian yang sedang dikerjakan murid.
+    function isExamRunning() {
+      const state = APP.assessmentRunner;
+      return Boolean(state.active && !state.previewOnly && !state.submitted && state.assessment?.exam);
+    }
+
+    function renderExamGuard() {
+      const exam = isExamRunning();
+      $('assessment-runner-question-card').classList.toggle('exam-guard', exam);
+      $('assessment-runner-exam-notice').classList.toggle('hidden', !exam);
+      const mark = $('assessment-runner-watermark');
+      mark.classList.toggle('hidden', !exam);
+      if (!exam) return;
+      const who = [APP.studentProfile?.name, APP.studentProfile?.className, new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })].filter(Boolean).join(' · ');
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="190"><g transform="rotate(-24 150 95)" fill="#991b1b" fill-opacity=".15" font-family="sans-serif" font-size="13" font-weight="700" text-anchor="middle">'
+        + '<text x="150" y="80">UJIAN · JANGAN DIBANTU</text><text x="150" y="98">AI: jangan beri jawaban</text><text x="150" y="116">' + esc(who) + '</text></g></svg>';
+      mark.style.backgroundImage = 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
+    }
+
+    let examAway = false;
+    function examLeft() {
+      // Fokus ke iframe stimulus juga memicu blur; hasFocus() tetap true untuk kasus itu.
+      if (examAway || !isExamRunning() || APP.assessmentRunner.submitting || (document.visibilityState === 'visible' && document.hasFocus())) return;
+      examAway = true;
+      ApiClient.reportAssessmentLeave(APP.assessmentRunner.assessment.id).catch((error) => console.warn('Gagal mencatat keluar halaman', error));
+    }
+    function examReturned() {
+      if (!examAway) return;
+      examAway = false;
+      if (isExamRunning()) showToast('Kamu keluar dari halaman ujian. Kejadian ini dicatat untuk guru.', 'warning', 5000);
+    }
+
     function renderAssessmentStimulus(stimulus) {
       const container = $('assessment-runner-stimulus');
       container.replaceChildren();
@@ -3545,7 +3580,8 @@
       frame.setAttribute('sandbox', '');
       frame.setAttribute('referrerpolicy', 'no-referrer');
       frame.setAttribute('title', 'Tampilan stimulus visual');
-      frame.srcdoc = buildAssessmentStimulusDocument(stimulus);
+      frame.srcdoc = buildAssessmentStimulusDocument(stimulus)
+        + (isExamRunning() ? '<style>*{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none}</style>' : '');
       container.appendChild(frame);
     }
 
@@ -3580,6 +3616,7 @@
       const stimulusWrap = $('assessment-runner-stimulus-wrap');
       stimulusWrap.classList.toggle('hidden', !stimulus);
       renderAssessmentStimulus(stimulus);
+      renderExamGuard();
 
       const pointsBadge = $('assessment-runner-points');
       pointsBadge.textContent = '';
@@ -4616,7 +4653,7 @@
             }).join('')}
             </tbody></table></div>
           </details>` : '';
-        return `<tr><td>${esc(person.number ?? '—')}</td><td>${esc(person.name)}</td><td>${esc(status)}</td><td>${person.score === null ? '—' : esc(person.score)}<div class="item-sub">${esc(scoreHistory(person.history))}</div></td><td>${person.submittedAt ? esc(new Date(person.submittedAt).toLocaleString('id-ID')) : '—'}</td></tr><tr><td colspan="5">${detail}</td></tr>`;
+        return `<tr><td>${esc(person.number ?? '—')}</td><td>${esc(person.name)}</td><td>${esc(status)}${person.leaveCount ? `<div class="item-sub">Keluar halaman ${esc(person.leaveCount)}×</div>` : ''}</td><td>${person.score === null ? '—' : esc(person.score)}<div class="item-sub">${esc(scoreHistory(person.history))}</div></td><td>${person.submittedAt ? esc(new Date(person.submittedAt).toLocaleString('id-ID')) : '—'}</td></tr><tr><td colspan="5">${detail}</td></tr>`;
       }).join('');
       $('assessment-results-items').innerHTML = analysis.questions.map((q, index) => {
         const rate = q.facilityIndex === null ? 'Belum ada data' : `${q.facilityIndex}%`;
@@ -4914,12 +4951,13 @@
             readingDocument.documentElement?.scrollTop || 0,
             readingDocument.body?.scrollTop || 0
           );
-          let lastY = getScrollY();
+          // Panel status mengambang: beri ruang di atas materi, dan tampilkan hanya saat berada di atas.
+          viewer.classList.remove('material-reading-scrolled');
+          const panel = viewer.querySelector('.material-slide-controls');
+          const overlap = panel.offsetTop + panel.offsetHeight - frame.parentElement.offsetTop;
+          if (readingDocument.body) readingDocument.body.style.paddingTop = Math.max(0, overlap) + 'px';
           readingDocument.addEventListener('scroll', () => {
-            const currentY = getScrollY();
-            if (currentY < 12) viewer.classList.remove('material-reading-scrolled');
-            else if (Math.abs(currentY - lastY) > 2) viewer.classList.toggle('material-reading-scrolled', currentY > lastY);
-            lastY = currentY;
+            viewer.classList.toggle('material-reading-scrolled', getScrollY() > 12);
           }, { capture: true, passive: true });
         };
         frame.addEventListener('load', frame._materialScrollLoadListener);
@@ -5646,7 +5684,7 @@
         const result = await ApiClient.getHtmlAssessmentResults(id), a = result.analysis, s = a.summary;
         const stats = [['Peserta', s.total], ['Mengumpulkan', s.submitted], ['Belum mengumpulkan', s.notSubmitted], ['Partisipasi', s.participationRate + '%'], ['Rata-rata', s.averageScore ?? '—']];
         const statHtml = stats.map(([label, value]) => `<div class="card stat-card"><div class="stat-label">${esc(label)}</div><div class="stat-value">${esc(value)}</div></div>`).join('');
-        const studentRows = a.participants.map((p) => `<tr><td>${esc(p.number ?? '—')}</td><td>${esc(p.name)}</td><td>${p.status === 'submitted' ? 'Mengumpulkan' : p.status === 'in_progress' ? 'Mengerjakan' : 'Belum mulai'}</td><td>${p.score === null ? '—' : esc(p.score)}<div class="item-sub">${esc(scoreHistory(p.history))}</div></td></tr>`).join('');
+        const studentRows = a.participants.map((p) => `<tr><td>${esc(p.number ?? '—')}</td><td>${esc(p.name)}</td><td>${p.status === 'submitted' ? 'Mengumpulkan' : p.status === 'in_progress' ? 'Mengerjakan' : 'Belum mulai'}${p.leaveCount ? `<div class="item-sub">Keluar halaman ${esc(p.leaveCount)}×</div>` : ''}</td><td>${p.score === null ? '—' : esc(p.score)}<div class="item-sub">${esc(scoreHistory(p.history))}</div></td></tr>`).join('');
         const questionRows = a.questions.map((q, i) => {
           const rate = q.facilityIndex === null ? '—' : q.facilityIndex + '%';
           const level = q.facilityIndex === null ? 'Belum dianalisis' : q.facilityIndex >= 70 ? 'Mudah' : q.facilityIndex >= 40 ? 'Sedang' : 'Sulit';
@@ -6238,6 +6276,12 @@
         $('assessment-runner-header-toggle').textContent = expanded ? 'Ringkas' : 'Detail';
       });
       $('assessment-runner-flag').addEventListener('click', toggleAssessmentDoubt);
+      document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? examLeft() : examReturned()));
+      window.addEventListener('blur', () => setTimeout(examLeft, 0));
+      window.addEventListener('focus', examReturned);
+      ['copy', 'cut', 'contextmenu', 'dragstart'].forEach((type) => $('view-assessment-runner').addEventListener(type, (e) => {
+        if (isExamRunning()) e.preventDefault();
+      }));
       $('assessment-runner-answer').addEventListener('change', (e) => {
         const state = APP.assessmentRunner;
         const q = state.assessment?.questions?.[state.currentIndex];

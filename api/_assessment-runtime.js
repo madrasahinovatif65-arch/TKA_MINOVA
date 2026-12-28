@@ -1,5 +1,7 @@
 'use strict';
 
+const crypto = require('node:crypto');
+
 function gradeAssessment(config, input) {
   const responses = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
   const results = {};
@@ -42,6 +44,30 @@ function attemptRounds(attempt) {
   return attempt ? [attempt, ...(attempt.history || [])].map(studentAttempt) : [];
 }
 
+
+// Urutan acak per murid: deterministik (tetap sama setelah muat ulang). Jawaban memakai id, jadi penilaian tidak berubah.
+// Opsi yang merujuk opsi lain ("semua benar", "A dan B") tidak diacak agar maknanya tidak rusak.
+const POSITIONAL_OPTION = /\b(semua|keduanya|di atas)\b|\b[A-E] (dan|atau) [A-E]\b|\b(jawaban|opsi|pilihan) [A-E]\b/i;
+function shuffleForStudent(assessment, seed) {
+  let counter = 0;
+  const random = (max) => crypto.createHash('sha256').update(`${seed}:${counter++}`).digest().readUInt32BE(0) % max;
+  const shuffle = (list) => {
+    const out = [...list];
+    for (let i = out.length - 1; i > 0; i--) { const j = random(i + 1); [out[i], out[j]] = [out[j], out[i]]; }
+    return out;
+  };
+  const blocks = new Map(); // soal dengan stimulus yang sama tetap berurutan
+  for (const question of assessment.questions || []) {
+    const key = question.structure === 'GROUP' ? `stimulus:${question.stimulus_id}` : `question:${question.id}`;
+    blocks.set(key, [...(blocks.get(key) || []), question]);
+  }
+  const questions = shuffle([...blocks.values()]).flatMap(shuffle).map((question) => ({
+    ...question,
+    ...(question.options && !question.options.some((o) => POSITIONAL_OPTION.test(o.text)) ? { options: shuffle(question.options) } : {}),
+    ...(question.statements ? { statements: shuffle(question.statements) } : {}),
+  }));
+  return { ...assessment, questions };
+}
 
 const percentOf = (part, whole) => (whole ? Math.round(part / whole * 1000) / 10 : null);
 
@@ -124,8 +150,8 @@ function analyzeAssessment(config, participants) {
   return {
     summary: { total, submitted, notSubmitted: Math.max(0, total - submitted), participationRate: total ? Math.round(submitted / total * 1000) / 10 : 0, averageScore: average,
       highestScore: scores.length ? Math.max(...scores) : null, lowestScore: scores.length ? Math.min(...scores) : null },
-    participants: (participants || []).map(({ studentId, name, number, startedAt, attempt }) => ({
-      studentId, name, number, status: attempt ? 'submitted' : (startedAt ? 'in_progress' : 'not_started'),
+    participants: (participants || []).map(({ studentId, name, number, startedAt, attempt, leaveCount }) => ({
+      studentId, name, number, leaveCount: leaveCount || 0, status: attempt ? 'submitted' : (startedAt ? 'in_progress' : 'not_started'),
       startedAt: startedAt || null,
       submittedAt: attempt?.submittedAt || null,
       score: attempt?.score ?? null,
@@ -141,4 +167,4 @@ function analyzeAssessment(config, participants) {
   };
 }
 
-module.exports = { gradeAssessment, studentAttempt, attemptRounds, analyzeAssessment };
+module.exports = { gradeAssessment, studentAttempt, attemptRounds, analyzeAssessment, shuffleForStudent };
