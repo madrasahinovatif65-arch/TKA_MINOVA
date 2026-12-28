@@ -785,15 +785,16 @@
        VIEW 4: FULLFRAME TKA MINOVA ASSESSMENT VIEWER
        ========================================================= -->
   <section id="view-assessment-runner" class="hidden assessment-view">
-    <header class="student-header assessment-topbar">
-      <div>
+    <header class="student-header assessment-topbar" id="assessment-runner-topbar">
+      <div class="assessment-top-info">
         <div id="assessment-runner-title" class="assessment-title">Asesmen MINOVA</div>
-        <div id="assessment-runner-meta" class="assessment-meta">Kelas 6</div>
+        <div id="assessment-runner-meta" class="assessment-meta hidden">Kelas 6</div>
       </div>
       <div class="assessment-top-actions">
         <div id="assessment-runner-timer-pill" class="timer-pill">
           <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg></span><span id="assessment-runner-timer">--:--</span>
         </div>
+        <button id="assessment-runner-header-toggle" class="btn btn-outline btn-sm" type="button" aria-expanded="false" aria-controls="assessment-runner-meta">Detail</button>
         <button id="assessment-runner-exit" class="btn btn-outline btn-sm">Keluar</button>
       </div>
     </header>
@@ -802,21 +803,12 @@
         Waktu pengerjaan berakhir. Jawaban sedang dikirim ke server.
       </div>
       <div id="assessment-runner-content" class="assessment-layout">
-        <aside class="card assessment-sidebar">
-          <div class="card-title">Daftar Nomor Soal</div>
-          <div id="assessment-runner-progress" class="card-subtitle">0 dari 0 soal terjawab</div>
-          <div class="progress-track"><div id="assessment-runner-progress-fill" class="progress-fill" style="width:0%;"></div></div>
-          <div id="assessment-runner-nav" class="q-nav-grid assessment-nav" aria-label="Pilih nomor soal"></div>
-          <div class="assessment-runner-legend" aria-label="Keterangan status soal">
-            <span><i class="assessment-legend-dot is-answered"></i>Terjawab</span>
-            <span><i class="assessment-legend-dot is-flagged"></i>Ragu-ragu</span>
-            <span><i class="assessment-legend-dot is-unanswered"></i>Belum dijawab</span>
-          </div>
-          <div class="form-hint" style="margin-top:10px;">Pilih nomor untuk berpindah. Satu layar menampilkan satu soal.</div>
-        </aside>
         <section id="assessment-runner-question-card" class="card assessment-question-card" tabindex="-1">
           <div class="assessment-question-head">
-            <span id="assessment-runner-number" class="badge badge-primary">Soal 1</span>
+            <div class="assessment-question-tools assessment-question-tools-leading">
+              <span id="assessment-runner-number" class="badge badge-primary">Soal 1</span>
+              <button id="assessment-runner-nav-open" class="btn btn-soft btn-sm" type="button" aria-haspopup="dialog" aria-controls="modal-assessment-question-nav">Daftar Soal</button>
+            </div>
             <div class="assessment-question-tools">
               <span id="assessment-runner-status" class="assessment-question-status" role="status" aria-live="polite">Belum dijawab</span>
               <button id="assessment-runner-flag" class="btn btn-outline btn-sm" type="button" aria-pressed="false">Tandai Ragu-ragu</button>
@@ -1458,6 +1450,27 @@
       <div class="modal-foot">
         <button type="button" class="btn btn-outline" data-close-modal="modal-confirm">Batal</button>
         <button type="button" id="btn-confirm-ok" class="btn btn-danger-solid">Ya, Lanjutkan</button>
+      </div>
+    </div>
+  </div>
+  <div id="modal-assessment-question-nav" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="assessment-question-nav-title">
+    <div class="modal-box assessment-question-nav-modal">
+      <div class="modal-head">
+        <div>
+          <h3 id="assessment-question-nav-title">Navigasi Soal</h3>
+          <p id="assessment-runner-progress" class="card-subtitle" style="margin:4px 0 0;">0 dari 0 soal terjawab</p>
+        </div>
+        <button type="button" class="btn-icon" data-close-modal="modal-assessment-question-nav" aria-label="Tutup daftar soal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="progress-track"><div id="assessment-runner-progress-fill" class="progress-fill" style="width:0%;"></div></div>
+        <div id="assessment-runner-nav" class="q-nav-grid assessment-nav assessment-nav-popup" aria-label="Pilih nomor soal"></div>
+        <div class="assessment-runner-legend" aria-label="Keterangan status soal">
+          <span><i class="assessment-legend-dot is-answered"></i>Terjawab</span>
+          <span><i class="assessment-legend-dot is-flagged"></i>Ragu-ragu</span>
+          <span><i class="assessment-legend-dot is-unanswered"></i>Belum dijawab</span>
+        </div>
+        <p class="form-hint" style="margin:12px 0 0;">Pilih nomor untuk langsung berpindah ke soal tersebut.</p>
       </div>
     </div>
   </div>
