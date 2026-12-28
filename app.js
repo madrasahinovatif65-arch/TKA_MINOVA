@@ -3538,6 +3538,8 @@
       const flaggedCount = assessment.questions.filter(assessmentMarkedDoubt).length;
       $('assessment-runner-progress').textContent = `${answered} dari ${assessment.questions.length} soal terjawab · ${flaggedCount} ditandai ragu`;
       $('assessment-runner-progress-fill').style.width = `${Math.round(answered / assessment.questions.length * 100)}%`;
+      $('assessment-runner-nav-open').textContent = `Daftar Soal · ${answered}/${assessment.questions.length}`;
+      $('assessment-runner-nav-open').disabled = state.submitting || state.submitted;
       $('assessment-runner-number').textContent = `Soal ${idx + 1} / ${assessment.questions.length}`;
       $('assessment-runner-prompt').textContent = q.prompt || '';
 
@@ -3644,6 +3646,7 @@
       const target = Number(index);
       if (!state.active || state.submitting || state.submitted || !Number.isInteger(target) || target < 0 || target >= total) return;
       state.currentIndex = target;
+      closeModal('modal-assessment-question-nav');
       renderAssessmentQuestion();
       if (window.matchMedia && window.matchMedia('(max-width: 760px)').matches) {
         $('assessment-runner-question-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -6085,10 +6088,21 @@
       });
 
       // Fullframe HTML assessment viewer (rendered from safe text projection)
+      $('assessment-runner-nav-open').addEventListener('click', () => {
+        if (!APP.assessmentRunner.active || APP.assessmentRunner.submitting || APP.assessmentRunner.submitted) return;
+        openModal('modal-assessment-question-nav');
+      });
       $('assessment-runner-nav').addEventListener('click', (e) => {
         const btn = e.target.closest('[data-assessment-goto]');
         if (!btn) return;
         navigateAssessmentQuestion(btn.dataset.assessmentGoto);
+      });
+      $('assessment-runner-header-toggle').addEventListener('click', () => {
+        const header = $('assessment-runner-topbar');
+        const expanded = header.classList.toggle('is-expanded');
+        $('assessment-runner-meta').classList.toggle('hidden', !expanded);
+        $('assessment-runner-header-toggle').setAttribute('aria-expanded', String(expanded));
+        $('assessment-runner-header-toggle').textContent = expanded ? 'Ringkas' : 'Detail';
       });
       $('assessment-runner-flag').addEventListener('click', toggleAssessmentDoubt);
       $('assessment-runner-answer').addEventListener('change', (e) => {
