@@ -154,6 +154,7 @@ function analyzeAssessment(config, participants) {
       studentId, name, number, leaveCount: leaveCount || 0, status: attempt ? 'submitted' : (startedAt ? 'in_progress' : 'not_started'),
       startedAt: startedAt || null,
       submittedAt: attempt?.submittedAt || null,
+      lateRecovery: Boolean(attempt?.lateRecovery),
       score: attempt?.score ?? null,
       earned: attempt?.earned ?? null,
       maximum: attempt?.maximum ?? null,
