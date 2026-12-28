@@ -12,8 +12,8 @@ assert.match(app, /createObjectStore\('submissions', \{ keyPath: 'submissionId' 
 assert.match(app, /putAttemptRecovery\(\{ submissionId, studentId: APP\.studentProfile\?\.studentId, assessmentId:/, 'assessment answers are persisted before attempting network submission');
 assert.match(app, /window\.addEventListener\('online',[\s\S]*syncPendingAttemptRecoveries\(\); syncPendingLiveRecoveries\(\)/, 'both assessment and Live Session queues retry on reconnection');
 assert.match(app, /recoveryDraft\?\.responses \|\| assessmentDraft\.answers/, 'pending assessment answers are restored when the attempt is reopened');
-assert.match(app, /kind: 'draft', studentId, assessmentId: state\\.assessment\\.id/, 'assessment answers are persisted continuously while the murid works');
-assert.match(app, /item\\.kind === 'draft'[\\s\\S]*Date\\.now\\(\\) <= Number\\(item\\.deadline \\|\\| 0\\) \\+ 30000/, 'expired local drafts are converted into queued submissions after a reload');
+assert.match(app, /kind: 'draft', studentId, assessmentId: state\.assessment\.id/, 'assessment answers are persisted continuously while the murid works');
+assert.match(app, /item\.kind === 'draft'[\s\S]*Date\.now\(\) <= Number\(item\.deadline \|\| 0\) \+ 30000/, 'expired local drafts are converted into queued submissions after a reload');
 assert.match(app, /kind: 'live', studentId: 'live'/, 'Live Session submissions are also persisted locally');
 assert.match(app, /await deleteAttemptRecovery\(submissionId\)/, 'local backup is deleted only after server confirmation');
 assert.match(api, /existing\.submissionId === submissionId \|\| existing\.lastSubmissionId === submissionId/, 'assessment submission retries are idempotent');
