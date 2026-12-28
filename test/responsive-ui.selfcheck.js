@@ -138,3 +138,11 @@ console.log('self-check passed: student material full-frame viewer, return contr
 
 assert.ok(html.includes('id="student-material-loading"') && app.includes("loading?.classList.remove('hidden')"), 'student material viewer must show an immediate loading state while content is fetched');
 assert.ok(app.includes("frame.classList.remove('hidden')") && app.includes("loading?.classList.add('hidden')"), 'student material loading state must be replaced by the content frame after fetch');
+
+
+assert.match(app, /function deferStudentMaterialImages\\(blocks\\)/, 'student material rendering defers image loading and decoding');
+assert.match(app, /loading="lazy"/, 'student material images use native lazy loading');
+assert.match(app, /function waitForStudentMaterialFrame\\(frame, timeoutMs = 2500\\)/, 'student viewer waits briefly for iframe rendering before dismissing the loading state');
+assert.match(app, /await frameReady/, 'student viewer keeps the loading layer until iframe load or the short render fallback');
+assert.match(baseCss, /\\.student-material-loading \\{[^}]*position: absolute/s, 'student loading state overlays the iframe instead of delaying its layout');
+console.log('self-check passed: student material iframe rendering and lazy image loading');

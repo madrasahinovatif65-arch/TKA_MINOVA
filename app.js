@@ -4738,8 +4738,33 @@
       $('student-materials-list')?.focus?.();
     }
 
+    function deferStudentMaterialImages(blocks) {
+      return (Array.isArray(blocks) ? blocks : []).map((block) => String(block).replace(/<img\b([^>]*)>/gi, (tag, attributes) => {
+        let next = attributes;
+        if (!/\bloading\s*=/i.test(next)) next = \` loading="lazy"\${next}\`;
+        if (!/\bdecoding\s*=/i.test(next)) next = \` decoding="async"\${next}\`;
+        return \`<img\${next}>\`;
+      })).join('\n');
+    }
+
+    function waitForStudentMaterialFrame(frame, timeoutMs = 2500) {
+      return new Promise((resolve) => {
+        let settled = false;
+        let timer;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          frame.removeEventListener('load', finish);
+          resolve();
+        };
+        frame.addEventListener('load', finish, { once: true });
+        timer = setTimeout(finish, timeoutMs);
+      });
+    }
+
     async function openMaterial(role, id) {
-      const viewer = $(`${role}-material-viewer`);
+      const viewer = $('\${role}-material-viewer');
       const isStudent = role === 'student';
       const loading = isStudent ? $('student-material-loading') : null;
       const frame = viewer.querySelector('iframe');
@@ -4756,13 +4781,18 @@
       try {
         const material = await ApiClient.getMaterial(id);
         viewer.querySelector('.card-title').textContent = material.title;
-        frame.srcdoc = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-          + '<style>html,body{min-height:100%;}body{font-family:system-ui,sans-serif;line-height:1.6;margin:12px;overflow-wrap:anywhere}img,video,svg{max-width:100%;height:auto}table{max-width:100%;}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>'
-          + material.blocks.join('\\n');
+        const documentStart = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+          + '<style>html,body{min-height:100%;}body{font-family:system-ui,sans-serif;line-height:1.6;margin:12px;overflow-wrap:anywhere}img,video,svg{max-width:100%;height:auto}table{max-width:100%;}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>';
         if (isStudent) {
-          loading?.classList.add('hidden');
+          const status = loading?.querySelector('span:last-child');
+          if (status) status.textContent = 'Menyiapkan tampilan materi...';
+          const frameReady = waitForStudentMaterialFrame(frame);
+          frame.srcdoc = documentStart + deferStudentMaterialImages(material.blocks);
           frame.classList.remove('hidden');
+          await frameReady;
+          loading?.classList.add('hidden');
         } else {
+          frame.srcdoc = documentStart + material.blocks.join('\n');
           viewer.classList.remove('hidden');
           viewer.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }

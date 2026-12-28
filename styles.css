@@ -1168,14 +1168,18 @@
   overflow-wrap: anywhere;
 }
 .student-material-loading {
+  position: absolute;
+  inset: 58px 0 0;
+  z-index: 2;
   display: flex;
-  flex: 1 1 auto;
   align-items: center;
   justify-content: center;
   gap: 12px;
   min-height: 160px;
+  background: #fff;
   color: var(--text-muted);
   font-size: 14px;
+  pointer-events: none;
 }
 .student-material-loading .loading-spinner {
   width: 22px;
@@ -1200,6 +1204,7 @@
   background: #fff;
 }
 @media (max-width: 640px) {
+  .student-material-loading { inset-block-start: 54px; }
   .material-viewer-toolbar { min-height: 54px; padding: 8px 12px; }
   .material-viewer-toolbar .card-title { font-size: 14px; }
 }
