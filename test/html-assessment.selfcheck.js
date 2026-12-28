@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { parseHtml, validateConfig, publicAssessment } = require('../api/_html-assessment.js');
+const { parseHtml, validateConfig, publicAssessment, splitMaterialSlides } = require('../api/_html-assessment.js');
 const assessmentRecords = require('../api/_assessment-record.js');
 const assessmentRuntime = require('../api/_assessment-runtime.js');
 
@@ -279,7 +279,14 @@ assert.equal(material.status, 'needs_review');
 assert.equal(material.config.content_type, 'MATERIAL');
 assert.equal(material.config.stimuli[0].id, 'MAT-READ-1');
 assert.equal(material.config.questions.length, 0);
+assert.equal(material.config.material_slides.length, 1, 'materi tanpa heading H2/H3 tetap menjadi satu slide');
 assert.deepEqual(material.errors, []);
+
+const topicSlides = splitMaterialSlides('<h1>Bab</h1><p>Pembuka</p><h2>Topik A</h2><p>Isi A</p><h3>Subtopik A1</h3><p>Isi A1</p><h2>Topik B</h2><p>Isi B</p>');
+assert.equal(topicSlides.length, 4, 'H2 dan H3 membentuk slide terpisah');
+assert.equal(topicSlides[1].topic, 'Topik A');
+assert.equal(topicSlides[2].subtopic, 'Subtopik A1');
+assert.equal(topicSlides[3].topic, 'Topik B');
 
 const unknown = parseHtml('<html><head><title>Tanpa metadata</title></head><body><p>Materi</p></body></html>');
 assert.equal(unknown.status, 'needs_review');
