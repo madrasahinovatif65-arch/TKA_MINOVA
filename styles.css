@@ -1397,14 +1397,16 @@ button.selectable-item { width: 100%; text-align: left; font: inherit; }
 .student-material-viewer .material-slide-status #student-material-progress { flex:0 1 48%; margin:0; text-align:right; line-height:1.35; }
 .student-material-viewer.material-reading-scrolled .material-slide-controls { opacity:0; visibility:hidden; pointer-events:none; transform:translate(-50%,-14px); }
 .student-material-viewer.material-viewer-fullscreen .material-slide-nav {
-  border:1px solid rgba(255,255,255,.28); box-shadow:none;
+  border:1px solid rgba(255,255,255,.10); box-shadow:none;
   -webkit-backdrop-filter:blur(2px); backdrop-filter:blur(2px);
   opacity:1;
 }
-.student-material-viewer.material-viewer-fullscreen .material-slide-nav-prev { background:rgba(25,55,110,.18); }
-.student-material-viewer.material-viewer-fullscreen .material-slide-nav-next { background:rgba(4,120,87,.18); }
-.student-material-viewer.material-viewer-fullscreen .material-slide-nav-prev:hover:not(:disabled) { background:rgba(25,55,110,.26); }
-.student-material-viewer.material-viewer-fullscreen .material-slide-nav-next:hover:not(:disabled) { background:rgba(4,120,87,.26); }
+.student-material-viewer.material-viewer-fullscreen .material-slide-nav-prev,
+.student-material-viewer.material-viewer-fullscreen .material-slide-nav-next { background:rgba(4,120,87,.10); }
+.student-material-viewer.material-viewer-fullscreen.material-slide-first .material-slide-nav-next,
+.student-material-viewer.material-viewer-fullscreen.material-slide-last .material-slide-nav-prev { background:rgba(255,255,255,.10); }
+.student-material-viewer.material-viewer-fullscreen .material-slide-nav-prev:hover:not(:disabled),
+.student-material-viewer.material-viewer-fullscreen .material-slide-nav-next:hover:not(:disabled) { background-color:inherit; }
 @media(max-width:640px) {
  .student-material-viewer.material-viewer-fullscreen .material-slide-controls { top:60px; width:calc(100% - 92px); padding:5px 7px; }
  .student-material-viewer.material-viewer-fullscreen .material-slide-status { align-items:flex-start; flex-direction:column; gap:3px; }
