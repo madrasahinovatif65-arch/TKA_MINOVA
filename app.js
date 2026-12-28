@@ -4152,10 +4152,13 @@
         for (let item of pending) {
           if (item.kind === 'draft') {
             if (Date.now() <= Number(item.deadline || 0) + 30000) continue;
+            if (pending.some((queued) => queued.kind === 'submission' && queued.draftSubmissionId === item.submissionId)) continue;
             const draftSubmissionId = item.submissionId;
-            item = { ...item, kind: 'submission', submissionId: uid('sub'), capturedAt: item.updatedAt || Date.now() };
-            try { await putAttemptRecovery(item); } catch { break; }
-            item.draftSubmissionId = draftSubmissionId;
+            item = { ...item, kind: 'submission', submissionId: uid('sub'), draftSubmissionId, capturedAt: item.updatedAt || Date.now() };
+            try {
+              await putAttemptRecovery(item);
+              await deleteAttemptRecovery(draftSubmissionId);
+            } catch { break; }
           }
           try {
             const result = await ApiClient.submitStudentAssessment(item.assessmentId, item.responses, item.submissionId, true);
