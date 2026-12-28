@@ -20,6 +20,6 @@ assert.match(api, /existing\.submissionId === submissionId \|\| existing\.lastSu
 assert.match(api, /body\?\.offlineRecovery !== true \|\| Date\.now\(\) > submitStart\.deadline \+ 24 \* 60 \* 60 \* 1000/, 'late offline recovery is explicitly marked and bounded to 24 hours');
 assert.match(api, /submissionId && attempts\.some\(\(item\) => item\.submissionId === submissionId\)/, 'Live Session retries do not create duplicate attempts');
 assert.match(api, /lastSubmissionId: submissionId \|\| null, lateRecovery/, 'assessment recovery metadata is retained for teacher-side result context');
-assert.match(app, /person\\.lateRecovery/, 'teacher result view labels late offline recovery');
+assert.match(app, /person\.lateRecovery/, 'teacher result view labels late offline recovery');
 
 console.log('self-check passed: IndexedDB attempt recovery, retry queue, and idempotent submission');
