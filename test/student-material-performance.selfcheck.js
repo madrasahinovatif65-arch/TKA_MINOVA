@@ -34,4 +34,14 @@ assert.match(materialRoute, /content: s\.content/,
 assert.doesNotMatch(materialRoute, /answerKey|correctAnswer|correctOption|gradingMetadata|scoringMetadata/i,
   'material detail never exposes assessment answer or grading metadata');
 
-console.log('self-check passed: student material prefetch, cache, iframe loading, and access boundaries');
+
+assert.match(app, /student-material-timer-pill/, 'student material viewer has a dedicated access timer pill');
+assert.match(app, /formatTimer\(elapsed \* 1000\)/, 'material access time uses the same timer formatter as the exam runner');
+assert.match(app, /timerPill\.classList\.toggle\('danger', !completed && remaining <= 60\)/, 'material timer uses the exam warning threshold near completion');
+assert.match(app, /timerText\.textContent = completed \? 'TERPENUHI'/, 'material timer clearly marks completed access requirements');
+const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+assert.match(html, /id="student-material-timer-pill" class="timer-pill material-access-timer hidden"/, 'material timer reuses the exam timer pill component');
+assert.match(css, /\.material-viewer-toolbar \.material-access-timer\s*\{[\s\S]*?background:var\(--primary-deep\)/, 'material timer remains legible on the light material toolbar');
+
+console.log('self-check passed: student material prefetch, cache, iframe loading, access timer, and access boundaries');
