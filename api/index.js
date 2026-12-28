@@ -1605,8 +1605,10 @@ async function handler(req, res) {
           && typeof body.answer === 'string' && body.answer.length <= 20000;
         if (!valid) return reply(res, 400, { error: 'Name and answer required' });
         const attempts = await attemptsOf(match[1]);
+        const submissionId = typeof body.submissionId === 'string' && /^[A-Za-z0-9_-]{8,80}$/.test(body.submissionId) ? body.submissionId : '';
+        if (submissionId && attempts.some((item) => item.submissionId === submissionId)) return reply(res, 200, { ok: true, duplicate: true });
         if (attempts.length >= 200) return reply(res, 429, { error: 'Session response limit reached' });
-        const attempt = { id: crypto.randomUUID(), name: body.name.trim(), joinedAt: Date.now(), answer: body.answer };
+        const attempt = { id: crypto.randomUUID(), submissionId: submissionId || null, name: body.name.trim(), joinedAt: Date.now(), answer: body.answer };
         if (hasDb()) await db.set(`${attemptsPath(match[1])}/${attempt.id}`, attempt);
         else await db.set(sessionPath(match[1]), { ...found, attempts: [...attempts, attempt] });
         return reply(res, 201, { ok: true });
