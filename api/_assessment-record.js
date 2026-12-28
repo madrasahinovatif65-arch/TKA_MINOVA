@@ -41,6 +41,8 @@ function adminSummary(record) {
     questionCount: record.questionCount,
     stimulusCount: record.stimulusCount,
     durationMinutes: record.config?.duration_minutes || null,
+    minimumAccessMinutes: Number(record.minimumAccessMinutes) || 0,
+    prerequisiteMaterialIds: Array.isArray(record.prerequisiteMaterialIds) ? record.prerequisiteMaterialIds : [],
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
   };
