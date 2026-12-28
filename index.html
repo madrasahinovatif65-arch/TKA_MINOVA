@@ -482,6 +482,10 @@
           </div>
           <div id="admin-material-viewer" class="card hidden" style="margin-top:16px;">
             <div class="card-title">Materi</div>
+            <div class="material-slide-controls" aria-label="Navigasi slide materi">
+              <div><div data-material-slide-info class="material-slide-topic">Pengantar</div><div data-material-slide-count class="form-hint">Slide 1 dari 1</div></div>
+              <div class="material-slide-actions"><button type="button" class="btn btn-outline btn-sm" data-material-prev disabled>Sebelumnya</button><button type="button" class="btn btn-primary btn-sm" data-material-next>Berikutnya</button></div>
+            </div>
             <iframe title="Isi materi" sandbox="" style="width:100%; height:60vh; border:0;"></iframe>
           </div>
         </div>
@@ -660,7 +664,10 @@
           </div>
           <div id="teacher-materials-grid" class="quiz-grid" style="margin-top:16px;"></div>
           <div id="teacher-materials-empty" class="empty-state hidden">Belum ada materi untuk penugasan Anda.</div>
-          <div id="teacher-material-viewer" class="card material-viewer hidden"><div class="card-title"></div><iframe sandbox="" title="Isi materi"></iframe></div>
+          <div id="teacher-material-viewer" class="card material-viewer hidden"><div class="card-title"></div><div class="material-slide-controls" aria-label="Navigasi slide materi">
+              <div><div data-material-slide-info class="material-slide-topic">Pengantar</div><div data-material-slide-count class="form-hint">Slide 1 dari 1</div></div>
+              <div class="material-slide-actions"><button type="button" class="btn btn-outline btn-sm" data-material-prev disabled>Sebelumnya</button><button type="button" class="btn btn-primary btn-sm" data-material-next>Berikutnya</button></div>
+            </div><iframe sandbox="" title="Isi materi"></iframe></div>
         </section>
         <section id="teacher-section-quizzes" class="role-portal-section hidden">
           <div class="card" style="margin-bottom:16px;">
