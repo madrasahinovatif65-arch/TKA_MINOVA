@@ -295,6 +295,33 @@
     /* =========================================================
        4. API CLIENT PRODUKSI (HTTPONLY COOKIE CREDENTIALS)
        ========================================================= */
+    // Cache materi hanya di memori sesi; tidak memakai localStorage/sessionStorage.
+    const MATERIAL_CACHE_TTL_MS = 120000;
+    const MATERIAL_CACHE_LIMIT = 4;
+    const materialCache = new Map();
+    const materialRequests = new Map();
+    let materialCacheGeneration = 0;
+    function clearMaterialCache() {
+      materialCacheGeneration += 1;
+      materialCache.clear();
+      materialRequests.clear();
+    }
+    function getCachedMaterial(id) {
+      const key = String(id || '');
+      const cached = materialCache.get(key);
+      if (!cached) return null;
+      if (Date.now() - cached.cachedAt > MATERIAL_CACHE_TTL_MS) { materialCache.delete(key); return null; }
+      materialCache.delete(key); materialCache.set(key, cached);
+      return cached.value;
+    }
+    function cacheMaterial(id, value) {
+      const key = String(id || '');
+      if (!key || !value || !Array.isArray(value.blocks)) return;
+      materialCache.delete(key);
+      materialCache.set(key, { value, cachedAt: Date.now() });
+      while (materialCache.size > MATERIAL_CACHE_LIMIT) materialCache.delete(materialCache.keys().next().value);
+    }
+
     const ApiClient = {
       async request(path, options = {}) {
         const url = `${getApiBaseUrl()}${path.startsWith('/') ? path : `/${path}`}`;
@@ -345,7 +372,7 @@
       },
       getMe() { return this.request('/me'); },
       getAdminPinStatus() { return this.request('/admin/pin/status'); },
-      logout() { return this.request('/logout', { method: 'POST' }); },
+      logout() { clearMaterialCache(); return this.request('/logout', { method: 'POST' }); },
       initializeAdminPin(currentCredential, pin) { return this.request('/admin/pin/initialize', { method: 'POST', body: { currentCredential, pin } }); },
       updateAdminPin(currentPin, newPin) { return this.request('/admin/pin', { method: 'POST', body: { currentPin, newPin } }); },
 
@@ -421,7 +448,23 @@
       createLiveSession(payload) { return this.request('/sessions', { method: 'POST', body: payload }); },
       getLiveSession(code) { return this.request(`/join/${encodeURIComponent(code)}`); },
       getStudentMaterials() { return this.request('/student/materials'); },
-      getMaterial(id) { return this.request(`/materials/${encodeURIComponent(id)}`); },
+      getMaterial(id) {
+        const key = String(id || '');
+        const cached = getCachedMaterial(key);
+        if (cached) return Promise.resolve(cached);
+        if (materialRequests.has(key)) return materialRequests.get(key);
+        const generation = materialCacheGeneration;
+        const request = this.request(`/materials/${encodeURIComponent(key)}`)
+          .then((material) => {
+            if (generation === materialCacheGeneration) cacheMaterial(key, material);
+            return material;
+          })
+          .finally(() => { if (materialRequests.get(key) === request) materialRequests.delete(key); });
+        materialRequests.set(key, request);
+        return request;
+      },
+      prefetchMaterial(id) { return this.getMaterial(id).catch(() => null); },
+      clearMaterialCache,
       getLiveAttempts(code) { return this.request(`/join/${encodeURIComponent(code)}/attempts`); },
       submitLiveAttempt(code, payload) {
         return this.request(`/join/${encodeURIComponent(code)}/attempts`, { method: 'POST', body: payload });
@@ -4726,11 +4769,14 @@
       $('student-materials-empty').classList.toggle('hidden', list.length > 0);
     }
 
+    let studentMaterialOpenRequest = 0;
     function closeStudentMaterial() {
+      studentMaterialOpenRequest += 1;
       const viewer = $('student-material-viewer');
       if (!viewer) return;
       const frame = viewer.querySelector('iframe');
-      if (frame) frame.srcdoc = '';
+      if (frame?._studentMaterialLoadTimer) clearTimeout(frame._studentMaterialLoadTimer);
+      if (frame) { frame.onload = null; frame.srcdoc = ''; }
       viewer.classList.add('hidden');
       viewer.classList.remove('material-viewer-fullscreen');
       document.body.classList.remove('student-material-open');
@@ -4739,6 +4785,7 @@
     }
 
     async function openMaterial(role, id) {
+      const requestId = role === 'student' ? ++studentMaterialOpenRequest : 0;
       const viewer = $(`${role}-material-viewer`);
       const isStudent = role === 'student';
       const loading = isStudent ? $('student-material-loading') : null;
@@ -4755,13 +4802,26 @@
       }
       try {
         const material = await ApiClient.getMaterial(id);
+        if (isStudent && requestId !== studentMaterialOpenRequest) return;
         viewer.querySelector('.card-title').textContent = material.title;
+        if (isStudent) {
+          if (frame._studentMaterialLoadTimer) clearTimeout(frame._studentMaterialLoadTimer);
+          frame.onload = () => {
+            if (requestId !== studentMaterialOpenRequest) return;
+            if (frame._studentMaterialLoadTimer) clearTimeout(frame._studentMaterialLoadTimer);
+            frame._studentMaterialLoadTimer = null;
+            loading?.classList.add('hidden');
+          };
+          frame.classList.remove('hidden');
+          frame._studentMaterialLoadTimer = setTimeout(() => {
+            if (requestId === studentMaterialOpenRequest) loading?.classList.add('hidden');
+          }, 10000);
+        }
         frame.srcdoc = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
           + '<style>html,body{min-height:100%;}body{font-family:system-ui,sans-serif;line-height:1.6;margin:12px;overflow-wrap:anywhere}img,video,svg{max-width:100%;height:auto}table{max-width:100%;}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>'
           + material.blocks.join('\\n');
         if (isStudent) {
-          loading?.classList.add('hidden');
-          frame.classList.remove('hidden');
+          // Spinner disembunyikan oleh event load setelah dokumen iframe selesai diproses.
         } else {
           viewer.classList.remove('hidden');
           viewer.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -5741,7 +5801,16 @@
           catch (err) { showToast(err.message, 'error'); }
         }
       });
-      $('student-materials-list').addEventListener('click', (e) => {
+      const studentMaterialList = $('student-materials-list');
+      const prefetchStudentMaterial = (event) => {
+        const open = event.target.closest('[data-material-open]');
+        if (!open || !studentMaterialList.contains(open)) return;
+        ApiClient.prefetchMaterial(open.dataset.materialOpen);
+      };
+      studentMaterialList.addEventListener('pointerover', prefetchStudentMaterial);
+      studentMaterialList.addEventListener('focusin', prefetchStudentMaterial);
+      studentMaterialList.addEventListener('pointerdown', prefetchStudentMaterial);
+      studentMaterialList.addEventListener('click', (e) => {
         const open = e.target.closest('[data-material-open]');
         if (open) openMaterial('student', open.dataset.materialOpen);
       });
