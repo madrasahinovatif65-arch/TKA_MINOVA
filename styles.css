@@ -1276,3 +1276,10 @@ button.selectable-item { width: 100%; text-align: left; font: inherit; }
   background: var(--surface);
 }
 .answer-preview-item p { margin: 6px 0 0; white-space: pre-wrap; }
+
+/* Navigasi materi per topik/subtopik */
+.material-slide-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;border-bottom:1px solid var(--border);background:var(--surface-muted)}
+.material-slide-topic{font-weight:700;color:var(--text);font-size:14px}
+.material-slide-actions{display:flex;gap:8px;flex-wrap:wrap}
+.material-slide-actions button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:640px){.material-slide-controls{align-items:flex-start;flex-direction:column;padding:9px 12px}.material-slide-actions{width:100%}.material-slide-actions button{flex:1}}
