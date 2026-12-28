@@ -1274,6 +1274,12 @@ async function handler(req, res) {
       const record = await db.get(assessmentPath(studentAssessment[1]));
       if (!isCurrentAssessmentRecord(record) || record.status !== 'published' || record.classId !== me.classId ||
           !['PRACTICE', 'EXAM'].includes(record.contentType)) return reply(res, 404, { error: 'Asesmen tidak tersedia.' });
+      for (const materialId of (Array.isArray(record.prerequisiteMaterialIds) ? record.prerequisiteMaterialIds : [])) {
+        const prerequisite = await db.get(assessmentPath(materialId));
+        const progress = await db.get(materialProgressPath(me.studentId, materialId));
+        const requiredSeconds = Math.max(0, Number(prerequisite?.minimumAccessMinutes) || 0) * 60;
+        if (!isCurrentAssessmentRecord(prerequisite) || prerequisite.contentType !== 'MATERIAL' || prerequisite.classId !== me.classId || prerequisite.status !== 'published' || Number(progress?.accumulatedSeconds || 0) < requiredSeconds) return reply(res, 403, { error: 'Selesaikan seluruh materi prasyarat sebelum membuka soal.', missingPrerequisiteId: materialId });
+      }
       const attemptPath = assessmentAttemptPath(record.id, me.studentId);
       const existing = await db.get(attemptPath);
       let start = await db.get(assessmentStartPath(record.id, me.studentId));
