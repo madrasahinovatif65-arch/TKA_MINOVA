@@ -459,7 +459,7 @@
             if (generation === materialCacheGeneration) cacheMaterial(key, material);
             return material;
           })
-          .finally(() => materialRequests.delete(key));
+          .finally(() => { if (materialRequests.get(key) === request) materialRequests.delete(key); });
         materialRequests.set(key, request);
         return request;
       },
@@ -4775,7 +4775,8 @@
       const viewer = $('student-material-viewer');
       if (!viewer) return;
       const frame = viewer.querySelector('iframe');
-      if (frame) frame.srcdoc = '';
+      if (frame?._studentMaterialLoadTimer) clearTimeout(frame._studentMaterialLoadTimer);
+      if (frame) { frame.onload = null; frame.srcdoc = ''; }
       viewer.classList.add('hidden');
       viewer.classList.remove('material-viewer-fullscreen');
       document.body.classList.remove('student-material-open');
