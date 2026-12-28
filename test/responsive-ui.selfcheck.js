@@ -44,7 +44,7 @@ assert.ok(html.includes('id="assessment-runner-flag"'), 'student assessment must
 assert.ok(app.includes('function toggleAssessmentDoubt()') && app.includes('function navigateAssessmentQuestion(index)'), 'assessment runner interactions must be wired');
 assert.ok(app.includes('function loadAssessmentDraft(') && app.includes('function saveAssessmentDraft('), 'answer and doubt marks must persist in the local draft');
 assert.ok(app.includes('data-assessment-choice="1"') && app.includes('data-assessment-category='), 'MCQ, MCMA, and CATEGORY controls must remain interactive inputs');
-assert.ok(/submitStudentAssessment\(state\.assessment\.id,\s*state\.answers\)/.test(app), 'review flags must not be sent as graded answers');
+assert.ok(/submitStudentAssessment\(state\.assessment\.id,\s*state\.answers,\s*submissionId/.test(app), 'review flags must not be sent as graded answers while recovery metadata is attached separately');
 for (const selector of [
   '.q-nav-pill.flagged::after', '.assessment-runner-legend',
   '.assessment-question-status', '#assessment-runner-flag.is-flagged',

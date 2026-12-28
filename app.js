@@ -451,8 +451,8 @@
       getStudentAssessment(id) { return this.request(`/student/assessment/${encodeURIComponent(id)}`); },
       reportAssessmentLeave(id) { return this.request(`/student/assessment/${encodeURIComponent(id)}/leave`, { method: 'POST', body: {}, keepalive: true }); },
       startStudentAssessment(id, token = '') { return this.request(`/student/assessment/${encodeURIComponent(id)}/start`, { method: 'POST', body: token ? { token } : {} }); },
-      submitStudentAssessment(id, responses) {
-        return this.request(`/student/assessment/${encodeURIComponent(id)}`, { method: 'POST', body: { responses } });
+      submitStudentAssessment(id, responses, submissionId, offlineRecovery = false) {
+        return this.request(`/student/assessment/${encodeURIComponent(id)}`, { method: 'POST', body: { responses, submissionId, offlineRecovery } });
       },
 
       // --- Live Session HTML (kode 6 digit) ---
@@ -3293,6 +3293,7 @@
     }
 
     async function loadStudentPortal(silent = false) {
+      syncPendingAttemptRecoveries();
       if (APP.studentPortalLoading) return;
       APP.studentPortalLoading = true;
       const btn = $('btn-student-refresh');
@@ -3442,8 +3443,12 @@
         if (!deadline) throw new Error('Server belum memberikan batas waktu pengerjaan.');
         if (APP.assessmentRunner.timer) clearInterval(APP.assessmentRunner.timer);
         const assessmentDraft = loadAssessmentDraft(draftKey('asm', assessment.id), deadline);
+        let recoveryDraft = null;
+        try {
+          recoveryDraft = (await listAttemptRecoveries(APP.studentProfile?.studentId || '')).find((item) => item.kind === 'draft' && item.assessmentId === assessment.id && item.deadline === deadline) || null;
+        } catch { /* regular local draft remains available */ }
         APP.assessmentRunner = {
-          active: true, previewOnly: false, returnView: 'student', assessment, answers: assessmentDraft.answers,
+          active: true, previewOnly: false, returnView: 'student', assessment, answers: recoveryDraft?.responses || assessmentDraft.answers, pendingSubmissionId: recoveryDraft?.submissionId || null,
           markedDoubt: assessmentDraft.markedDoubt.filter((qid) => assessment.questions.some((question) => question.id === qid)),
           currentIndex: 0, deadline, timer: null, submitting: false, submitted: false
         };
@@ -3687,6 +3692,14 @@
       const state = APP.assessmentRunner;
       if (state.previewOnly || !state.assessment?.id) return;
       saveAssessmentDraft(draftKey('asm', state.assessment.id), state.deadline, state.answers, state.markedDoubt);
+      const studentId = APP.studentProfile?.studentId;
+      if (studentId && state.deadline) {
+        putAttemptRecovery({
+          kind: 'draft', studentId, assessmentId: state.assessment.id, deadline: state.deadline,
+          submissionId: assessmentRecoveryDraftId(studentId, state.assessment.id, state.deadline),
+          responses: state.answers, markedDoubt: state.markedDoubt, updatedAt: Date.now(),
+        }).catch(() => {});
+      }
     }
 
     function toggleAssessmentDoubt() {
@@ -3759,8 +3772,21 @@
       }
       state.submitting = true;
       if (state.timer) clearInterval(state.timer);
+      const submissionId = state.pendingSubmissionId || uid('sub');
+      state.pendingSubmissionId = submissionId;
       try {
-        const result = await ApiClient.submitStudentAssessment(state.assessment.id, state.answers);
+        const draftSubmissionId = assessmentRecoveryDraftId(APP.studentProfile?.studentId, state.assessment.id, state.deadline);
+        await putAttemptRecovery({ kind: 'submission', submissionId, draftSubmissionId, studentId: APP.studentProfile?.studentId, assessmentId: state.assessment.id, deadline: state.deadline, capturedAt: Date.now(), responses: state.answers });
+        await deleteAttemptRecovery(draftSubmissionId);
+      } catch {
+        state.submitting = false;
+        showToast('Cadangan offline gagal disimpan. Jangan tutup halaman; periksa ruang penyimpanan browser.', 'error', 6500);
+        return;
+      }
+      try {
+        const result = await ApiClient.submitStudentAssessment(state.assessment.id, state.answers, submissionId, Date.now() > state.deadline + 30000);
+        await deleteAttemptRecovery(submissionId);
+        await deleteAttemptRecovery(assessmentRecoveryDraftId(APP.studentProfile?.studentId, state.assessment.id, state.deadline));
         state.submitted = true;
         state.active = false;
         clearDraft(draftKey('asm', state.assessment.id));
@@ -3769,12 +3795,12 @@
         const practice = (APP.studentAssessments || []).some((item) => item.id === state.assessment.id && item.contentType === 'PRACTICE');
         $('assessment-runner-review').classList.toggle('hidden', !practice);
         $('assessment-result-score').textContent = result.result?.score ?? '—';
-        $('assessment-result-detail').textContent = `Jawaban tersimpan. Skor ${result.result?.earned ?? 0} dari ${result.result?.maximum ?? 0} poin.`;
+        $('assessment-result-detail').textContent = result.lateRecovery ? 'Jawaban dipulihkan setelah koneksi kembali dan tercatat terlambat.' : `Jawaban tersimpan. Skor ${result.result?.earned ?? 0} dari ${result.result?.maximum ?? 0} poin.`;
         $('assessment-runner-time-alert').classList.add('hidden');
         showToast(auto ? 'Waktu habis. Jawaban berhasil dikumpulkan.' : 'Asesmen berhasil dikumpulkan.', 'success');
       } catch (err) {
         state.submitting = false;
-        showToast(`Gagal mengumpulkan jawaban: ${err.message}`, 'error', 5000);
+        showToast('Jawaban tersimpan di perangkat dan menunggu sinkronisasi. ' + (err.message || ''), 'warning', 6500);
       }
     }
 
@@ -4051,6 +4077,117 @@
       } catch { return {}; }
     }
 
+    // Antrean pengumpulan offline disimpan di IndexedDB sampai server mengonfirmasi.
+    const ATTEMPT_RECOVERY_DB = 'tka-minova-attempt-recovery';
+    let attemptRecoveryDbPromise = null;
+    function openAttemptRecoveryDb() {
+      if (!('indexedDB' in window)) return Promise.reject(new Error('IndexedDB tidak tersedia.'));
+      if (attemptRecoveryDbPromise) return attemptRecoveryDbPromise;
+      attemptRecoveryDbPromise = new Promise((resolve, reject) => {
+        const request = indexedDB.open(ATTEMPT_RECOVERY_DB, 1);
+        request.onupgradeneeded = () => {
+          if (!request.result.objectStoreNames.contains('submissions')) request.result.createObjectStore('submissions', { keyPath: 'submissionId' });
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error('Gagal membuka penyimpanan pemulihan.'));
+      });
+      return attemptRecoveryDbPromise;
+    }
+    async function putAttemptRecovery(record) {
+      const db = await openAttemptRecoveryDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('submissions', 'readwrite');
+        tx.objectStore('submissions').put(record);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => reject(tx.error || new Error('Gagal menyimpan antrean.'));
+        tx.onabort = () => reject(tx.error || new Error('Penyimpanan antrean dibatalkan.'));
+      });
+    }
+    async function listAttemptRecoveries(studentId) {
+      const db = await openAttemptRecoveryDb();
+      return new Promise((resolve, reject) => {
+        const request = db.transaction('submissions', 'readonly').objectStore('submissions').getAll();
+        request.onsuccess = () => resolve((request.result || []).filter((item) => item.studentId === studentId));
+        request.onerror = () => reject(request.error || new Error('Gagal membaca antrean.'));
+      });
+    }
+    async function deleteAttemptRecovery(submissionId) {
+      const db = await openAttemptRecoveryDb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('submissions', 'readwrite');
+        tx.objectStore('submissions').delete(submissionId);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => reject(tx.error || new Error('Gagal menghapus antrean.'));
+      });
+    }
+    async function syncPendingLiveRecoveries() {
+      if (!navigator.onLine) return;
+      let pending = [];
+      try { pending = await listAttemptRecoveries('live'); } catch { return; }
+      for (const item of pending) {
+        try {
+          await ApiClient.submitLiveAttempt(item.code, { name: item.name, answer: item.answer, submissionId: item.submissionId });
+          await deleteAttemptRecovery(item.submissionId);
+          if (APP.liveRunner?.code === item.code) {
+            APP.liveRunner.submitted = true;
+            if (APP.liveRunner.timerInterval) clearInterval(APP.liveRunner.timerInterval);
+            $('live-frame-wrap')?.classList.add('hidden');
+            $('live-done-wrap')?.classList.remove('hidden');
+            $('live-done-title').textContent = 'Jawaban berhasil disinkronkan';
+            $('live-session-iframe').srcdoc = '';
+          }
+          showToast('Jawaban Live Session berhasil disinkronkan.', 'success');
+        } catch { break; }
+      }
+    }
+    let attemptRecoverySyncPromise = null;
+    function assessmentRecoveryDraftId(studentId, assessmentId, deadline) {
+      return `draft_${String(studentId || '').slice(0, 10)}_${String(assessmentId || '').slice(-16)}_${Number(deadline) || 0}`;
+    }
+
+    async function syncPendingAttemptRecoveries() {
+      const studentId = APP.studentProfile?.studentId;
+      if (!studentId || !navigator.onLine || attemptRecoverySyncPromise) return attemptRecoverySyncPromise;
+      attemptRecoverySyncPromise = (async () => {
+        let pending = [];
+        try { pending = await listAttemptRecoveries(studentId); } catch { return; }
+        for (let item of pending) {
+          if (item.kind === 'draft') {
+            if (Date.now() <= Number(item.deadline || 0) + 30000) continue;
+            if (pending.some((queued) => queued.kind === 'submission' && queued.draftSubmissionId === item.submissionId)) continue;
+            const draftSubmissionId = item.submissionId;
+            item = { ...item, kind: 'submission', submissionId: uid('sub'), draftSubmissionId, capturedAt: item.updatedAt || Date.now() };
+            try {
+              await putAttemptRecovery(item);
+              await deleteAttemptRecovery(draftSubmissionId);
+            } catch { break; }
+          }
+          try {
+            const result = await ApiClient.submitStudentAssessment(item.assessmentId, item.responses, item.submissionId, true);
+            await deleteAttemptRecovery(item.submissionId);
+            if (item.draftSubmissionId) await deleteAttemptRecovery(item.draftSubmissionId);
+            if (APP.assessmentRunner?.assessment?.id === item.assessmentId) {
+              APP.assessmentRunner.submitted = true;
+              APP.assessmentRunner.active = false;
+              APP.assessmentRunner.submitting = false;
+              $('assessment-runner-content')?.classList.add('hidden');
+              $('assessment-runner-result')?.classList.remove('hidden');
+              $('assessment-result-score').textContent = result.result?.score ?? '—';
+              $('assessment-result-detail').textContent = result.lateRecovery ? 'Jawaban dipulihkan setelah koneksi kembali dan tercatat terlambat.' : 'Jawaban berhasil disinkronkan ke server.';
+            }
+            showToast('Jawaban tersimpan berhasil disinkronkan.', 'success');
+          } catch {
+            if (APP.assessmentRunner?.assessment?.id === item.assessmentId) {
+              APP.assessmentRunner.submitting = false;
+              showToast('Jawaban aman tersimpan di perangkat dan menunggu sinkronisasi.', 'warning', 5000);
+            }
+            break;
+          }
+        }
+      })().finally(() => { attemptRecoverySyncPromise = null; });
+      return attemptRecoverySyncPromise;
+    }
+
     function saveAssessmentDraft(key, deadline, answers, markedDoubt) {
       try {
         localStorage.setItem(key, JSON.stringify({ deadline, answers, markedDoubt: Array.isArray(markedDoubt) ? markedDoubt : [] }));
@@ -4284,6 +4421,7 @@
       if (!name) { showToast('Masukkan nama lengkap Anda.', 'warning'); return; }
       r.name = name;
       r.started = true;
+      syncPendingLiveRecoveries();
       r.startedAt = Date.now();
       const saved = readLiveDraft(r.code);
       const resume = saved?.answers.name === name ? saved : null;
@@ -4321,9 +4459,14 @@
       if (!r?.active || r.submitted) return;
       const btn = $('btn-live-submit');
       setButtonLoading(btn, true, 'Mengirim...');
+      const submissionId = r.pendingSubmissionId || uid('live');
+      r.pendingSubmissionId = submissionId;
+      const payload = { completed: true, submittedAt: new Date().toISOString(), result: r.lastResult ?? r.sheet ?? null };
+      const answer = JSON.stringify(payload).slice(0, 20000);
       try {
-        const payload = { completed: true, submittedAt: new Date().toISOString(), result: r.lastResult ?? r.sheet ?? null };
-        await ApiClient.submitLiveAttempt(r.code, { name: r.name, answer: JSON.stringify(payload).slice(0, 20000) });
+        await putAttemptRecovery({ kind: 'live', studentId: 'live', submissionId, code: r.code, name: r.name, answer, capturedAt: Date.now() });
+        await ApiClient.submitLiveAttempt(r.code, { name: r.name, answer, submissionId });
+        await deleteAttemptRecovery(submissionId);
         r.submitted = true;
         clearDraft(liveDraftKey(r.code));
         if (r.timerInterval) { clearInterval(r.timerInterval); r.timerInterval = null; }
@@ -4335,7 +4478,7 @@
         $('live-session-iframe').srcdoc = '';
         showToast(auto ? 'Waktu habis. Jawaban dikirim otomatis.' : 'Jawaban berhasil dikirim.', 'success');
       } catch (err) {
-        showToast(`Gagal mengirim jawaban: ${err.message}`, 'error');
+        showToast('Jawaban Live Session tersimpan di perangkat dan menunggu sinkronisasi saat koneksi kembali.', 'warning', 6500);
       } finally {
         setButtonLoading(btn, false);
       }
@@ -4646,7 +4789,7 @@
             }).join('')}
             </tbody></table></div>
           </details>` : '';
-        return `<tr><td>${esc(person.number ?? '—')}</td><td>${esc(person.name)}</td><td>${esc(status)}${person.leaveCount ? `<div class="item-sub">Keluar halaman ${esc(person.leaveCount)}×</div>` : ''}</td><td>${person.score === null ? '—' : esc(person.score)}<div class="item-sub">${esc(scoreHistory(person.history))}</div></td><td>${person.submittedAt ? esc(new Date(person.submittedAt).toLocaleString('id-ID')) : '—'}</td></tr><tr><td colspan="5">${detail}</td></tr>`;
+        return `<tr><td>${esc(person.number ?? '—')}</td><td>${esc(person.name)}</td><td>${esc(status)}${person.lateRecovery ? '<div class="item-sub">Pemulihan offline · terlambat</div>' : ''}${person.leaveCount ? `<div class="item-sub">Keluar halaman ${esc(person.leaveCount)}×</div>` : ''}</td><td>${person.score === null ? '—' : esc(person.score)}<div class="item-sub">${esc(scoreHistory(person.history))}</div></td><td>${person.submittedAt ? esc(new Date(person.submittedAt).toLocaleString('id-ID')) : '—'}</td></tr><tr><td colspan="5">${detail}</td></tr>`;
       }).join('');
       $('assessment-results-items').innerHTML = analysis.questions.map((q, index) => {
         const rate = q.facilityIndex === null ? 'Belum ada data' : `${q.facilityIndex}%`;
@@ -6432,6 +6575,8 @@
         confirmAction('Keluar Live Session?', 'Yakin ingin meninggalkan sesi live ini?', leaveLiveRunner, 'Keluar');
       });
       $('btn-live-done-home').addEventListener('click', leaveLiveRunner);
+
+      window.addEventListener('online', () => { syncPendingAttemptRecoveries(); syncPendingLiveRecoveries(); });
 
       // Peringatan sebelum menutup tab jika ada perubahan belum disimpan / kuis aktif
       window.addEventListener('beforeunload', (e) => {
