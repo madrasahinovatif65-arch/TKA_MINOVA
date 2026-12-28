@@ -1381,3 +1381,26 @@ button.selectable-item { width: 100%; text-align: left; font: inherit; }
   .material-slide-nav-next { right: 7px; }
   .student-material-viewer.material-viewer-fullscreen .material-slide-stage { min-height: 0; }
 }
+
+
+/* Status materi murid menyatu dengan info slide dan menghilang saat membaca ke bawah. */
+.student-material-viewer.material-viewer-fullscreen .material-slide-controls {
+  position: absolute; z-index: 5; top: 10px; left: 50%; display: flex;
+  width: min(560px, calc(100% - 112px)); min-height: 0; padding: 9px 13px;
+  border: 1px solid rgba(15, 35, 30, .12); border-radius: 12px;
+  background: rgba(255, 255, 255, .94); box-shadow: 0 4px 18px rgba(15, 35, 30, .12);
+  transform: translateX(-50%); transition: opacity .2s ease, transform .2s ease, visibility .2s ease;
+}
+.student-material-viewer.material-viewer-fullscreen .material-slide-status { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; min-width:0; }
+.student-material-viewer .material-slide-status > div:first-child { min-width:0; }
+.student-material-viewer .material-slide-status [data-material-slide-info] { overflow-wrap:anywhere; }
+.student-material-viewer .material-slide-status #student-material-progress { flex:0 1 48%; margin:0; text-align:right; line-height:1.35; }
+.student-material-viewer.material-reading-scrolled .material-slide-controls { opacity:0; visibility:hidden; pointer-events:none; transform:translate(-50%,-14px); }
+.student-material-viewer.material-viewer-fullscreen .material-slide-nav { background:rgba(15,35,30,.94); border-color:rgba(255,255,255,.82); -webkit-backdrop-filter:none; backdrop-filter:none; }
+.student-material-viewer.material-viewer-fullscreen .material-slide-nav:hover:not(:disabled) { background:rgba(15,35,30,.98); }
+@media(max-width:640px) {
+ .student-material-viewer.material-viewer-fullscreen .material-slide-controls { top:7px; width:calc(100% - 92px); padding:8px 10px; }
+ .student-material-viewer.material-viewer-fullscreen .material-slide-status { align-items:flex-start; flex-direction:column; gap:3px; }
+ .student-material-viewer .material-slide-status #student-material-progress { flex:none; width:100%; text-align:left; font-size:11px; }
+ .student-material-viewer.material-viewer-fullscreen .material-slide-nav { background:rgba(15,35,30,.94); }
+}
