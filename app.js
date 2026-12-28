@@ -4917,10 +4917,20 @@
           const progress = await ApiClient.startStudentMaterial(id);
           activeStudentMaterialId = id;
           const progressNode = $('student-material-progress');
+          const timerPill = $('student-material-timer-pill');
+          const timerText = $('student-material-timer');
           const updateProgress = (value) => {
             if (!progressNode) return;
-            const required = Number(value.requiredSeconds) || 0, elapsed = Number(value.accumulatedSeconds) || 0;
-            progressNode.textContent = required === 0 ? 'Tidak ada durasi minimum.' : value.completed ? 'Materi selesai dipelajari. Prasyarat sudah terpenuhi.' : 'Waktu akses: ' + Math.floor(elapsed / 60) + ' dari ' + Math.ceil(required / 60) + ' menit.';
+            const required = Number(value.requiredSeconds) || 0, elapsed = Math.min(required, Number(value.accumulatedSeconds) || 0);
+            const completed = Boolean(value.completed) || required === 0;
+            const remaining = Math.max(0, required - elapsed);
+            if (timerPill && timerText) {
+              timerPill.classList.toggle('hidden', required === 0);
+              timerPill.classList.toggle('danger', !completed && remaining <= 60);
+              timerPill.classList.toggle('is-complete', completed && required > 0);
+              timerText.textContent = completed ? 'TERPENUHI' : `${formatTimer(elapsed * 1000)} / ${formatTimer(required * 1000)}`;
+            }
+            progressNode.textContent = required === 0 ? 'Tidak ada durasi minimum.' : completed ? 'Materi selesai dipelajari. Prasyarat sudah terpenuhi.' : 'Waktu akses dihitung selama halaman materi terlihat.';
           };
           updateProgress(progress);
           studentMaterialHeartbeatTimer = setInterval(async () => {
