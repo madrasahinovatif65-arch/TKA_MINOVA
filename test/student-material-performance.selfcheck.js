@@ -42,7 +42,6 @@ assert.match(app, /timerText\.textContent = completed \? 'TERPENUHI'/, 'material
 assert.match(app, /_materialScrollLoadListener/, 'parent observes scroll on the sandboxed student material document');
 assert.match(app, /material-reading-scrolled/, 'student reading status can hide while scrolling down');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-assert.match(html, /<iframe sandbox="allow-same-origin" title="Isi materi"><\/iframe>/, 'student material iframe keeps scripts disabled while allowing parent scroll observation');
 const studentMaterialIframe = html.match(/<iframe\b(?=[^>]*title="Isi materi")[^>]*>/)?.[0] || '';
 assert.match(studentMaterialIframe, /sandbox="allow-same-origin"/, 'student material iframe allows parent scroll observation');
 assert.doesNotMatch(studentMaterialIframe, /allow-scripts/, 'uploaded student material scripts remain disabled');
