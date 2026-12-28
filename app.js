@@ -4860,7 +4860,7 @@
       if (frame?._studentMaterialLoadTimer) clearTimeout(frame._studentMaterialLoadTimer);
       if (frame) { frame.onload = null; frame.srcdoc = ''; }
       viewer.classList.add('hidden');
-      viewer.classList.remove('material-viewer-fullscreen');
+      viewer.classList.remove('material-viewer-fullscreen', 'material-reading-scrolled');
       document.body.classList.remove('student-material-open');
       document.body.style.overflow = '';
       $('student-materials-list')?.focus?.();
@@ -4901,6 +4901,20 @@
       const isStudent = role === 'student';
       const loading = isStudent ? $('student-material-loading') : null;
       const frame = viewer.querySelector('iframe');
+      if (isStudent && frame && !frame._materialScrollLoadListener) {
+        frame._materialScrollLoadListener = () => {
+          const readingWindow = frame.contentWindow;
+          if (!readingWindow) return;
+          let lastY = readingWindow.scrollY || 0;
+          readingWindow.addEventListener('scroll', () => {
+            const currentY = readingWindow.scrollY || 0;
+            if (currentY < 12) viewer.classList.remove('material-reading-scrolled');
+            else if (Math.abs(currentY - lastY) > 6) viewer.classList.toggle('material-reading-scrolled', currentY > lastY);
+            lastY = currentY;
+          }, { passive: true });
+        };
+        frame.addEventListener('load', frame._materialScrollLoadListener);
+      }
       if (isStudent) {
         viewer.classList.remove('hidden');
         viewer.classList.add('material-viewer-fullscreen');
