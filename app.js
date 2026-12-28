@@ -3539,7 +3539,7 @@
       $('assessment-runner-progress').textContent = `${answered} dari ${assessment.questions.length} soal terjawab · ${flaggedCount} ditandai ragu`;
       $('assessment-runner-progress-fill').style.width = `${Math.round(answered / assessment.questions.length * 100)}%`;
       $('assessment-runner-nav-open').textContent = `Daftar Soal · ${answered}/${assessment.questions.length}`;
-      $('assessment-runner-nav-open').disabled = disabled;
+      $('assessment-runner-nav-open').disabled = state.submitting || state.submitted;
       $('assessment-runner-number').textContent = `Soal ${idx + 1} / ${assessment.questions.length}`;
       $('assessment-runner-prompt').textContent = q.prompt || '';
 
