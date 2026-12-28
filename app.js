@@ -4860,7 +4860,7 @@
       if (frame?._studentMaterialLoadTimer) clearTimeout(frame._studentMaterialLoadTimer);
       if (frame) { frame.onload = null; frame.srcdoc = ''; }
       viewer.classList.add('hidden');
-      viewer.classList.remove('material-viewer-fullscreen');
+      viewer.classList.remove('material-viewer-fullscreen', 'material-reading-scrolled');
       document.body.classList.remove('student-material-open');
       document.body.style.overflow = '';
       $('student-materials-list')?.focus?.();
@@ -4870,6 +4870,7 @@
     function materialSlideDocument(slide) {
       return '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
         + '<style>html,body{min-height:100%;}body{font-family:system-ui,sans-serif;line-height:1.65;margin:clamp(16px,4vw,42px);overflow-wrap:anywhere;color:#172b25}img,video,svg{max-width:100%;height:auto}table{max-width:100%}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>'
+        + '<script>(()=>{let lastY=0;let queued=false;const send=direction=>parent.postMessage({type:"minova-material-scroll",direction},"*");addEventListener("scroll",()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{const y=scrollY||document.documentElement.scrollTop||0;const delta=y-lastY;if(y<12)send("up");else if(Math.abs(delta)>6)send(delta>0?"down":"up");lastY=y;queued=false;});},{passive:true});})();<\\/script>'
         + String(slide && slide.content || '');
     }
     function renderMaterialSlide(role) {
@@ -4901,6 +4902,13 @@
       const isStudent = role === 'student';
       const loading = isStudent ? $('student-material-loading') : null;
       const frame = viewer.querySelector('iframe');
+      if (isStudent && frame && !frame._materialScrollListener) {
+        frame._materialScrollListener = (event) => {
+          if (event.source !== frame.contentWindow || event.data?.type !== 'minova-material-scroll') return;
+          viewer.classList.toggle('material-reading-scrolled', event.data.direction === 'down');
+        };
+        window.addEventListener('message', frame._materialScrollListener);
+      }
       if (isStudent) {
         viewer.classList.remove('hidden');
         viewer.classList.add('material-viewer-fullscreen');
