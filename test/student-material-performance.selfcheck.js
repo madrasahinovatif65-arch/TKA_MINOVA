@@ -17,7 +17,7 @@ assert.match(app, /frame\.onload = \(\) =>/, 'student loading state waits for if
 assert.match(app, /}, 10000\)/, 'iframe load has a bounded fallback for external resources');
 assert.match(app, /requestId !== studentMaterialOpenRequest/, 'late responses cannot replace a newer material selection');
 assert.match(app, /function clearMaterialCache\(\)/, 'in-memory material cache can be cleared');
-assert.match(app, /materialCacheGeneration \\+= 1/, 'logout invalidates pending requests so they cannot repopulate the cache');
+assert.ok(app.includes('materialCacheGeneration += 1'), 'logout invalidates pending requests so they cannot repopulate the cache');
 assert.match(app, /materialRequests\.get\(key\) === request/, 'an old request cannot remove a newer in-flight request after cache reset');
 assert.match(app, /frame\._studentMaterialLoadTimer\) clearTimeout/, 'closing the viewer clears the pending iframe fallback timer');
 assert.match(app, /logout\(\) \{ clearMaterialCache\(\)/, 'material cache is cleared on logout');
