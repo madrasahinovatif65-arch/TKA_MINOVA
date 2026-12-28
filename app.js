@@ -4789,7 +4789,7 @@
             }).join('')}
             </tbody></table></div>
           </details>` : '';
-        return `<tr><td>${esc(person.number ?? '—')}</td><td>${esc(person.name)}</td><td>${esc(status)}${person.leaveCount ? `<div class="item-sub">Keluar halaman ${esc(person.leaveCount)}×</div>` : ''}</td><td>${person.score === null ? '—' : esc(person.score)}<div class="item-sub">${esc(scoreHistory(person.history))}</div></td><td>${person.submittedAt ? esc(new Date(person.submittedAt).toLocaleString('id-ID')) : '—'}</td></tr><tr><td colspan="5">${detail}</td></tr>`;
+        return `<tr><td>${esc(person.number ?? '—')}</td><td>${esc(person.name)}</td><td>${esc(status)}${person.lateRecovery ? '<div class="item-sub">Pemulihan offline · terlambat</div>' : ''}${person.leaveCount ? `<div class="item-sub">Keluar halaman ${esc(person.leaveCount)}×</div>` : ''}</td><td>${person.score === null ? '—' : esc(person.score)}<div class="item-sub">${esc(scoreHistory(person.history))}</div></td><td>${person.submittedAt ? esc(new Date(person.submittedAt).toLocaleString('id-ID')) : '—'}</td></tr><tr><td colspan="5">${detail}</td></tr>`;
       }).join('');
       $('assessment-results-items').innerHTML = analysis.questions.map((q, index) => {
         const rate = q.facilityIndex === null ? 'Belum ada data' : `${q.facilityIndex}%`;
