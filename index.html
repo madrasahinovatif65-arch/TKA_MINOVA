@@ -1461,6 +1461,33 @@
       </div>
     </div>
   </div>
+  <div id="modal-student-submit-confirm" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="student-submit-confirm-title" aria-describedby="student-submit-confirm-message">
+    <div class="modal-box" style="max-width:440px;">
+      <div class="modal-head">
+        <h3 id="student-submit-confirm-title">Konfirmasi Pengumpulan</h3>
+        <button type="button" class="btn-icon" data-close-modal="modal-student-submit-confirm" aria-label="Tutup konfirmasi">&times;</button>
+      </div>
+      <form id="form-student-submit-confirm">
+        <div class="modal-body">
+          <p id="student-submit-confirm-message" style="font-size:14px;color:var(--text);margin:0 0 14px;">Pastikan seluruh jawaban sudah diperiksa. Setelah dikirim, jawaban tidak dapat diubah.</p>
+          <div class="form-group">
+            <label for="student-submit-confirm-input">Ketik <strong>SELESAI</strong> dengan huruf kapital untuk melanjutkan.</label>
+            <input id="student-submit-confirm-input" class="form-control" type="text" name="confirmation"
+              required minlength="7" maxlength="7" pattern="SELESAI" autocomplete="off"
+              autocapitalize="off" spellcheck="false" placeholder="Ketik SELESAI"
+              aria-describedby="student-submit-confirm-hint" />
+            <small id="student-submit-confirm-hint" class="form-hint">Penulisan harus tepat: SELESAI (semua huruf kapital).</small>
+            <p id="student-submit-confirm-error" class="form-hint hidden" role="alert" style="color:var(--danger);">Kata konfirmasi belum tepat. Ketik SELESAI dengan huruf kapital.</p>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-outline" data-close-modal="modal-student-submit-confirm">Periksa Kembali</button>
+          <button type="submit" id="btn-student-submit-confirm" class="btn btn-danger-solid" disabled>Kirim Jawaban</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- [AKHIR KELOMPOK 2] -->
 <!-- =========================================================
        JAVASCRIPT APLIKASI TKA MINOVA (KELOMPOK 3 & 4)

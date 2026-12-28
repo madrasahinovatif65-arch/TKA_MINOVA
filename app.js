@@ -222,6 +222,15 @@
     function closeModal(id) {
       const el = $(id);
       if (el) el.classList.add('hidden');
+      if (id === 'modal-student-submit-confirm') {
+        APP.studentSubmitConfirmationId = null;
+        const input = $('student-submit-confirm-input');
+        const button = $('btn-student-submit-confirm');
+        const error = $('student-submit-confirm-error');
+        if (input) input.value = '';
+        if (button) button.disabled = true;
+        if (error) error.classList.add('hidden');
+      }
       if (id === 'modal-preview-html') {
         const frame = $('preview-html-frame');
         if (frame) frame.srcdoc = '';
@@ -3662,10 +3671,27 @@
       tick();
     }
 
-    async function submitStudentAssessment(auto = false) {
+    function openStudentSubmitConfirmation() {
       const state = APP.assessmentRunner;
       if (!state.active || state.previewOnly || state.submitting || state.submitted) return;
-      if (!auto && !window.confirm('Kumpulkan jawaban asesmen sekarang? Jawaban tidak dapat diubah setelah dikirim.')) return;
+      const typeLabel = state.assessment?.contentType === 'EXAM' ? 'ujian' : 'latihan';
+      APP.studentSubmitConfirmationId = state.assessment?.id || null;
+      $('student-submit-confirm-title').textContent = `Konfirmasi Pengumpulan ${typeLabel === 'ujian' ? 'Ujian' : 'Latihan'}`;
+      $('student-submit-confirm-message').textContent = `Anda akan mengirim jawaban ${typeLabel}. Setelah dikirim, jawaban tidak dapat diubah. Pastikan Anda sudah menuntaskan dan memeriksa semua jawaban.`;
+      $('student-submit-confirm-input').value = '';
+      $('btn-student-submit-confirm').disabled = true;
+      $('student-submit-confirm-error').classList.add('hidden');
+      openModal('modal-student-submit-confirm');
+      $('student-submit-confirm-input').focus();
+    }
+
+    async function submitStudentAssessment(auto = false, confirmed = false) {
+      const state = APP.assessmentRunner;
+      if (!state.active || state.previewOnly || state.submitting || state.submitted) return;
+      if (!auto && !confirmed) {
+        openStudentSubmitConfirmation();
+        return;
+      }
       state.submitting = true;
       if (state.timer) clearInterval(state.timer);
       try {
@@ -5548,6 +5574,30 @@
         APP.confirmCallback = null;
         closeModal('modal-confirm');
         if (typeof cb === 'function') cb();
+      });
+
+      // Konfirmasi khusus pengumpulan latihan/ujian murid: wajib mengetik kata kapital secara tepat.
+      $('student-submit-confirm-input').addEventListener('input', () => {
+        const input = $('student-submit-confirm-input');
+        const valid = input.value === 'SELESAI';
+        $('btn-student-submit-confirm').disabled = !valid;
+        $('student-submit-confirm-error').classList.toggle('hidden', !input.value || valid);
+      });
+      $('form-student-submit-confirm').addEventListener('submit', (event) => {
+        event.preventDefault();
+        const input = $('student-submit-confirm-input');
+        const assessmentId = APP.studentSubmitConfirmationId;
+        if (input.value !== 'SELESAI') {
+          $('student-submit-confirm-error').classList.remove('hidden');
+          $('btn-student-submit-confirm').disabled = true;
+          input.focus();
+          return;
+        }
+        const state = APP.assessmentRunner;
+        closeModal('modal-student-submit-confirm');
+        if (assessmentId && state.active && state.assessment?.id === assessmentId) {
+          submitStudentAssessment(false, true);
+        }
       });
 
       // Escape key menutup modal teratas atau drawer sidebar mobile
