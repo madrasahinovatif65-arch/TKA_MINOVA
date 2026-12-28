@@ -72,6 +72,33 @@ function markedElements(html, marker) {
   return result;
 }
 
+
+function splitMaterialSlides(html) {
+  const source = String(html || '');
+  const re = /<h([23])\b([^>]*)>([\s\S]*?)<\/h\1\s*>/gi;
+  const matches = [...source.matchAll(re)];
+  const slides = [];
+  let topic = '', subtopic = '', cursor = 0, current = null;
+  const push = () => {
+    if (!current) return;
+    if (textContent(current.content)) slides.push({ id: 'SLIDE-' + (slides.length + 1), title: current.title, topic: current.topic, subtopic: current.subtopic, content: current.content.trim() });
+  };
+  for (const match of matches) {
+    const before = source.slice(cursor, match.index);
+    if (!current && textContent(before)) current = { title: 'Pengantar', topic: 'Pengantar', subtopic: '', content: before };
+    else if (current) current.content += before;
+    const level = Number(match[1]), heading = textContent(match[3]) || 'Tanpa judul';
+    if (level === 2) { push(); topic = heading; subtopic = ''; current = { title: heading, topic, subtopic, content: match[0] }; }
+    else { push(); subtopic = heading; current = { title: heading, topic: topic || 'Materi', subtopic, content: match[0] }; }
+    cursor = match.index + match[0].length;
+  }
+  if (current) current.content += source.slice(cursor);
+  else if (textContent(source)) current = { title: 'Materi', topic: 'Materi', subtopic: '', content: source };
+  push();
+  if (!slides.length) slides.push({ id: 'SLIDE-1', title: 'Materi', topic: 'Materi', subtopic: '', content: source });
+  return slides;
+}
+
 function validateConfig(config) {
   const errors = [];
   const fail = (message) => errors.push(message);
@@ -98,6 +125,7 @@ function validateConfig(config) {
   }
   if (isMaterial) {
     if (Array.isArray(config.questions) && config.questions.length) fail('MATERIAL tidak boleh berisi kunci/soal asesmen.');
+    if (config.material_slides !== undefined && (!Array.isArray(config.material_slides) || !config.material_slides.length || config.material_slides.length > 100 || config.material_slides.some((slide) => !slide || typeof slide.title !== 'string' || typeof slide.content !== 'string' || !slide.content.trim()))) fail('Struktur slide materi tidak valid.');
     return errors;
   }
   if (!Number.isInteger(config.duration_minutes) || config.duration_minutes < 1 || config.duration_minutes > 75) fail('duration_minutes harus bilangan bulat 1–75 menit.');
@@ -181,6 +209,7 @@ function parseStandard(html) {
   let config;
   try { config = JSON.parse(scripts[0]); }
   catch { return { source: 'standard', status: 'invalid', config: null, errors: ['JSON minova-config tidak valid.'], warnings: [] }; }
+  if (config.content_type === 'MATERIAL' && !Array.isArray(config.material_slides)) config.material_slides = (Array.isArray(config.stimuli) ? config.stimuli : []).flatMap((stimulus) => splitMaterialSlides(stimulus?.content));
   const errors = validateConfig(config);
   return { source: 'standard', status: errors.length ? 'invalid' : 'valid', config, errors, warnings: [] };
 }
@@ -252,6 +281,7 @@ function parseSemantic(html) {
     stimuli,
     questions,
   };
+  if (contentType === 'MATERIAL') config.material_slides = stimuli.flatMap((stimulus) => splitMaterialSlides(stimulus.content));
   const errors = validateConfig(config);
   const warnings = ['HTML biasa selalu memerlukan pemeriksaan dan konfirmasi guru sebelum diterbitkan.'];
   if (questions.some((q) => !q.indicator || !q.cognitive_level || !q.points)) warnings.push('Sebagian metadata indikator, level kognitif, atau bobot belum terbaca.');
@@ -309,4 +339,4 @@ function publicAssessment(config) {
   };
 }
 
-module.exports = { parseHtml, validateConfig, publicAssessment, textContent };
+module.exports = { parseHtml, validateConfig, publicAssessment, textContent, splitMaterialSlides };

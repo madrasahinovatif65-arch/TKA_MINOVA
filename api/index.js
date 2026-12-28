@@ -963,6 +963,18 @@ async function handler(req, res) {
       const teacher = me.role === 'teacher' ? await db.get(teacherPath(me.teacherId)) : null;
       if (me.role === 'teacher' && (!teacher || teacher.active === false)) return reply(res, 401, { error: 'Akun guru tidak aktif.' });
       const parsed = withDuration(htmlAssessment.parseHtml(body.html), body.durationMinutes);
+      if (parsed.config?.content_type === 'MATERIAL' && body.materialSlides !== undefined) {
+        const slides = body.materialSlides;
+        if (!Array.isArray(slides) || !slides.length || slides.length > 100 ||
+            slides.some((slide) => !slide || typeof slide.title !== 'string' || typeof slide.content !== 'string' || !slide.content.trim() || slide.content.length > 100000)) {
+          return reply(res, 400, { error: 'Susunan slide materi tidak valid.' });
+        }
+        parsed.config.material_slides = slides.map((slide, index) => ({
+          id: 'SLIDE-' + (index + 1), title: String(slide.title).slice(0, 160),
+          topic: String(slide.topic || '').slice(0, 160), subtopic: String(slide.subtopic || '').slice(0, 160),
+          content: slide.content,
+        }));
+      }
       if (!parsed.config || parsed.errors?.length) {
         return reply(res, 422, { error: 'Struktur asesmen belum layak diimpor.', inspection: parsed });
       }
@@ -1157,7 +1169,7 @@ async function handler(req, res) {
       }
       if (!allowed) return reply(res, 404, { error: 'Materi tidak tersedia.' });
       // Konten mentah: klien wajib menampilkannya di iframe sandbox tanpa skrip.
-      return reply(res, 200, { id: record.id, title: record.title, subject: record.subject, blocks: record.config.stimuli.map((s) => s.content) });
+      return reply(res, 200, { id: record.id, title: record.title, subject: record.subject, slides: Array.isArray(record.config.material_slides) && record.config.material_slides.length ? record.config.material_slides : record.config.stimuli.map((s, index) => ({ id: 'SLIDE-' + (index + 1), title: 'Materi ' + (index + 1), topic: 'Materi', subtopic: '', content: s.content })) });
     }
 
     if (pathname === '/api/student/assessments') {

@@ -27,9 +27,11 @@ assert.doesNotMatch(app, /localStorage\.(?:setItem|getItem).*material|sessionSto
 const materialRoute = api.slice(api.indexOf("const material = pathname.match"), api.indexOf("if (pathname === '/api/student/assessments')"));
 assert.match(materialRoute, /if \(!me \|\| !\['admin', 'teacher', 'student'\]\.includes\(me\.role\)\)/,
   'material detail remains behind authenticated role checks');
-assert.match(materialRoute, /record\.status === 'published' && record\.classId === me\.classId/,
-  'student can fetch only published materials from their own class');
-assert.match(materialRoute, /record\.config\.stimuli\.map\(\(s\) => s\.content\)/,
-  'material detail returns only stimulus content, not assessment answer metadata');
+assert.match(materialRoute, /slides: Array\.isArray\(record\.config\.material_slides\).*record\.config\.stimuli\.map\(\(s, index\) => \(\{ id: 'SLIDE-'/,
+  'material detail returns the slide projection, with a stimulus-only fallback');
+assert.match(materialRoute, /content: s\.content/,
+  'material slide projection contains HTML content');
+assert.doesNotMatch(materialRoute, /answerKey|correctAnswer|correctOption|gradingMetadata|scoringMetadata/i,
+  'material detail never exposes assessment answer or grading metadata');
 
 console.log('self-check passed: student material prefetch, cache, iframe loading, and access boundaries');

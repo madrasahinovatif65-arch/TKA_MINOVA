@@ -86,7 +86,7 @@ async function extraChecks(adminCookie) {
   assert.equal((await call('GET', '/api/materials/' + id)).status, 403);
   assert.equal((await call('POST', '/api/assessments/' + id + '/publish', { published: true }, mat)).status, 200);
   assert.equal((await call('GET', '/api/student/materials', null, student)).data.materials.length, 1);
-  assert.match((await call('GET', '/api/materials/' + id, null, student)).data.blocks[0], /<b>tebal<\/b>/);
+  assert.match((await call('GET', '/api/materials/' + id, null, student)).data.slides[0].content, /<b>tebal<\/b>/);
   assert.equal((await call('GET', '/api/student/assessments', null, student)).data.assessments.some((a) => a.id === id), false);
   assert.equal((await call('GET', '/api/student/assessment/' + id, null, student)).status, 404);
 
