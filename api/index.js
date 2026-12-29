@@ -963,7 +963,7 @@ async function handler(req, res) {
           sessionId: record.id, studentId, studentName: student.name, number: student.number,
           status, note: String(body.note || '').trim().slice(0, 300),
           submittedAt: previous?.submittedAt || null, verifiedAt: Date.now(),
-          verifiedBy: me.teacherId, updatedAt: Date.now(),
+          verifiedBy: me.role === 'admin' ? 'admin' : me.teacherId, updatedAt: Date.now(),
         };
         await db.set(path, updated);
         return reply(res, 200, { attendance: updated });
@@ -985,10 +985,21 @@ async function handler(req, res) {
       if (!me || me.role !== 'student') return reply(res, 403, { error: 'Khusus akun murid.' });
       if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
       const items = await db.listAll('lessonAttendance');
-      // Riwayat mengikuti identitas murid, termasuk catatan dari kelas sebelumnya.
-      // Sesi kelas lain hanya disertakan bila benar-benar memiliki catatan milik murid ini.
+      const normalizeStudentName = (value) => String(value || '').trim().replace(/\\s+/g, ' ').toLocaleLowerCase('id-ID');
+      const studentName = normalizeStudentName(me.name);
+      const studentNumber = String(me.number ?? '');
+      // Catatan lama mungkin memakai ID roster sebelum identitas murid diperbarui.
+      // Fallback nama + nomor absen hanya diterima jika cocok tepat dan unik dalam sesi.
       const sessionsWithOwnership = await mapBatched(items.map((item) => item.value), async (record) => {
-        const attendance = await db.get('lessonAttendance/' + record.id + '/records/' + me.studentId);
+        const rows = await db.listAll('lessonAttendance/' + record.id + '/records');
+        const attendanceRows = rows.map((row) => row.value);
+        let attendance = attendanceRows.find((entry) => entry.studentId === me.studentId) || null;
+        if (!attendance && studentName && studentNumber) {
+          const matches = attendanceRows.filter((entry) =>
+            normalizeStudentName(entry.studentName) === studentName && String(entry.number ?? '') === studentNumber
+          );
+          if (matches.length === 1) attendance = matches[0];
+        }
         if (record.classId !== me.classId && !attendance) return null;
         return {
           id: record.id, topic: record.topic, subject: record.subject, date: record.date,
