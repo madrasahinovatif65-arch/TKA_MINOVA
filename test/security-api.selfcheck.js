@@ -310,6 +310,16 @@ async function extraChecks(adminCookie) {
   assert.equal((await call('POST', '/api/teacher/attendance/sessions/' + lessonId + '/close', {}, teacherCookie)).status, 200);
   const unauthorizedAttendance = await call('POST', '/api/teacher/attendance/sessions/' + lessonId + '/open', {}, studentCookie);
   assert.equal(unauthorizedAttendance.status, 403, 'students cannot open teacher attendance sessions');
+  const noCheckInSession = await call('POST', '/api/teacher/attendance/sessions', {
+    classId: 'kelas-6a', subject: 'MAT', topic: 'Operasi Bilangan', date: '2026-12-26',
+  }, teacherCookie);
+  const noCheckInId = noCheckInSession.data.session.id;
+  await call('POST', '/api/teacher/attendance/sessions/' + noCheckInId + '/open', {}, teacherCookie);
+  await call('POST', '/api/teacher/attendance/sessions/' + noCheckInId + '/close', {}, teacherCookie);
+  const afterCloseWithoutCheckIn = await call('GET', '/api/student/attendance', null, studentCookie);
+  const unassignedRecord = afterCloseWithoutCheckIn.data.sessions.find((item) => item.id === noCheckInId);
+  assert.equal(unassignedRecord.status, 'awaiting_teacher', 'closed session without check-in waits for teacher decision, not auto-absent');
+  assert.equal(unassignedRecord.verifiedAt, null, 'unassigned attendance has no verification timestamp');
 
   const studentAssessmentBeforeToken = await call('GET', '/api/student/assessment/' + matId, null, studentCookie);
   assert.equal(studentAssessmentBeforeToken.status, 403, 'student cannot retrieve Try Out questions before validating the class token');
