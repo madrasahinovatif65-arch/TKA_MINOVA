@@ -4664,11 +4664,36 @@
       const status = $('assessment-access-token-status');
       const active = Boolean(access?.active);
       const configured = Boolean(access?.configured);
-      status.className = active ? 'alert alert-success' : 'alert alert-info';
+      status.className = active ? 'alert alert-success' : configured ? 'alert alert-warning' : 'alert alert-info';
       status.textContent = active
-        ? 'Token Try Out aktif. Token lama tidak ditampilkan kembali; buat token baru bila terlupa.'
-        : configured ? 'Token sebelumnya nonaktif. Buat atau tetapkan token baru untuk membuka akses.' : 'Belum ada token untuk Try Out ini.';
+        ? (access?.token ? 'Token Try Out aktif. Tekan ikon mata untuk melihat token dan gunakan Salin bila diperlukan.' : 'Token Try Out aktif, tetapi dibuat sebelum fitur pemulihan token. Tetapkan token baru agar dapat dilihat kembali.')
+        : configured ? 'Token sebelumnya nonaktif. Riwayat token tetap tersedia di bawah.' : 'Belum ada token untuk Try Out ini.';
       $('btn-disable-assessment-access-token').disabled = !active;
+
+      const issued = $('assessment-access-token-issued');
+      const value = $('assessment-access-token-value');
+      const history = $('assessment-access-token-history');
+      if (access?.token) {
+        value.value = access.token;
+        value.type = 'password';
+        $('assessment-access-token-eye').innerHTML = ICONS.eye;
+        $('assessment-access-token-eye').setAttribute('aria-label', 'Lihat token aktif');
+        $('assessment-access-token-eye').setAttribute('title', 'Lihat token');
+        issued.classList.remove('hidden');
+        $('assessment-access-token-issued-title').textContent = active ? 'Token aktif' : 'Token terakhir (nonaktif)';
+      } else {
+        value.value = '';
+        issued.classList.add('hidden');
+      }
+
+      const entries = Array.isArray(access?.history) ? access.history : [];
+      history.innerHTML = entries.length ? entries.map((entry, index) => {
+        const inputId = 'assessment-access-token-history-' + index;
+        return `<div class="assessment-token-history-row">
+          <div class="assessment-token-history-meta"><strong>Token sebelumnya</strong><span>${esc(entry.createdAt ? formatDateTimeID(new Date(entry.createdAt).toISOString()) : '-')} · Diganti ${esc(entry.replacedAt ? formatDateTimeID(new Date(entry.replacedAt).toISOString()) : '-')}</span></div>
+          ${entry.token ? `<div class="password-wrapper assessment-token-history-value"><input id="${inputId}" class="form-control mono" type="password" value="${esc(entry.token)}" readonly aria-label="Token Try Out sebelumnya" /><button type="button" class="eye-toggle-btn" data-toggle-password="${inputId}" aria-label="Lihat token sebelumnya" title="Lihat token">${ICONS.eye}</button></div><button type="button" class="btn btn-outline btn-xs" data-copy-assessment-history="${esc(entry.token)}">Salin</button>` : '<span class="badge badge-muted">Token lama tidak dapat dipulihkan</span>'}
+        </div>`;
+      }).join('') : '<p class="form-hint">Belum ada riwayat penggantian token.</p>';
     }
 
     async function openAssessmentAccessTokenModal(id, title) {
@@ -4676,7 +4701,8 @@
       $('assessment-access-token-title').textContent = `Token Try Out — ${title || 'Asesmen'}`;
       $('assessment-access-token-input').value = '';
       $('assessment-access-token-issued').classList.add('hidden');
-      $('assessment-access-token-value').textContent = '';
+      $('assessment-access-token-value').value = '';
+      $('assessment-access-token-history').innerHTML = '<p class="form-hint">Memuat riwayat token...</p>';
       $('assessment-access-token-status').textContent = 'Memuat status token...';
       $('assessment-access-token-status').className = 'alert alert-info';
       $('btn-disable-assessment-access-token').disabled = true;
@@ -4697,8 +4723,6 @@
         const payload = tokenOrGenerate === true ? { generate: true } : { token: tokenOrGenerate };
         const response = await ApiClient.setAssessmentAccessToken(id, payload);
         renderAssessmentAccessTokenStatus(response.accessToken);
-        $('assessment-access-token-value').textContent = response.token || '';
-        $('assessment-access-token-issued').classList.remove('hidden');
         $('assessment-access-token-input').value = '';
         if (APP.role === 'teacher') await loadTeacherPortal();
         else await loadAdminAssessments();
@@ -6437,7 +6461,12 @@
       });
       $('btn-generate-assessment-access-token').addEventListener('click', () => saveAssessmentAccessToken(true));
       $('btn-disable-assessment-access-token').addEventListener('click', disableAssessmentAccessToken);
-      $('btn-copy-assessment-access-token').addEventListener('click', () => copyText($('assessment-access-token-value').textContent, 'Token Try Out'));
+      $('btn-copy-assessment-access-token').addEventListener('click', () => copyText($('assessment-access-token-value').value, 'Token Try Out'));
+      $('assessment-access-token-eye').addEventListener('click', (event) => togglePasswordVisibility('assessment-access-token-value', event.currentTarget));
+      $('assessment-access-token-history').addEventListener('click', (event) => {
+        const button = event.target.closest('[data-copy-assessment-history]');
+        if (button) copyText(button.dataset.copyAssessmentHistory, 'Token Try Out sebelumnya');
+      });
       $('form-student-assessment-token').addEventListener('submit', (event) => {
         event.preventDefault();
         const id = APP.studentAssessmentTokenId;
