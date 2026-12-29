@@ -963,7 +963,7 @@ async function handler(req, res) {
           sessionId: record.id, studentId, studentName: student.name, number: student.number,
           status, note: String(body.note || '').trim().slice(0, 300),
           submittedAt: previous?.submittedAt || null, verifiedAt: Date.now(),
-          verifiedBy: me.teacherId, updatedAt: Date.now(),
+          verifiedBy: me.role === 'admin' ? 'admin' : me.teacherId, updatedAt: Date.now(),
         };
         await db.set(path, updated);
         return reply(res, 200, { attendance: updated });
