@@ -213,7 +213,8 @@ async function call(path, { method = 'GET', body, as } = {}) {
     'class token cannot be used by a student from another class');
   assert.strictEqual(Object.hasOwn(tokenMetadata.data.accessToken, 'tokenHash'), false, 'token hash is not exposed by manager metadata');
   assert.strictEqual(Object.hasOwn(tokenMetadata.data.accessToken, 'expiresAt'), false, 'shared class token has no automatic expiry');
-  assert.strictEqual(JSON.stringify(tokenMetadata.data).includes('ABKMNP'), false, 'the stored token value is never returned by GET');
+  assert.strictEqual(tokenMetadata.data.accessToken.token, 'ABKMNP', 'authorized admin can recover the encrypted active token from GET');
+  assert.strictEqual(tokenMetadata.data.accessToken.history.length, 0, 'new token has no previous history');
   const aniAssessmentBefore = await call(`/api/student/assessment/${assessmentId}`, { as: 'ani' });
   const budiAssessmentBefore = await call(`/api/student/assessment/${assessmentId}`, { as: 'budi' });
   assert.strictEqual(aniAssessmentBefore.status, 403, 'EXAM questions are not exposed before token validation');

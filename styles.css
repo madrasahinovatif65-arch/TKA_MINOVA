@@ -1468,3 +1468,17 @@ button.selectable-item { width: 100%; text-align: left; font: inherit; }
  /* Status prasyarat sudah diwakili pil timer; tetap dibacakan pembaca layar. */
  .student-material-viewer .material-slide-status #student-material-progress { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 }
+
+
+/* Pengelolaan token Try Out: preview mata dan riwayat token */
+.assessment-token-current-value { position:relative; max-width:100%; }
+.assessment-token-current-value input { min-height:44px; padding:8px 46px 8px 12px; text-align:center; font-size:22px; font-weight:800; letter-spacing:.18em; }
+.assessment-token-current-value .eye-toggle-btn { right:5px; }
+.assessment-token-history { margin-top:16px; }
+.assessment-token-history h4 { margin:0 0 9px; font-size:14px; }
+.assessment-token-history-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,230px) auto; align-items:center; gap:9px; padding:10px 0; border-top:1px solid var(--border); }
+.assessment-token-history-meta { display:grid; gap:3px; min-width:0; font-size:12px; }
+.assessment-token-history-meta span { color:var(--text-muted); }
+.assessment-token-history-value { position:relative; min-width:0; }
+.assessment-token-history-value input { min-height:34px; padding:6px 38px 6px 9px; font-size:12px; }
+@media(max-width:560px) { .assessment-token-history-row { grid-template-columns:minmax(0,1fr) auto; } .assessment-token-history-meta { grid-column:1/-1; } }

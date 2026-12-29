@@ -158,9 +158,32 @@ const normalizeAssessmentToken = (value) => typeof value === 'string' ? value.tr
 function generateAssessmentToken() {
   return Array.from({ length: 6 }, () => String.fromCharCode(65 + crypto.randomInt(0, 26))).join('');
 }
+function assessmentAccessEncryptionKey() {
+  const secret = process.env.PIN_PEPPER;
+  if (process.env.VERCEL && (!secret || secret.length < 32)) throw new Error('PIN_PEPPER wajib dikonfigurasi minimal 32 karakter untuk enkripsi token Try Out.');
+  return crypto.createHmac('sha256', secret || 'tka-minova-local-pin-pepper-dev-only').update('tka-minova:assessment-access-token-encryption:v1').digest();
+}
+function encryptAssessmentAccessToken(token) {
+  const iv = crypto.randomBytes(12), cipher = crypto.createCipheriv('aes-256-gcm', assessmentAccessEncryptionKey(), iv);
+  const ciphertext = Buffer.concat([cipher.update(token, 'utf8'), cipher.final()]);
+  return { version: 1, iv: iv.toString('base64url'), data: ciphertext.toString('base64url'), tag: cipher.getAuthTag().toString('base64url') };
+}
+function decryptAssessmentAccessToken(encrypted) {
+  if (!encrypted || encrypted.version !== 1) return null;
+  try {
+    const decipher = crypto.createDecipheriv('aes-256-gcm', assessmentAccessEncryptionKey(), Buffer.from(encrypted.iv, 'base64url'));
+    decipher.setAuthTag(Buffer.from(encrypted.tag, 'base64url'));
+    return Buffer.concat([decipher.update(Buffer.from(encrypted.data, 'base64url')), decipher.final()]).toString('utf8');
+  } catch { return null; }
+}
 const assessmentAccessSummary = (access) => ({
   configured: Boolean(access?.tokenHash), active: Boolean(access?.tokenHash && access.active),
   createdAt: access?.createdAt || null, updatedAt: access?.updatedAt || null,
+  token: decryptAssessmentAccessToken(access?.encryptedToken),
+  history: (Array.isArray(access?.history) ? access.history : []).map((entry) => ({
+    token: decryptAssessmentAccessToken(entry.encryptedToken),
+    createdAt: entry.createdAt || null, replacedAt: entry.replacedAt || null,
+  })).reverse(),
 });
 const teacherPath = (teacherId) => `teachers/${teacherId}`;
 const studentCredentialPath = (classId, studentId) => 'userCredentials/student_' + crypto.createHash('sha256').update(String(classId) + ':' + String(studentId)).digest('hex').slice(0, 40);
@@ -1161,9 +1184,19 @@ async function handler(req, res) {
         if (attempt === generationAttempts - 1) return reply(res, 409, { error: 'Token sudah digunakan oleh penugasan Try Out lain. Gunakan token berbeda.' });
       }
       const now = Date.now();
+      const history = Array.isArray(existing?.history) ? [...existing.history] : [];
+      if (existing?.tokenHash) {
+        history.push({
+          tokenHash: existing.tokenHash,
+          encryptedToken: existing.encryptedToken || null,
+          createdAt: existing.createdAt || null,
+          replacedAt: now,
+        });
+      }
       const access = {
-        assessmentId: record.id, classId: record.classId, tokenHash, active: true,
-        createdAt: existing?.createdAt || now, createdBy: existing?.createdBy || (me.role === 'teacher' ? me.teacherId : 'admin'),
+        assessmentId: record.id, classId: record.classId, tokenHash,
+        encryptedToken: encryptAssessmentAccessToken(token), history, active: true,
+        createdAt: now, createdBy: me.role === 'teacher' ? me.teacherId : 'admin',
         updatedAt: now, updatedBy: me.role === 'teacher' ? me.teacherId : 'admin',
       };
       await db.set(path, access);
