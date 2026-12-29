@@ -991,7 +991,7 @@ async function handler(req, res) {
         return {
           id: record.id, topic: record.topic, subject: record.subject, date: record.date,
           checkInOpen: record.checkInOpen === true,
-          status: attendance?.status || (record.checkInOpenedAt ? 'not_checked_in' : 'not_open'),
+          status: attendance?.status || (record.checkInClosedAt ? 'awaiting_teacher' : record.checkInOpenedAt ? 'not_checked_in' : 'not_open'),
           submittedAt: attendance?.submittedAt || null,
           verifiedAt: attendance?.verifiedAt || null,
           note: attendance?.note || '',
