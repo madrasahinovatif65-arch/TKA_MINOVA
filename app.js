@@ -5512,7 +5512,7 @@
     }
 
     function attendanceStatusLabel(status) {
-      return ({ pending: 'Menunggu Verifikasi', present: 'Hadir', late: 'Terlambat', sick: 'Sakit', excused: 'Izin', absent: 'Tidak Hadir', not_checked_in: 'Belum Check-in', not_open: 'Belum Dibuka' })[status] || 'Belum Dicatat';
+      return ({ pending: 'Menunggu Verifikasi', awaiting_teacher: 'Menunggu Penetapan Guru', present: 'Hadir', late: 'Terlambat', sick: 'Sakit', excused: 'Izin', absent: 'Tidak Hadir', not_checked_in: 'Belum Check-in', not_open: 'Belum Dibuka' })[status] || 'Belum Dicatat';
     }
 
     async function loadTeacherAttendance() {
@@ -5660,7 +5660,7 @@
     }
 
     function studentAttendanceDisplayStatus(session) {
-      if (session.status === 'not_checked_in' && !session.checkInOpen && session.checkInClosedAt) return 'awaiting_teacher';
+      if (session.status === 'awaiting_teacher') return 'awaiting_teacher';
       return session.status;
     }
 
