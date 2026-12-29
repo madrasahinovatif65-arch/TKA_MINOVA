@@ -449,7 +449,9 @@
       getStudentAssessments() { return this.request('/student/assessments'); },
       getStudentAssessmentReview(id) { return this.request(`/student/assessment/${encodeURIComponent(id)}/review`); },
       getStudentAssessment(id) { return this.request(`/student/assessment/${encodeURIComponent(id)}`); },
-      reportAssessmentLeave(id) { return this.request(`/student/assessment/${encodeURIComponent(id)}/leave`, { method: 'POST', body: {}, keepalive: true }); },
+      reportAssessmentLeave(id, count) { return this.request(`/student/assessment/${encodeURIComponent(id)}/leave`, { method: 'POST', body: { count }, keepalive: true }); },
+      getAssessmentLeave(id) { return this.request(`/student/assessment/${encodeURIComponent(id)}/leave`); },
+      unlockAssessmentStudent(id, studentId) { return this.request(`/assessments/${encodeURIComponent(id)}/unlock`, { method: 'POST', body: { studentId } }); },
       startStudentAssessment(id, token = '') { return this.request(`/student/assessment/${encodeURIComponent(id)}/start`, { method: 'POST', body: token ? { token } : {} }); },
       submitStudentAssessment(id, responses, submissionId, offlineRecovery = false) {
         return this.request(`/student/assessment/${encodeURIComponent(id)}`, { method: 'POST', body: { responses, submissionId, offlineRecovery } });
@@ -3405,7 +3407,7 @@
         if (!item.started && !window.confirm('Timer pengerjaan dimulai setelah Anda melanjutkan. Waktu setiap murid dihitung secara terpisah. Mulai sekarang?')) return;
         const started = await ApiClient.startStudentAssessment(id, token);
         // Token hanya dikirim saat pertama masuk Ujian, jadi pesan ini tampil sekali setelah token diterima.
-        if (token) window.alert('Kerjakan sendiri. Jangan keluar dari halaman ini, karena setiap kali keluar akan dicatat dan terlihat oleh guru.');
+        if (token) window.alert('Kerjakan sendiri. Jangan keluar dari halaman ini, karena setiap kali keluar akan dicatat dan terlihat oleh guru. Mulai kali kedua, layar soal dikunci sementara.');
         const res = await ApiClient.getStudentAssessment(id);
         if (res.submitted) {
           closeModal('modal-student-assessment-token');
@@ -3532,17 +3534,81 @@
       $('assessment-runner-question-card').classList.toggle('exam-guard', isExamRunning());
     }
 
-    let examAway = false;
+    // Keluar kurang dari 1 detik diabaikan. Hukuman berjenjang: peringatan, 30 dtk, 1 mnt, lalu 3 mnt.
+    function endExamAbsence(lock, now) {
+      const { awaySince, ...rest } = lock;
+      if (!awaySince || now - awaySince < 1000) return rest;
+      const count = (rest.count || 0) + 1;
+      return { ...rest, count, until: now + [0, 30, 60, 180][Math.min(count, 4) - 1] * 1000 };
+    }
+
+    // Disimpan di perangkat agar muat ulang atau offline tidak menghapus kunci.
+    const examLockMemory = {};
+    const examLockKey = () => `tka-exam-lock:${APP.studentProfile?.studentId || ''}:${APP.assessmentRunner.assessment?.id}`;
+    function readExamLock() {
+      const key = examLockKey();
+      try { return JSON.parse(localStorage.getItem(key)) || examLockMemory[key] || {}; } catch { return examLockMemory[key] || {}; }
+    }
+    function writeExamLock(lock) {
+      const key = examLockKey();
+      examLockMemory[key] = lock;
+      try { localStorage.setItem(key, JSON.stringify(lock)); } catch { /* memori tetap dipakai */ }
+    }
+
     function examLeft() {
       // Fokus ke iframe stimulus juga memicu blur; hasFocus() tetap true untuk kasus itu.
-      if (examAway || !isExamRunning() || APP.assessmentRunner.submitting || (document.visibilityState === 'visible' && document.hasFocus())) return;
-      examAway = true;
-      ApiClient.reportAssessmentLeave(APP.assessmentRunner.assessment.id).catch((error) => console.warn('Gagal mencatat keluar halaman', error));
+      if (!isExamRunning() || APP.assessmentRunner.submitting || (document.visibilityState === 'visible' && document.hasFocus())) return;
+      const lock = readExamLock();
+      if (!lock.awaySince) writeExamLock({ ...lock, awaySince: Date.now() });
     }
+
     function examReturned() {
-      if (!examAway) return;
-      examAway = false;
-      if (isExamRunning()) showToast('Kamu keluar dari halaman ujian. Kejadian ini dicatat untuk guru.', 'warning', 5000);
+      if (!isExamRunning() || document.visibilityState !== 'visible') return;
+      const before = readExamLock();
+      if (!before.awaySince) return;
+      const lock = endExamAbsence(before, Date.now());
+      writeExamLock(lock);
+      if (lock.count === before.count) return;
+      if (lock.count === 1) showToast('Peringatan: kamu keluar dari halaman ujian. Jika terulang, layar soal akan dikunci.', 'warning', 7000);
+      renderExamLock();
+      syncExamLock();
+    }
+
+    function renderExamLock() {
+      const lock = isExamRunning() ? readExamLock() : {};
+      const left = Math.min(180, Math.ceil(((lock.until || 0) - Date.now()) / 1000));
+      $('exam-lock').classList.toggle('hidden', !(left > 0));
+      $('view-assessment-runner').inert = left > 0;
+      if (!(left > 0)) return;
+      $('exam-lock-time').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+      $('exam-lock-count').textContent = lock.count;
+    }
+
+    // Kirim total ke server (atau cek apakah guru sudah membuka kunci).
+    async function syncExamLock() {
+      if (!isExamRunning()) return;
+      const id = APP.assessmentRunner.assessment.id;
+      const sent = readExamLock();
+      try {
+        const unsynced = (sent.count || 0) > (sent.synced || 0);
+        const server = unsynced ? await ApiClient.reportAssessmentLeave(id, sent.count) : await ApiClient.getAssessmentLeave(id);
+        if (!isExamRunning() || APP.assessmentRunner.assessment.id !== id) return;
+        const lock = readExamLock();
+        lock.synced = server.recorded === false ? sent.count : server.count;
+        lock.count = Math.max(lock.count || 0, server.count || 0);
+        if (lock.count && server.unlockedCount >= lock.count) lock.until = 0;
+        writeExamLock(lock);
+        renderExamLock();
+      } catch (error) { console.warn('Gagal menyinkronkan kunci ujian', error); }
+    }
+
+    let examTicks = 0;
+    function examTick() {
+      if (isExamRunning() && document.hasFocus()) examReturned();
+      renderExamLock();
+      if (!isExamRunning() || ++examTicks % 5) return;
+      const lock = readExamLock();
+      if ((lock.until || 0) > Date.now() || (lock.count || 0) > (lock.synced || 0)) syncExamLock();
     }
 
     function renderAssessmentStimulus(stimulus) {
@@ -4769,7 +4835,7 @@
             }).join('')}
             </tbody></table></div>
           </details>` : '';
-        return `<tr><td>${esc(person.number ?? '—')}</td><td>${esc(person.name)}</td><td>${esc(status)}${person.lateRecovery ? '<div class="item-sub">Pemulihan offline · terlambat</div>' : ''}${person.leaveCount ? `<div class="item-sub">Keluar halaman ${esc(person.leaveCount)}×</div>` : ''}</td><td>${person.score === null ? '—' : esc(person.score)}<div class="item-sub">${esc(scoreHistory(person.history))}</div></td><td>${person.submittedAt ? esc(new Date(person.submittedAt).toLocaleString('id-ID')) : '—'}</td></tr><tr><td colspan="5">${detail}</td></tr>`;
+        return `<tr><td>${esc(person.number ?? '—')}</td><td>${esc(person.name)}</td><td>${esc(status)}${person.lateRecovery ? '<div class="item-sub">Pemulihan offline · terlambat</div>' : ''}${person.leaveCount ? `<div class="item-sub">Keluar halaman ${esc(person.leaveCount)}×</div>` : ''}${unlockButton(assessment.id, person)}</td><td>${person.score === null ? '—' : esc(person.score)}<div class="item-sub">${esc(scoreHistory(person.history))}</div></td><td>${person.submittedAt ? esc(new Date(person.submittedAt).toLocaleString('id-ID')) : '—'}</td></tr><tr><td colspan="5">${detail}</td></tr>`;
       }).join('');
       $('assessment-results-items').innerHTML = analysis.questions.map((q, index) => {
         const rate = q.facilityIndex === null ? 'Belum ada data' : `${q.facilityIndex}%`;
@@ -5794,13 +5860,20 @@
     }
 
 
+    // Kunci layar baru berlaku mulai keluar halaman kedua.
+    function unlockButton(assessmentId, person) {
+      return person.leaveCount >= 2 && person.status !== 'submitted'
+        ? `<button type="button" class="btn btn-outline btn-sm" data-unlock-assessment="${esc(assessmentId)}" data-unlock-student="${esc(person.studentId)}">Buka kunci</button>`
+        : '';
+    }
+
     async function loadTeacherResults(id) {
       $('teacher-results-content').innerHTML = '<div class="alert alert-info">Memuat hasil asesmen...</div>';
       try {
         const result = await ApiClient.getHtmlAssessmentResults(id), a = result.analysis, s = a.summary;
         const stats = [['Peserta', s.total], ['Mengumpulkan', s.submitted], ['Belum mengumpulkan', s.notSubmitted], ['Partisipasi', s.participationRate + '%'], ['Rata-rata', s.averageScore ?? '—']];
         const statHtml = stats.map(([label, value]) => `<div class="card stat-card"><div class="stat-label">${esc(label)}</div><div class="stat-value">${esc(value)}</div></div>`).join('');
-        const studentRows = a.participants.map((p) => `<tr><td>${esc(p.number ?? '—')}</td><td>${esc(p.name)}</td><td>${p.status === 'submitted' ? 'Mengumpulkan' : p.status === 'in_progress' ? 'Mengerjakan' : 'Belum mulai'}${p.leaveCount ? `<div class="item-sub">Keluar halaman ${esc(p.leaveCount)}×</div>` : ''}</td><td>${p.score === null ? '—' : esc(p.score)}<div class="item-sub">${esc(scoreHistory(p.history))}</div></td></tr>`).join('');
+        const studentRows = a.participants.map((p) => `<tr><td>${esc(p.number ?? '—')}</td><td>${esc(p.name)}</td><td>${p.status === 'submitted' ? 'Mengumpulkan' : p.status === 'in_progress' ? 'Mengerjakan' : 'Belum mulai'}${p.leaveCount ? `<div class="item-sub">Keluar halaman ${esc(p.leaveCount)}×</div>` : ''}${unlockButton(id, p)}</td><td>${p.score === null ? '—' : esc(p.score)}<div class="item-sub">${esc(scoreHistory(p.history))}</div></td></tr>`).join('');
         const questionRows = a.questions.map((q, i) => {
           const rate = q.facilityIndex === null ? '—' : q.facilityIndex + '%';
           const level = q.facilityIndex === null ? 'Belum dianalisis' : q.facilityIndex >= 70 ? 'Mudah' : q.facilityIndex >= 40 ? 'Sedang' : 'Sulit';
@@ -6395,6 +6468,15 @@
       document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? examLeft() : examReturned()));
       window.addEventListener('blur', () => setTimeout(examLeft, 0));
       window.addEventListener('focus', examReturned);
+      setInterval(examTick, 1000);
+      document.addEventListener('click', async (e) => {
+        const button = e.target.closest('[data-unlock-student]');
+        if (!button) return;
+        try {
+          await ApiClient.unlockAssessmentStudent(button.dataset.unlockAssessment, button.dataset.unlockStudent);
+          showToast('Kunci dibuka. Layar murid terbuka dalam beberapa detik jika tersambung internet.', 'success');
+        } catch (err) { showToast('Gagal membuka kunci: ' + err.message, 'error'); }
+      });
       ['copy', 'cut', 'contextmenu', 'dragstart'].forEach((type) => $('view-assessment-runner').addEventListener(type, (e) => {
         if (isExamRunning()) e.preventDefault();
       }));

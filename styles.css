@@ -1030,6 +1030,11 @@
 .assessment-nav { margin-top:14px; }
 .assessment-question-card { min-height:460px; }
 .exam-guard { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+.exam-lock { position:fixed; inset:0; z-index:9000; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:24px; background:#0b1512; color:#fff; text-align:center; }
+.exam-lock.hidden { display:none; }
+.exam-lock h2 { margin:0; color:#fff; font-size:20px; }
+.exam-lock p { margin:0; max-width:34ch; font-size:14px; line-height:1.6; }
+.exam-lock-time { font-size:56px; font-weight:700; font-variant-numeric:tabular-nums; }
 @media print { .exam-guard { display:none !important; } }
 .assessment-question-head { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:18px; }
 .assessment-question-tools-leading { display:flex; align-items:center; gap:8px; }

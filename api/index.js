@@ -1269,17 +1269,25 @@ async function handler(req, res) {
     const studentLeave = pathname.match(/^\/api\/student\/assessment\/(asm_[A-Za-z0-9-]{1,80})\/leave$/);
     if (studentLeave) {
       if (!me || me.role !== 'student') return reply(res, 403, { error: 'Hanya murid.' });
-      if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
+      if (!['GET', 'POST'].includes(req.method)) return reply(res, 405, { error: 'Method not allowed' });
       const record = await db.get(assessmentPath(studentLeave[1]));
       if (!record || record.status !== 'published' || record.classId !== me.classId || record.contentType !== 'EXAM') {
         return reply(res, 404, { error: 'Asesmen tidak tersedia.' });
       }
+      const path = assessmentLeavePath(record.id, me.studentId);
+      const status = (leave) => ({ count: leave?.count || 0, unlockedCount: leave?.unlockedCount || 0 });
+      if (req.method === 'GET') return reply(res, 200, status(await db.get(path)));
       const [start, attempt] = await Promise.all([db.get(assessmentStartPath(record.id, me.studentId)), db.get(assessmentAttemptPath(record.id, me.studentId))]);
       if (attempt || !start?.deadline || Date.now() > start.deadline + 30000) return reply(res, 200, { recorded: false });
+      // Murid mengirim total (bisa menyusul setelah offline); tidak boleh turun atau melonjak tak wajar.
+      const total = Number((await readJson(req))?.count);
       // shortcut: baca-tulis tidak atomik; cukup untuk satu murid pada satu perangkat.
-      const path = assessmentLeavePath(record.id, me.studentId);
-      await db.set(path, { count: ((await db.get(path))?.count || 0) + 1, lastAt: Date.now() });
-      return reply(res, 200, { recorded: true });
+      const previous = await db.get(path);
+      const stored = previous?.count || 0;
+      const count = Number.isInteger(total) ? Math.max(stored, Math.min(total, stored + 50)) : stored + 1;
+      const leave = { ...previous, count, lastAt: Date.now() };
+      await db.set(path, leave);
+      return reply(res, 200, { recorded: true, ...status(leave) });
     }
 
     const studentReview = pathname.match(/^\/api\/student\/assessment\/(asm_[A-Za-z0-9-]{1,80})\/review$/);
@@ -1369,10 +1377,11 @@ async function handler(req, res) {
     }
 
 
-    const assessmentResults = pathname.match(/^\/api\/assessments\/(asm_[A-Za-z0-9-]{1,80})\/results$/);
+    const assessmentResults = pathname.match(/^\/api\/assessments\/(asm_[A-Za-z0-9-]{1,80})\/(results|unlock)$/);
     if (assessmentResults) {
+      const unlock = assessmentResults[2] === 'unlock';
       if (!me || !['admin', 'teacher'].includes(me.role)) return reply(res, 403, { error: 'Hanya admin atau guru mapel.' });
-      if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
+      if (req.method !== (unlock ? 'POST' : 'GET')) return reply(res, 405, { error: 'Method not allowed' });
       const record = await db.get(assessmentPath(assessmentResults[1]));
       if (!record || (record.status === 'archived' && me.role !== 'admin')) return reply(res, 404, { error: 'Asesmen tidak ditemukan.' });
       if (me.role === 'teacher') {
@@ -1383,6 +1392,14 @@ async function handler(req, res) {
       const data = await state();
       const klass = (data.classes || []).find((item) => item.id === record.classId);
       if (!klass) return reply(res, 409, { error: 'Kelas asesmen tidak ditemukan pada data madrasah.' });
+      if (unlock) {
+        const studentId = String((await readJson(req))?.studentId || '');
+        if (!(klass.students || []).some((student) => student.id === studentId)) return reply(res, 404, { error: 'Murid tidak ditemukan di kelas ini.' });
+        const path = assessmentLeavePath(record.id, studentId);
+        const leave = await db.get(path);
+        if (leave?.count) await db.set(path, { ...leave, unlockedCount: leave.count });
+        return reply(res, 200, { ok: true });
+      }
       const participants = await mapBatched(klass.students || [], async (student) => {
         const attempt = await db.get(assessmentAttemptPath(record.id, student.id));
         const start = attempt ? null : await db.get(assessmentStartPath(record.id, student.id));

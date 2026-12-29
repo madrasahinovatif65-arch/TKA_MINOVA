@@ -253,6 +253,14 @@ async function call(path, { method = 'GET', body, as } = {}) {
   await call(`/api/student/assessment/${assessmentId}/leave`, { method: 'POST', body: {}, as: 'ani' });
   const leaveResults = await call(`/api/assessments/${assessmentId}/results`, { as: 'admin' });
   assert.deepStrictEqual(leaveResults.data.analysis.participants.map((p) => p.leaveCount).filter(Boolean), [2]);
+  // Kunci layar: total dari murid tidak bisa turun, dan hanya guru/admin yang bisa membuka.
+  const leaveUrl = `/api/student/assessment/${assessmentId}/leave`;
+  assert.strictEqual((await call(leaveUrl, { method: 'POST', body: { count: 3 }, as: 'ani' })).data.count, 3);
+  assert.strictEqual((await call(leaveUrl, { method: 'POST', body: { count: 1 }, as: 'ani' })).data.count, 3);
+  const aniId = leaveResults.data.analysis.participants.find((p) => p.leaveCount).studentId;
+  assert.strictEqual((await call(`/api/assessments/${assessmentId}/unlock`, { method: 'POST', body: { studentId: aniId }, as: 'ani' })).status, 403);
+  assert.strictEqual((await call(`/api/assessments/${assessmentId}/unlock`, { method: 'POST', body: { studentId: aniId }, as: 'admin' })).status, 200);
+  assert.deepStrictEqual((await call(leaveUrl, { as: 'ani' })).data, { count: 3, unlockedCount: 3 });
   const aniResumeAfterDisable = await call(`/api/student/assessment/${assessmentId}/start`, { method: 'POST', body: {}, as: 'ani' });
   assert.strictEqual(aniResumeAfterDisable.status, 200, 'students with an authorized attempt can resume after token rotation/deactivation');
   assert.strictEqual(aniResumeAfterDisable.data.deadline, aniAssessmentStart.data.deadline);
