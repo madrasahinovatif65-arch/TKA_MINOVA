@@ -1459,11 +1459,18 @@
         </form>
         <button type="button" id="btn-generate-assessment-access-token" class="btn btn-outline btn-full" style="margin-top:8px;">Generate Token Otomatis</button>
         <div id="assessment-access-token-issued" class="card hidden" style="margin-top:14px;">
-          <div class="card-title">Token berhasil dibuat</div>
-          <div id="assessment-access-token-value" class="mono" style="font-size:28px;font-weight:800;letter-spacing:.18em;text-align:center;padding:10px 4px;"></div>
-          <button type="button" id="btn-copy-assessment-access-token" class="btn btn-soft btn-full">Salin Token</button>
-          <p class="form-hint">Salin dan bagikan token kepada murid kelas yang dituju. Token tidak ditampilkan kembali setelah dialog ditutup. Generate atau tetapkan token baru bila terlupa.</p>
+          <div id="assessment-access-token-issued-title" class="card-title">Token aktif</div>
+          <div class="password-wrapper assessment-token-current-value">
+            <input id="assessment-access-token-value" class="form-control mono" type="password" readonly aria-label="Token Try Out aktif" />
+            <button type="button" id="assessment-access-token-eye" class="eye-toggle-btn" aria-label="Lihat token aktif" title="Lihat token">${ICONS.eye}</button>
+          </div>
+          <button type="button" id="btn-copy-assessment-access-token" class="btn btn-soft btn-full" style="margin-top:8px;">Salin Token</button>
+          <p class="form-hint">Token tersimpan aman dan dapat dilihat kembali oleh admin atau guru yang berwenang.</p>
         </div>
+        <section class="assessment-token-history">
+          <h4>Riwayat Token</h4>
+          <div id="assessment-access-token-history"><p class="form-hint">Belum ada riwayat token.</p></div>
+        </section>
         <button type="button" id="btn-disable-assessment-access-token" class="btn btn-danger btn-full" style="margin-top:14px;" disabled>Nonaktifkan Token</button>
       </div>
       <div class="modal-foot">
