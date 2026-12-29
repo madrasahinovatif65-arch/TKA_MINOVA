@@ -90,6 +90,25 @@ const sessionPath = (code) => `sessions/${code}`;
 const attemptsPath = (code) => `sessions/${code}/attempts`;
 const quizAttemptPath = (classId, quizId, studentId) => `quizAttempts/${classId}/${quizId}/${studentId}`;
 const quizTokenPath = (digest) => `quizTokens/${digest}`;
+function quizTokenEncryptionKey() {
+  const secret = process.env.PIN_PEPPER;
+  if (process.env.VERCEL && (!secret || secret.length < 32)) throw new Error('PIN_PEPPER wajib dikonfigurasi minimal 32 karakter untuk enkripsi token kuis.');
+  return crypto.createHmac('sha256', secret || 'tka-minova-local-pin-pepper-dev-only').update('tka-minova:quiz-token-encryption:v1').digest();
+}
+function encryptQuizToken(token) {
+  const iv = crypto.randomBytes(12), cipher = crypto.createCipheriv('aes-256-gcm', quizTokenEncryptionKey(), iv);
+  const ciphertext = Buffer.concat([cipher.update(token, 'utf8'), cipher.final()]);
+  return { version: 1, iv: iv.toString('base64url'), data: ciphertext.toString('base64url'), tag: cipher.getAuthTag().toString('base64url') };
+}
+function decryptQuizToken(encrypted) {
+  if (!encrypted || encrypted.version !== 1) return null;
+  try {
+    const decipher = crypto.createDecipheriv('aes-256-gcm', quizTokenEncryptionKey(), Buffer.from(encrypted.iv, 'base64url'));
+    decipher.setAuthTag(Buffer.from(encrypted.tag, 'base64url'));
+    return Buffer.concat([decipher.update(Buffer.from(encrypted.data, 'base64url')), decipher.final()]).toString('utf8');
+  } catch { return null; }
+}
+
 const quizHtmlPath = (quizId) => `quizHtml/${quizId}`;
 const assessmentPath = (assessmentId) => `assessments/${assessmentId}`;
 const studentMaterialIndexPath = (classId, materialId) => `studentMaterialIndex/${classId}/items/${materialId}`;
@@ -607,11 +626,13 @@ async function handleGenerateQuizToken(req, res, me, quizId) {
   const existingTokens = await db.listAll('quizTokens'), expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000, generated = [];
   for (const studentId of requestedIds) {
     const student = students.find((s) => s.id === studentId);
-    // Token is shown once; regenerating revokes the same student's previous unused link.
-    for (const item of existingTokens.filter((t) => t.value.quizId === quiz.id && t.value.studentId === student.id && !t.value.usedAt)) await db.delete(item.path);
+    // Simpan riwayat token; token lama yang belum dipakai dicabut, bukan dihapus.
+    for (const item of existingTokens.filter((t) => t.value.quizId === quiz.id && t.value.studentId === student.id && !t.value.usedAt && !t.value.revokedAt)) {
+      await db.set(item.path, { ...item.value, revokedAt: Date.now() });
+    }
     const token = crypto.randomBytes(18).toString('base64url');
     const digest = crypto.createHash('sha256').update(token).digest('hex');
-    await db.set(quizTokenPath(digest), { digest, classId: quiz.classId, quizId: quiz.id, studentId: student.id, name: student.name, number: student.number, createdAt: Date.now(), expiresAt });
+    await db.set(quizTokenPath(digest), { digest, encryptedToken: encryptQuizToken(token), classId: quiz.classId, quizId: quiz.id, studentId: student.id, name: student.name, number: student.number, createdAt: Date.now(), expiresAt });
     generated.push({ token, student: { id: student.id, name: student.name, number: student.number }, link: `/join/${token}` });
   }
   return reply(res, 201, { tokens: generated, quiz: { id: quiz.id, title: quiz.title } });
@@ -620,7 +641,7 @@ async function handleGenerateQuizToken(req, res, me, quizId) {
 async function handleTokenQuiz(req, res, token, quizId) {
   if (req.method !== 'GET' && req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
   const digest = crypto.createHash('sha256').update(token).digest('hex'), grant = await db.get(quizTokenPath(digest));
-  if (!grant || grant.expiresAt < Date.now() || (quizId && grant.quizId !== quizId)) return reply(res, 401, { error: 'Token kuis tidak valid atau sudah kedaluwarsa.' });
+  if (!grant || grant.revokedAt || grant.expiresAt < Date.now() || (quizId && grant.quizId !== quizId)) return reply(res, 401, { error: 'Token kuis tidak valid atau sudah kedaluwarsa.' });
   quizId = quizId || grant.quizId;
   const data = await state(), quiz = data.quizzes.find((q) => q.id === quizId && q.classId === grant.classId && q.published && available(q));
   if (!quiz) return reply(res, 404, { error: 'Kuis tidak tersedia.' });
@@ -1514,7 +1535,8 @@ async function handler(req, res) {
       const items = (await db.listAll('quizTokens')).filter((t) => t.value?.quizId === tokenList[1]);
       return reply(res, 200, {
         tokens: items.map(({ value }) => ({
-          studentId: value.studentId, name: value.name, number: value.number,
+          id: value.digest || null, studentId: value.studentId, name: value.name, number: value.number,
+          token: decryptQuizToken(value.encryptedToken), revokedAt: value.revokedAt || null,
           createdAt: value.createdAt, expiresAt: value.expiresAt, usedAt: value.usedAt || null,
         })),
       });
