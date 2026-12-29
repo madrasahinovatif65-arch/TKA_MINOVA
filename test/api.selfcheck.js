@@ -175,6 +175,18 @@ async function call(path, { method = 'GET', body, as } = {}) {
   assert.ok(studentMaterials.data.materials.some((item) => item.id === materialId), 'student material list uses the lightweight class index');
   assert.strictEqual((await call(`/api/materials/${materialId}`, { as: 'ani' })).data.slides[0].content, '<h1>Materi Pecahan</h1><p>Isi materi.</p>',
     'student can fetch the full material content after it is selected');
+  // Tanpa durasi dari guru: 30 detik per slide, baik saat unggah maupun setelah diedit menjadi 0/kosong.
+  const required = async () => (await call(`/api/student/material/${materialId}/progress`, { as: 'ani' })).data;
+  assert.deepStrictEqual([(await required()).requiredSeconds, (await required()).completed], [30, false]);
+  const setMinutes = (minimumAccessMinutes) => call(`/api/assessments/${materialId}`, { method: 'PATCH', body: { minimumAccessMinutes }, as: 'admin' });
+  await setMinutes(2);
+  assert.strictEqual((await required()).requiredSeconds, 120);
+  await setMinutes('');
+  assert.strictEqual((await required()).requiredSeconds, 30);
+  const twoSlides = await call('/api/assessments/import', { method: 'POST', as: 'admin', body: { classId: 'c1', reviewed: true, html: materialHtml, materialSlides: [{ title: 'A', content: '<p>A</p>' }, { title: 'B', content: '<p>B</p>' }] } });
+  await call(`/api/assessments/${twoSlides.data.assessment.id}/publish`, { method: 'POST', body: { published: true }, as: 'admin' });
+  assert.strictEqual((await call(`/api/student/material/${twoSlides.data.assessment.id}/progress`, { as: 'ani' })).data.requiredSeconds, 60);
+  await call(`/api/assessments/${twoSlides.data.assessment.id}`, { method: 'DELETE', as: 'admin' });
   assert.strictEqual((await call(`/api/assessments/${materialId}/publish`, { method: 'POST', body: { published: false }, as: 'admin' })).status, 200);
   assert.ok(!(await call('/api/student/materials', { as: 'ani' })).data.materials.some((item) => item.id === materialId),
     'unpublished material is removed from the student index');

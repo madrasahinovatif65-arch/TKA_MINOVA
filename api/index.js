@@ -94,6 +94,12 @@ const quizHtmlPath = (quizId) => `quizHtml/${quizId}`;
 const assessmentPath = (assessmentId) => `assessments/${assessmentId}`;
 const studentMaterialIndexPath = (classId, materialId) => `studentMaterialIndex/${classId}/items/${materialId}`;
 const studentMaterialIndexMetaPath = (classId) => `studentMaterialIndexMeta/${classId}`;
+// Durasi materi: isian guru (menit); bila kosong atau 0, 30 detik per slide.
+const requiredMaterialSeconds = (record) => {
+  if (!record) return 0;
+  const minutes = Number(record.minimumAccessMinutes) || 0;
+  return minutes > 0 ? minutes * 60 : 30 * (record.config?.material_slides?.length || record.config?.stimuli?.length || 1);
+};
 const materialProgressPath = (studentId, materialId) => 'materialProgress/' + crypto.createHash('sha256').update(String(studentId) + ':' + String(materialId)).digest('hex');
 const studentMaterialSummary = (record) => ({ id: record.id, title: record.title, subject: record.subject, publishedAt: record.publishedAt || 0, minimumAccessMinutes: Number(record.minimumAccessMinutes) || 0 });
 async function syncStudentMaterialIndex(record) {
@@ -1157,7 +1163,7 @@ async function handler(req, res) {
       if (!isCurrentAssessmentRecord(record) || record.contentType !== 'MATERIAL' || record.status !== 'published' || record.classId !== me.classId) return reply(res, 404, { error: 'Materi tidak tersedia.' });
       const path = materialProgressPath(me.studentId, record.id);
       const current = await db.get(path) || { studentId: me.studentId, materialId: record.id, accumulatedSeconds: 0, completedAt: null, lastHeartbeatAt: null };
-      const requiredSeconds = Math.max(0, Number(record.minimumAccessMinutes) || 0) * 60;
+      const requiredSeconds = requiredMaterialSeconds(record);
       if (studentMaterialProgress[2] === 'progress') {
         if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
         return reply(res, 200, { accumulatedSeconds: current.accumulatedSeconds || 0, requiredSeconds, completed: requiredSeconds === 0 || (current.accumulatedSeconds || 0) >= requiredSeconds });
@@ -1207,7 +1213,7 @@ async function handler(req, res) {
         const prerequisiteStatus = await mapBatched(prerequisiteIds, async (materialId) => {
           const material = await db.get(assessmentPath(materialId));
           const progress = await db.get(materialProgressPath(me.studentId, materialId));
-          const requiredSeconds = Math.max(0, Number(material?.minimumAccessMinutes) || 0) * 60;
+          const requiredSeconds = requiredMaterialSeconds(material);
           return { id: materialId, title: material?.title || 'Materi', completed: requiredSeconds === 0 || Number(progress?.accumulatedSeconds || 0) >= requiredSeconds };
         });
         const missingPrerequisites = prerequisiteStatus.filter((item) => !item.completed);
@@ -1245,7 +1251,7 @@ async function handler(req, res) {
       for (const materialId of prerequisiteIds) {
         const prerequisite = await db.get(assessmentPath(materialId));
         const progress = await db.get(materialProgressPath(me.studentId, materialId));
-        const requiredSeconds = Math.max(0, Number(prerequisite?.minimumAccessMinutes) || 0) * 60;
+        const requiredSeconds = requiredMaterialSeconds(prerequisite);
         if (!isCurrentAssessmentRecord(prerequisite) || prerequisite.contentType !== 'MATERIAL' || prerequisite.classId !== me.classId || prerequisite.status !== 'published' || Number(progress?.accumulatedSeconds || 0) < requiredSeconds) return reply(res, 403, { error: 'Selesaikan seluruh materi prasyarat sebelum membuka asesmen.', missingPrerequisiteId: materialId });
       }
       const practice = record.contentType === 'PRACTICE';
@@ -1337,7 +1343,7 @@ async function handler(req, res) {
       for (const materialId of (Array.isArray(record.prerequisiteMaterialIds) ? record.prerequisiteMaterialIds : [])) {
         const prerequisite = await db.get(assessmentPath(materialId));
         const progress = await db.get(materialProgressPath(me.studentId, materialId));
-        const requiredSeconds = Math.max(0, Number(prerequisite?.minimumAccessMinutes) || 0) * 60;
+        const requiredSeconds = requiredMaterialSeconds(prerequisite);
         if (!isCurrentAssessmentRecord(prerequisite) || prerequisite.contentType !== 'MATERIAL' || prerequisite.classId !== me.classId || prerequisite.status !== 'published' || Number(progress?.accumulatedSeconds || 0) < requiredSeconds) return reply(res, 403, { error: 'Selesaikan seluruh materi prasyarat sebelum membuka soal.', missingPrerequisiteId: materialId });
       }
       const attemptPath = assessmentAttemptPath(record.id, me.studentId);

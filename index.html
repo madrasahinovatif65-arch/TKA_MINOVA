@@ -657,7 +657,7 @@
               <div class="form-group"><label for="material-class">Kelas dan Mata Pelajaran</label><select id="material-class" class="form-control" required></select></div>
               <div class="form-group"><label for="material-title">Judul Materi</label><input id="material-title" type="text" class="form-control" maxlength="160" required /></div>
               <div class="form-group"><label for="material-text">Isi Materi</label><textarea id="material-text" class="form-control" rows="8"></textarea></div>
-              <div class="form-group"><label for="material-minimum-access">Durasi Minimum Akses Materi (menit)</label><input id="material-minimum-access" type="number" class="form-control" min="0" max="240" value="0" /><div class="form-hint">Waktu dihitung saat halaman materi terlihat. 0 berarti tanpa syarat waktu.</div></div>
+              <div class="form-group"><label for="material-minimum-access">Durasi Minimum Akses Materi (menit)</label><input id="material-minimum-access" type="number" class="form-control" min="0" max="240" value="0" /><div class="form-hint">Waktu dihitung saat halaman materi terlihat. Kosong atau 0 = otomatis 30 detik per slide.</div></div>
               <div class="form-group"><label for="material-file">Atau file HTML (menggantikan isi teks, skrip dibuang)</label><input id="material-file" type="file" class="form-control" accept=".html,.htm,text/html" /></div>
               <button type="submit" class="btn btn-primary">Simpan Draf</button>
             </form>
@@ -1249,7 +1249,7 @@
         <div class="modal-body">
           <div class="form-group"><label for="assessment-edit-title">Judul</label><input id="assessment-edit-title" class="form-control" maxlength="160" required /></div>
           <div id="assessment-edit-duration-group" class="form-group"><label for="assessment-edit-duration">Durasi Pengerjaan (menit)</label><input id="assessment-edit-duration" type="number" min="1" max="75" class="form-control" /></div>
-          <div id="assessment-edit-minimum-access-group" class="form-group hidden"><label for="assessment-edit-minimum-access">Durasi Minimum Akses Materi (menit)</label><input id="assessment-edit-minimum-access" type="number" min="0" max="240" value="0" class="form-control" /></div>
+          <div id="assessment-edit-minimum-access-group" class="form-group hidden"><label for="assessment-edit-minimum-access">Durasi Minimum Akses Materi (menit)</label><input id="assessment-edit-minimum-access" type="number" min="0" max="240" value="0" class="form-control" /><div class="form-hint">Kosong atau 0 = otomatis 30 detik per slide.</div></div>
           <div id="assessment-edit-prerequisites-group" class="form-group hidden"><label>Materi Prasyarat (opsional)</label><div id="assessment-edit-prerequisites"></div><div class="form-hint">Semua materi yang dicentang harus selesai sebelum murid dapat membuka asesmen.</div></div>
           <p id="assessment-edit-hint" class="form-hint"></p>
         </div>
@@ -1356,7 +1356,7 @@
             <input id="assessment-import-filename" type="text" class="form-control" placeholder="Nama berkas HTML" />
           </div>
         </div>
-        <div id="assessment-import-minimum-access-group" class="form-group hidden"><label for="assessment-import-minimum-access">Durasi Minimum Akses Materi (menit)</label><input id="assessment-import-minimum-access" type="number" min="0" max="240" value="0" class="form-control" /><div class="form-hint">0 berarti tanpa syarat waktu. Maksimal 240 menit.</div></div>
+        <div id="assessment-import-minimum-access-group" class="form-group hidden"><label for="assessment-import-minimum-access">Durasi Minimum Akses Materi (menit)</label><input id="assessment-import-minimum-access" type="number" min="0" max="240" value="0" class="form-control" /><div class="form-hint">Kosong atau 0 = otomatis 30 detik per slide. Maksimal 240 menit.</div></div>
         <div id="assessment-import-duration-group" class="form-group">
           <label for="assessment-import-duration">Durasi (menit)</label>
           <input id="assessment-import-duration" type="number" min="1" max="75" class="form-control" placeholder="Ikuti isi file" />
