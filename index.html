@@ -212,6 +212,8 @@
               </div>
             </div>
             <form id="form-admin-pin-change">
+              <!-- Penanda akun agar pengelola sandi tidak mengisi nama pengguna ke kolom pencarian. -->
+              <input type="text" name="username" autocomplete="username" value="admin" class="hidden" tabindex="-1" aria-hidden="true" readonly />
               <div class="form-group">
                 <label for="admin-current-pin">PIN Admin Saat Ini</label>
                 <input id="admin-current-pin" type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" class="form-control mono" required autocomplete="current-password" />
@@ -259,7 +261,7 @@
               </div>
 
               <div class="toolbar">
-                <input id="students-search" type="search" class="form-control search-input" placeholder="Cari nama, ID, atau nomor absen murid..." />
+                <input id="students-search" name="students-search" type="search" autocomplete="off" class="form-control search-input" placeholder="Cari nama, ID, atau nomor absen murid..." />
                 <span class="form-hint">PIN tidak dapat ditampilkan kembali. Gunakan Edit untuk mengatur PIN baru.</span>
               </div>
 
@@ -377,7 +379,7 @@
                 <option value="manual">Manual Saja</option>
                 <option value="quiz">Kuis Saja</option>
               </select>
-              <input id="grade-filter-search" type="search" class="form-control search-input" placeholder="Cari murid, kuis, atau catatan..." />
+              <input id="grade-filter-search" name="grade-filter-search" type="search" autocomplete="off" class="form-control search-input" placeholder="Cari murid, kuis, atau catatan..." />
             </div>
 
             <div class="table-wrap">
@@ -437,7 +439,7 @@
               </div>
               <div class="form-group">
                 <label for="quiz-filter-search">Pencarian</label>
-                <input id="quiz-filter-search" type="search" class="form-control" placeholder="Cari judul, kelas, atau mata pelajaran..." />
+                <input id="quiz-filter-search" name="quiz-filter-search" type="search" autocomplete="off" class="form-control" placeholder="Cari judul, kelas, atau mata pelajaran..." />
               </div>
             </div>
             <div id="admin-assessments-grid" class="quiz-grid" style="margin-top:14px;"></div>
@@ -1080,7 +1082,7 @@
             <div class="form-group">
               <label for="student-form-pin">PIN Baru (4 Digit)</label>
               <div class="password-wrapper">
-                <input id="student-form-pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" class="form-control mono" placeholder="Kosongkan jika tidak diubah" />
+                <input id="student-form-pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" class="form-control mono" autocomplete="new-password" placeholder="Kosongkan jika tidak diubah" />
                 <button type="button" class="eye-toggle-btn" data-toggle-password="student-form-pin" aria-label="Lihat PIN"></button>
               </div>
               <div id="student-form-pin-hint" class="form-hint">PIN lama tidak dapat ditampilkan. Masukkan PIN baru untuk mengatur ulang.</div>
