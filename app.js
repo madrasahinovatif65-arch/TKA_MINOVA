@@ -403,7 +403,6 @@
       setTeacherAttendanceSession(id, action) { return this.request(`/teacher/attendance/sessions/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: {} }); },
       verifyTeacherAttendance(id, studentId, payload) { return this.request(`/teacher/attendance/sessions/${encodeURIComponent(id)}/records/${encodeURIComponent(studentId)}`, { method: 'PATCH', body: payload }); },
       getStudentAttendance() { return this.request('/student/attendance'); },
-      checkInStudentAttendance(id) { return this.request(`/student/attendance/${encodeURIComponent(id)}/check-in`, { method: 'POST', body: {} }); },
       getHtmlAssessmentResults(id) { return this.request(`/assessments/${encodeURIComponent(id)}/results`); },
       listTeachers() { return this.request('/teachers'); },
       createTeacher(payload) { return this.request('/teachers', { method: 'POST', body: payload }); },
@@ -5691,13 +5690,12 @@
       const list = $('student-attendance-list');
       list.innerHTML = filtered.map((session) => {
         const status = studentAttendanceDisplayStatus(session);
-        const canCheckIn = session.checkInOpen && ['not_checked_in','not_open'].includes(status);
         const badge = ['present','late'].includes(status) ? 'badge-success' : ['pending','awaiting_teacher'].includes(status) ? 'badge-warning' : status === 'absent' ? 'badge-danger' : 'badge-muted';
         return `<article class="selectable-item student-attendance-record">
           <div class="item-title">${esc(session.topic)}</div>
           <div class="item-sub">${formatDateID(session.date)} • ${session.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia'}</div>
           <div class="attendance-student-actions"><span class="badge ${badge}">${status === 'awaiting_teacher' ? 'Menunggu Penetapan Guru' : attendanceStatusLabel(status)}</span>
-          ${canCheckIn ? `<button type="button" class="btn btn-primary btn-sm" data-student-checkin="${esc(session.id)}">Check-in Kehadiran</button>` : ''}</div>
+          </div>
           ${session.submittedAt ? `<div class="item-sub">Check-in: ${formatDateTimeID(new Date(session.submittedAt).toISOString())}</div>` : ''}
           ${session.verifiedAt ? `<div class="item-sub">Diverifikasi: ${formatDateTimeID(new Date(session.verifiedAt).toISOString())}</div>` : ''}
           ${session.note ? `<div class="item-sub">Catatan guru: ${esc(session.note)}</div>` : ''}
@@ -5705,14 +5703,6 @@
       }).join('');
       $('student-attendance-empty').classList.toggle('hidden', filtered.length > 0);
       $('student-attendance-empty').textContent = sessions.length ? 'Tidak ada riwayat yang sesuai dengan filter.' : 'Belum ada sesi pertemuan pembelajaran.';
-    }
-
-    async function handleStudentCheckIn(id) {
-      try {
-        await ApiClient.checkInStudentAttendance(id);
-        await loadStudentAttendance();
-        showToast('Check-in terkirim. Menunggu verifikasi guru.', 'success');
-      } catch (err) { showToast(err.message, 'error'); }
     }
 
     function renderStudentResults() {
