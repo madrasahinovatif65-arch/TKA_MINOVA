@@ -289,18 +289,17 @@ async function extraChecks(adminCookie) {
   assert.equal((await call('POST', '/api/student/attendance/' + lessonId + '/check-in', {}, studentCookie)).status, 409,
     'student cannot check in before teacher opens the meeting');
   assert.equal((await call('POST', '/api/teacher/attendance/sessions/' + lessonId + '/open', {}, teacherCookie)).status, 200);
-  const checkIn = await call('POST', '/api/student/attendance/' + lessonId + '/check-in', {}, studentCookie);
-  assert.equal(checkIn.status, 201, 'student can submit check-in for own class while session is open');
-  assert.equal(checkIn.data.attendance.status, 'pending');
-  assert.equal((await call('POST', '/api/student/attendance/' + lessonId + '/check-in', {}, studentCookie)).status, 409,
-    'duplicate student check-in is rejected');
+  assert.equal((await call('POST', '/api/student/attendance/' + lessonId + '/check-in', {}, studentCookie)).status, 403,
+    'student attendance is read-only even while teacher opens the meeting');
+  assert.equal((await call('POST', '/api/student/attendance/' + lessonId + '/check-in', {}, studentCookie)).status, 403,
+    'student cannot submit or duplicate attendance check-ins');
   assert.equal((await call('GET', '/api/teacher/attendance/sessions/' + lessonId, null, secondTeacherCookie)).status, 404,
     'teacher assigned to another subject cannot access this meeting attendance');
   assert.equal((await call('GET', '/api/teacher/attendance/sessions', null, secondTeacherCookie)).data.sessions.length, 0,
     'teacher only lists sessions for assigned class and subject');
   const teacherAttendance = await call('GET', '/api/teacher/attendance/sessions/' + lessonId, null, teacherCookie);
   assert.equal(teacherAttendance.status, 200);
-  assert.equal(teacherAttendance.data.students[0].attendance.status, 'pending');
+  assert.equal(teacherAttendance.data.students[0].attendance, null, 'student cannot create attendance records');
   const verified = await call('PATCH', '/api/teacher/attendance/sessions/' + lessonId + '/records/murid01', {
     status: 'present', note: 'Diverifikasi guru',
   }, teacherCookie);
