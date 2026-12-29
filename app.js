@@ -5659,20 +5659,52 @@
       } catch (err) { $('student-attendance-list').innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`; }
     }
 
+    function studentAttendanceDisplayStatus(session) {
+      if (session.status === 'not_checked_in' && !session.checkInOpen && session.checkInClosedAt) return 'awaiting_teacher';
+      return session.status;
+    }
+
     function renderStudentAttendance() {
+      const sessions = APP.studentAttendanceSessions || [];
+      const verifiedStatuses = ['present', 'late', 'sick', 'excused', 'absent'];
+      const counts = {
+        total: sessions.length,
+        present: sessions.filter((item) => ['present', 'late'].includes(item.status)).length,
+        absent: sessions.filter((item) => item.status === 'absent').length,
+        pending: sessions.filter((item) => item.status === 'pending').length,
+        awaiting: sessions.filter((item) => studentAttendanceDisplayStatus(item) === 'awaiting_teacher').length,
+      };
+      $('student-attendance-count-total').textContent = counts.total;
+      $('student-attendance-count-present').textContent = counts.present;
+      $('student-attendance-count-absent').textContent = counts.absent;
+      $('student-attendance-count-pending').textContent = counts.pending + counts.awaiting;
+
+      const month = $('student-attendance-filter-month').value;
+      const subject = $('student-attendance-filter-subject').value;
+      const filterStatus = $('student-attendance-filter-status').value;
+      const filtered = sessions.filter((session) => {
+        const status = studentAttendanceDisplayStatus(session);
+        return (!month || String(session.date || '').startsWith(month)) &&
+          (!subject || session.subject === subject) &&
+          (!filterStatus || (filterStatus === 'present' ? ['present','late'].includes(status) : filterStatus === 'pending' ? ['pending','awaiting_teacher'].includes(status) : status === filterStatus));
+      });
       const list = $('student-attendance-list');
-      list.innerHTML = APP.studentAttendanceSessions.map((session) => {
-        const status = session.status;
+      list.innerHTML = filtered.map((session) => {
+        const status = studentAttendanceDisplayStatus(session);
         const canCheckIn = session.checkInOpen && ['not_checked_in','not_open'].includes(status);
-        return `<div class="selectable-item">
+        const badge = ['present','late'].includes(status) ? 'badge-success' : ['pending','awaiting_teacher'].includes(status) ? 'badge-warning' : status === 'absent' ? 'badge-danger' : 'badge-muted';
+        return `<article class="selectable-item student-attendance-record">
           <div class="item-title">${esc(session.topic)}</div>
           <div class="item-sub">${formatDateID(session.date)} • ${session.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia'}</div>
-          <div class="attendance-student-actions"><span class="badge ${status === 'present' ? 'badge-success' : status === 'pending' ? 'badge-warning' : 'badge-muted'}">${attendanceStatusLabel(status)}</span>
+          <div class="attendance-student-actions"><span class="badge ${badge}">${status === 'awaiting_teacher' ? 'Menunggu Penetapan Guru' : attendanceStatusLabel(status)}</span>
           ${canCheckIn ? `<button type="button" class="btn btn-primary btn-sm" data-student-checkin="${esc(session.id)}">Check-in Kehadiran</button>` : ''}</div>
-          ${session.note ? `<div class="item-sub">Catatan: ${esc(session.note)}</div>` : ''}
-        </div>`;
+          ${session.submittedAt ? `<div class="item-sub">Check-in: ${formatDateTimeID(new Date(session.submittedAt).toISOString())}</div>` : ''}
+          ${session.verifiedAt ? `<div class="item-sub">Diverifikasi: ${formatDateTimeID(new Date(session.verifiedAt).toISOString())}</div>` : ''}
+          ${session.note ? `<div class="item-sub">Catatan guru: ${esc(session.note)}</div>` : ''}
+        </article>`;
       }).join('');
-      $('student-attendance-empty').classList.toggle('hidden', APP.studentAttendanceSessions.length > 0);
+      $('student-attendance-empty').classList.toggle('hidden', filtered.length > 0);
+      $('student-attendance-empty').textContent = sessions.length ? 'Tidak ada riwayat yang sesuai dengan filter.' : 'Belum ada sesi pertemuan pembelajaran.';
     }
 
     async function handleStudentCheckIn(id) {
@@ -6626,6 +6658,9 @@
       $('student-attendance-list').addEventListener('click', (e) => {
         const button = e.target.closest('[data-student-checkin]');
         if (button) handleStudentCheckIn(button.dataset.studentCheckin);
+      });
+      ['student-attendance-filter-month','student-attendance-filter-subject','student-attendance-filter-status'].forEach((id) => {
+        $(id).addEventListener('change', renderStudentAttendance);
       });
 
       $('student-quizzes-grid').addEventListener('click', (e) => {
