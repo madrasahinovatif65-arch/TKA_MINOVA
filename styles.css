@@ -1032,6 +1032,9 @@
 .exam-guard { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 .exam-lock { position:fixed; inset:0; z-index:9000; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:24px; background:#0b1512; color:#fff; text-align:center; }
 .exam-lock.hidden { display:none; }
+.practice-reward { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; font-size:13px; color:var(--gold-dark); }
+.practice-stars { font-size:22px; line-height:1; letter-spacing:2px; color:var(--gold); }
+.assessment-result .practice-reward { justify-content:center; margin-bottom:12px; }
 .exam-lock h2 { margin:0; color:#fff; font-size:20px; }
 .exam-lock p { margin:0; max-width:34ch; font-size:14px; line-height:1.6; }
 .exam-lock-time { font-size:56px; font-weight:700; font-variant-numeric:tabular-nums; }

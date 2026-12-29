@@ -2516,6 +2516,22 @@
       return `<div class="item-sub">Durasi: ${esc(text)}</div>`;
     }
 
+    // Bintang dan rekor pribadi Latihan, dihitung dari riwayat nilai (urut dari percobaan pertama).
+    function practiceReward(history) {
+      const scores = (history || []).filter(Number.isFinite);
+      if (!scores.length) return '';
+      const marks = [50, 75, 90];
+      const latest = scores[scores.length - 1], best = Math.max(...scores);
+      const stars = marks.filter((mark) => best >= mark).length;
+      const gain = Math.round((best - scores[0]) * 10) / 10;
+      const notes = [
+        scores.length > 1 && latest > Math.max(...scores.slice(0, -1)) ? `Rekor baru: ${best}!` : `Rekor ${best}`,
+        gain > 0 ? `naik ${gain} poin dari percobaan pertama` : '',
+        stars < 3 ? `raih ${marks[stars]} untuk bintang berikutnya` : '',
+      ].filter(Boolean).join(' · ');
+      return `<div class="practice-reward"><span class="practice-stars" role="img" aria-label="${stars} dari 3 bintang">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</span><span>${notes}</span></div>`;
+    }
+
     function assessmentDurationLabel(duration) {
       const minutes = Number(duration);
       return Number.isInteger(minutes) && minutes > 0 ? minutes + ' menit' : 'Belum ditentukan';
@@ -3382,6 +3398,7 @@
                 <span>${item.contentType === 'PRACTICE' ? 'Tanpa batas waktu' : `${esc(item.durationMinutes || 30)} menit`}</span>
               </div>
             </div>
+            ${item.contentType === 'PRACTICE' ? practiceReward(item.history) : ''}
             ${locked ? `<div class="alert alert-info" style="margin:0;">Materi yang harus diselesaikan: ${esc((item.missingPrerequisites || []).map((entry) => entry.title).join(', '))}</div>` : ''}
             ${done && item.result ? `<div class="alert alert-success" style="margin:0;">Nilai: <strong>${esc(item.result.score ?? '—')}</strong>${scoreHistory(item.history) ? `<br>${esc(scoreHistory(item.history))}` : ''}</div>` : ''}
             <div class="quiz-card-actions">
@@ -3449,6 +3466,7 @@
         $('assessment-runner-title').textContent = assessment.title || 'Asesmen MINOVA';
         $('assessment-runner-meta').textContent = `${assessment.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia'} • Kelas 6 • ${assessment.questions.length} soal`;
         $('assessment-runner-result').classList.add('hidden');
+        $('assessment-result-reward').innerHTML = '';
         $('assessment-runner-content').classList.remove('hidden');
         switchView('assessment-runner');
         renderAssessmentQuestion();
@@ -3869,7 +3887,9 @@
         clearDraft(draftKey('asm', state.assessment.id));
         $('assessment-runner-content').classList.add('hidden');
         $('assessment-runner-result').classList.remove('hidden');
-        const practice = (APP.studentAssessments || []).some((item) => item.id === state.assessment.id && item.contentType === 'PRACTICE');
+        const card = (APP.studentAssessments || []).find((item) => item.id === state.assessment.id);
+        const practice = card?.contentType === 'PRACTICE';
+        $('assessment-result-reward').innerHTML = practice ? practiceReward([...(card.history || []), result.result?.score]) : '';
         $('assessment-runner-review').classList.toggle('hidden', !practice);
         $('assessment-result-score').textContent = result.result?.score ?? '—';
         $('assessment-result-detail').textContent = result.lateRecovery ? 'Jawaban dipulihkan setelah koneksi kembali dan tercatat terlambat.' : `Jawaban tersimpan. Skor ${result.result?.earned ?? 0} dari ${result.result?.maximum ?? 0} poin.`;
