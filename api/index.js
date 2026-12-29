@@ -985,9 +985,11 @@ async function handler(req, res) {
       if (!me || me.role !== 'student') return reply(res, 403, { error: 'Khusus akun murid.' });
       if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
       const items = await db.listAll('lessonAttendance');
-      const own = items.map((item) => item.value).filter((record) => record.classId === me.classId);
-      const sessions = await mapBatched(own, async (record) => {
+      // Riwayat mengikuti identitas murid, termasuk catatan dari kelas sebelumnya.
+      // Sesi kelas lain hanya disertakan bila benar-benar memiliki catatan milik murid ini.
+      const sessionsWithOwnership = await mapBatched(items.map((item) => item.value), async (record) => {
         const attendance = await db.get('lessonAttendance/' + record.id + '/records/' + me.studentId);
+        if (record.classId !== me.classId && !attendance) return null;
         return {
           id: record.id, topic: record.topic, subject: record.subject, date: record.date,
           checkInOpen: record.checkInOpen === true,
@@ -997,6 +999,7 @@ async function handler(req, res) {
           note: attendance?.note || '',
         };
       });
+      const sessions = sessionsWithOwnership.filter(Boolean);
       sessions.sort((a, b) => String(b.date).localeCompare(String(a.date)));
       return reply(res, 200, { sessions });
     }
