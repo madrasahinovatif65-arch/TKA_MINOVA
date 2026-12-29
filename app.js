@@ -2619,6 +2619,11 @@
     }
 
     document.addEventListener('click', (event) => {
+      const eye = event.target.closest('[data-toggle-password]');
+      if (eye) {
+        togglePasswordVisibility(eye.dataset.togglePassword, eye);
+        return;
+      }
       const move = event.target.closest('[data-material-slide-move]');
       if (move) moveInspectedMaterialSlide(Number(move.dataset.materialSlideMove), Number(move.dataset.direction));
     });
@@ -2937,27 +2942,34 @@
           const studentName = t.name || t.studentName || stu?.name || 'Murid';
           const num = t.number ?? stu?.number ?? '';
           const gen = APP.generatedTokens?.[sid];
-          const tokenVal = gen?.token || '';
+          const tokenVal = t.token || gen?.token || '';
           const used = Boolean(t.usedAt || t.used_at);
+          const revoked = Boolean(t.revokedAt || t.revoked_at);
           const exp = t.expiresAt || t.expires_at;
           const expired = exp && new Date(exp).getTime() < Date.now();
-          const link = tokenVal ? `${window.location.origin}/join/${tokenVal}` : '';
+          const link = tokenVal && !revoked ? `${window.location.origin}/join/${tokenVal}` : '';
 
           let statusBadge = '<span class="badge badge-success">Aktif</span>';
-          if (used) statusBadge = '<span class="badge badge-muted">Sudah Dipakai</span>';
+          if (revoked) statusBadge = '<span class="badge badge-muted">Dicabut</span>';
+          else if (used) statusBadge = '<span class="badge badge-muted">Sudah Dipakai</span>';
           else if (expired) statusBadge = '<span class="badge badge-danger">Kedaluwarsa</span>';
 
           return `
             <tr>
               <td><strong>${esc(num ? `${num}. ` : '')}${esc(studentName)}</strong></td>
-              <td class="mono" style="font-size:12.5px;">${tokenVal ? esc(tokenVal) : '<span class="badge badge-muted">hanya tampil saat dibuat</span>'}</td>
+              <td>
+                ${tokenVal ? `<div class="password-wrapper" style="min-width:190px; max-width:230px;">
+                  <input id="quiz-token-${esc(t.id || sid)}" type="password" class="form-control mono" value="${esc(tokenVal)}" readonly aria-label="Token akses kuis" style="min-height:34px; padding:6px 40px 6px 9px; font-size:12px;" />
+                  <button type="button" class="eye-toggle-btn" data-toggle-password="quiz-token-${esc(t.id || sid)}" aria-label="Lihat token" title="Lihat token">${ICONS.eye}</button>
+                </div>` : '<span class="badge badge-muted">Token lama tidak dapat dipulihkan</span>'}
+              </td>
               <td>${statusBadge}</td>
               <td>${exp ? formatDateTimeID(exp) : '30 hari'}</td>
               <td style="text-align:right; white-space:nowrap;">
-                ${tokenVal
-                  ? `<button class="btn btn-outline btn-xs" data-copy-token="${esc(tokenVal)}">Token</button>
+                ${tokenVal && !revoked
+                  ? `<button class="btn btn-outline btn-xs" data-copy-token="${esc(tokenVal)}">Salin</button>
                      <button class="btn btn-soft btn-xs" data-copy-link="${esc(link)}">Tautan</button>`
-                  : `<button class="btn btn-outline btn-xs" data-regen-token="${esc(sid)}">Buat Ulang</button>`}
+                  : !tokenVal ? `<button class="btn btn-outline btn-xs" data-regen-token="${esc(sid)}">Buat Ulang</button>` : ''}
               </td>
             </tr>
           `;
@@ -2990,7 +3002,7 @@
           }
         });
         if (!studentIds) $$('[data-token-stu-check]:checked').forEach((el) => { el.checked = false; });
-        showToast(`${tokens.length} token berhasil dibuat. Salin sekarang — token tidak ditampilkan lagi.`, 'success', 5000);
+        showToast(`${tokens.length} token berhasil dibuat dan tersimpan di riwayat.`, 'success', 5000);
         await loadQuizTokens(APP.tokenModalQuizId);
       } catch (err) {
         showToast(`Gagal membuat token: ${err.message}`, 'error');
