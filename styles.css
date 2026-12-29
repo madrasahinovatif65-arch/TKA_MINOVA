@@ -1482,3 +1482,17 @@ button.selectable-item { width: 100%; text-align: left; font: inherit; }
 .assessment-token-history-value { position:relative; min-width:0; }
 .assessment-token-history-value input { min-height:34px; padding:6px 38px 6px 9px; font-size:12px; }
 @media(max-width:560px) { .assessment-token-history-row { grid-template-columns:minmax(0,1fr) auto; } .assessment-token-history-meta { grid-column:1/-1; } }
+
+
+/* Riwayat kehadiran murid */
+.student-attendance-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:9px; margin-top:16px; }
+.student-attendance-summary > div { display:flex; flex-direction:column; gap:3px; padding:12px; border:1px solid var(--border); border-radius:12px; background:var(--surface-soft, var(--surface)); }
+.student-attendance-summary strong { font-size:23px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.student-attendance-summary span { color:var(--text-muted); font-size:11px; }
+.student-attendance-filters { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-top:16px; }
+.student-attendance-filters label { display:grid; gap:5px; color:var(--text-muted); font-size:12px; }
+.student-attendance-record { min-width:0; }
+@media(max-width:600px) {
+ .student-attendance-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .student-attendance-filters { grid-template-columns:minmax(0,1fr); }
+}
