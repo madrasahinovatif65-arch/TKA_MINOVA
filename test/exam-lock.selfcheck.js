@@ -11,7 +11,8 @@ for (const seconds of [0, 30, 60, 180, 180]) {
   assert.strictEqual(lock.until - now, seconds * 1000);
 }
 assert.strictEqual(lock.count, 5);
-// Jeda timer = lama terkunci; kunci yang masih berjalan tidak dihitung dua kali.
-assert.strictEqual(endExamAbsence({ count: 1, awaySince: now - 1000 }, now).pausedMs, 30000);
-assert.strictEqual(endExamAbsence({ count: 2, until: now + 20000, pausedMs: 30000, awaySince: now - 1000 }, now).pausedMs, 70000);
+// Timer hanya dijeda oleh penalti pertama (30 detik).
+assert.deepStrictEqual([lock.pausedMs, lock.pauseUntil], [30000, now + 30000]);
+const third = endExamAbsence({ ...lock, count: 2, awaySince: now + 9000 }, now + 10000);
+assert.deepStrictEqual([third.until, third.pauseUntil, third.pausedMs], [now + 70000, now + 30000, 30000]);
 console.log('self-check passed: exam lock');

@@ -257,10 +257,10 @@ async function call(path, { method = 'GET', body, as } = {}) {
   const leaveUrl = `/api/student/assessment/${assessmentId}/leave`;
   // Jeda 60 dtk = penalti keluar ke-3; permintaan 90 dtk dipotong ke batas itu.
   const third = await call(leaveUrl, { method: 'POST', body: { count: 3, pausedMs: 90000 }, as: 'ani' });
-  assert.deepStrictEqual([third.data.count, third.data.pausedMs], [3, 60000]);
+  assert.deepStrictEqual([third.data.count, third.data.pausedMs], [3, 30000]);
   const greedy = await call(leaveUrl, { method: 'POST', body: { count: 1, pausedMs: 9999999 }, as: 'ani' });
-  assert.deepStrictEqual([greedy.data.count, greedy.data.pausedMs], [3, 60000]);
-  assert.strictEqual((await call(`/api/student/assessment/${assessmentId}`, { as: 'ani' })).data.pausedMs, 60000);
+  assert.deepStrictEqual([greedy.data.count, greedy.data.pausedMs], [3, 30000]);
+  assert.strictEqual((await call(`/api/student/assessment/${assessmentId}`, { as: 'ani' })).data.pausedMs, 30000);
   const aniResumeAfterDisable = await call(`/api/student/assessment/${assessmentId}/start`, { method: 'POST', body: {}, as: 'ani' });
   assert.strictEqual(aniResumeAfterDisable.status, 200, 'students with an authorized attempt can resume after token rotation/deactivation');
   assert.strictEqual(aniResumeAfterDisable.data.deadline, aniAssessmentStart.data.deadline);
@@ -278,7 +278,7 @@ async function call(path, { method = 'GET', body, as } = {}) {
   const practiceId = (await call('/api/assessments', { method: 'POST', as: 'admin', body: { classId: 'c1', reviewed: true, config: { ...timerConfig, content_type: 'PRACTICE' } } })).data.assessment.id;
   await call(`/api/assessments/${practiceId}/publish`, { method: 'POST', body: { published: true }, as: 'admin' });
   const practice = (suffix = '', options = {}) => call(`/api/student/assessment/${practiceId}${suffix}`, { as: 'ani', ...options });
-  const answer = (responses) => practice('', { method: 'POST', body: { responses } });
+  const answer = (responses) => practice('', { method: 'POST', body: { responses, durationSeconds: 999999 } });
   assert.strictEqual((await practice('/review')).status, 403, 'no key before submitting');
   await practice('/start', { method: 'POST' });
   assert.strictEqual((await answer({})).data.result.score, 0);
@@ -298,6 +298,18 @@ async function call(path, { method = 'GET', body, as } = {}) {
   assert.strictEqual(card.result.score, second.data.result.score, 'card shows the latest score');
   const person = (await call(`/api/assessments/${practiceId}/results`, { as: 'admin' })).data.analysis.participants.find((p) => p.history.length);
   assert.strictEqual(person.score, 0, 'recap and item analysis keep the first attempt');
+  assert.strictEqual(person.durations.length, 2);
+  assert.ok(person.durations.every((s) => s >= 1 && s < 60), 'practice duration is recorded and capped by elapsed time');
+  // Latihan tidak kedaluwarsa walau batas lama sudah jauh lewat.
+  const realNow = Date.now;
+  await practice('/start', { method: 'POST' });
+  Date.now = () => realNow() + 3 * 3600000;
+  try {
+    assert.strictEqual((await practice()).status, 200);
+    assert.strictEqual((await practice('/start', { method: 'POST' })).status, 200);
+    const later = await answer({});
+    assert.deepStrictEqual([later.status, later.data.lateRecovery], [200, false]);
+  } finally { Date.now = realNow; }
   assert.deepStrictEqual(person.history, card.history);
   assert.strictEqual((await call(`/api/student/assessment/${assessmentId}/review`, { as: 'budi' })).status, 404, 'exam key is never sent to students');
   assert.strictEqual((await call(`/api/student/assessment/${assessmentId}/start`, { method: 'POST', as: 'budi' })).status, 409, 'exam cannot be retaken');

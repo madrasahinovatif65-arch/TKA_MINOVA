@@ -449,10 +449,10 @@
       getStudentAssessments() { return this.request('/student/assessments'); },
       getStudentAssessmentReview(id) { return this.request(`/student/assessment/${encodeURIComponent(id)}/review`); },
       getStudentAssessment(id) { return this.request(`/student/assessment/${encodeURIComponent(id)}`); },
-      reportAssessmentLeave(id, count, pausedMs) { return this.request(`/student/assessment/${encodeURIComponent(id)}/leave`, { method: 'POST', body: { count, pausedMs }, keepalive: true }); },
+      reportAssessmentLeave(id, count) { return this.request(`/student/assessment/${encodeURIComponent(id)}/leave`, { method: 'POST', body: { count }, keepalive: true }); },
       startStudentAssessment(id, token = '') { return this.request(`/student/assessment/${encodeURIComponent(id)}/start`, { method: 'POST', body: token ? { token } : {} }); },
-      submitStudentAssessment(id, responses, submissionId, offlineRecovery = false) {
-        return this.request(`/student/assessment/${encodeURIComponent(id)}`, { method: 'POST', body: { responses, submissionId, offlineRecovery } });
+      submitStudentAssessment(id, responses, submissionId, offlineRecovery = false, durationSeconds) {
+        return this.request(`/student/assessment/${encodeURIComponent(id)}`, { method: 'POST', body: { responses, submissionId, offlineRecovery, durationSeconds } });
       },
 
       // --- Live Session HTML (kode 6 digit) ---
@@ -2509,6 +2509,13 @@
       return ({ PRACTICE: 'Latihan', EXAM: 'Ujian', MATERIAL: 'Materi' })[contentType] || 'Tidak dikenali';
     }
 
+    // Lama pengerjaan Latihan per percobaan, urut dari yang pertama.
+    function durationNote(durations) {
+      if (!durations?.some(Boolean)) return '';
+      const text = durations.map((s) => !s ? '—' : s < 60 ? `${s} dtk` : `${Math.floor(s / 60)} mnt ${s % 60} dtk`).join(', ');
+      return `<div class="item-sub">Durasi: ${esc(text)}</div>`;
+    }
+
     function assessmentDurationLabel(duration) {
       const minutes = Number(duration);
       return Number.isInteger(minutes) && minutes > 0 ? minutes + ' menit' : 'Belum ditentukan';
@@ -2639,7 +2646,7 @@
             const type = saved?.contentType || APP.adminHtmlAssessmentPreview?.content_type;
             const minutes = saved?.durationMinutes || APP.adminHtmlAssessmentPreview?.duration_minutes;
             return ['Jenis asesmen: ' + assessmentContentTypeLabel(type),
-              ...(type === 'MATERIAL' ? [] : ['Batas waktu: ' + assessmentDurationLabel(minutes)])];
+              ...(type === 'MATERIAL' ? [] : ['Batas waktu: ' + (type === 'PRACTICE' ? 'Tanpa batas' : assessmentDurationLabel(minutes))])];
           })(),
           ''
         ];
@@ -2767,7 +2774,7 @@
           'Sumber format: ' + (result.source || 'unknown'),
           'Judul: ' + (config.title || '-'),
           'Jenis asesmen: ' + assessmentContentTypeLabel(config.content_type),
-          'Batas waktu: ' + assessmentDurationLabel(config.duration_minutes),
+          'Batas waktu: ' + (config.content_type === 'PRACTICE' ? 'Tanpa batas' : assessmentDurationLabel(config.duration_minutes)),
           'Mata pelajaran: ' + (config.subject || '-'),
           'Kelas: ' + (config.grade || '-'),
           'Stimulus: ' + stimuli.length,
@@ -3372,7 +3379,7 @@
               <div class="quiz-card-title">${esc(item.title || 'Asesmen')}</div>
               <div class="quiz-card-meta" style="margin-top:5px;">
                 <span>${esc(subject)}</span><span>${esc(item.questionCount)} soal</span>
-                <span>${esc(item.durationMinutes || 30)} menit</span>
+                <span>${item.contentType === 'PRACTICE' ? 'Tanpa batas waktu' : `${esc(item.durationMinutes || 30)} menit`}</span>
               </div>
             </div>
             ${locked ? `<div class="alert alert-info" style="margin:0;">Materi yang harus diselesaikan: ${esc((item.missingPrerequisites || []).map((entry) => entry.title).join(', '))}</div>` : ''}
@@ -3402,7 +3409,7 @@
           await loadStudentPortal();
           return;
         }
-        if (!item.started && !window.confirm('Timer pengerjaan dimulai setelah Anda melanjutkan. Waktu setiap murid dihitung secara terpisah. Mulai sekarang?')) return;
+        if (!item.started && item.contentType !== 'PRACTICE' && !window.confirm('Timer pengerjaan dimulai setelah Anda melanjutkan. Waktu setiap murid dihitung secara terpisah. Mulai sekarang?')) return;
         const started = await ApiClient.startStudentAssessment(id, token);
         // Token hanya dikirim saat pertama masuk Ujian, jadi pesan ini tampil sekali setelah token diterima.
         if (token) window.alert('Kerjakan sendiri. Jangan keluar dari halaman ini, karena setiap kali keluar akan dicatat dan terlihat oleh guru. Mulai kali kedua, layar soal dikunci sementara.');
@@ -3415,7 +3422,10 @@
         }
         // Proyeksi murid tidak memuat id; tanpa ini pengiriman jawaban menuju /undefined.
         const assessment = res.assessment && { ...res.assessment, id };
-        if (assessment) assessment.exam = item.contentType === 'EXAM';
+        if (assessment) {
+          assessment.exam = item.contentType === 'EXAM';
+          assessment.untimed = item.contentType === 'PRACTICE';
+        }
         if (!assessment || !Array.isArray(assessment.questions) || !assessment.questions.length) {
           throw new Error('Konten asesmen belum lengkap.');
         }
@@ -3434,7 +3444,7 @@
         };
         APP.studentAssessmentTokenId = null;
         closeModal('modal-student-assessment-token');
-        $('assessment-runner-timer-pill').classList.remove('hidden');
+        $('assessment-runner-timer-pill').classList.toggle('hidden', assessment.untimed);
         $('assessment-runner-exit').textContent = 'Keluar';
         $('assessment-runner-title').textContent = assessment.title || 'Asesmen MINOVA';
         $('assessment-runner-meta').textContent = `${assessment.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia'} • Kelas 6 • ${assessment.questions.length} soal`;
@@ -3538,9 +3548,8 @@
       if (!awaySince || now - awaySince < 1000) return rest;
       const count = (rest.count || 0) + 1;
       const until = now + [0, 30, 60, 180][Math.min(count, 4) - 1] * 1000;
-      // Jeda timer = lama layar benar-benar terkunci (tidak dihitung dua kali bila kunci lama masih berjalan).
-      const pausedMs = Math.min(30 * 60000, (rest.pausedMs || 0) + Math.max(0, until - Math.max(now, rest.until || 0)));
-      return { ...rest, count, until, pausedMs };
+      // Timer hanya berhenti pada penalti pertama (mis. telepon masuk); penalti berikutnya waktunya tetap jalan.
+      return { ...rest, count, until, ...(count === 2 ? { pauseUntil: until, pausedMs: until - now } : {}) };
     }
 
     // Disimpan di perangkat agar muat ulang atau offline tidak menghapus kunci.
@@ -3584,9 +3593,10 @@
       if (!(left > 0)) return;
       $('exam-lock-time').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
       $('exam-lock-count').textContent = lock.count;
+      $('exam-lock-timer-note').textContent = (lock.pauseUntil || 0) > Date.now() ? 'Waktu ujian dijeda.' : 'Waktu ujian tetap berjalan.';
     }
 
-    // Akhir waktu pengerjaan termasuk jeda selama layar dikunci.
+    // Akhir waktu pengerjaan termasuk jeda penalti pertama.
     function assessmentEndsAt() {
       const state = APP.assessmentRunner;
       return state.deadline + Math.max(state.pausedMs || 0, state.assessment?.exam ? readExamLock().pausedMs || 0 : 0);
@@ -3599,7 +3609,7 @@
       const sent = readExamLock();
       if ((sent.count || 0) <= (sent.synced || 0)) return;
       try {
-        const server = await ApiClient.reportAssessmentLeave(id, sent.count, sent.pausedMs || 0);
+        const server = await ApiClient.reportAssessmentLeave(id, sent.count);
         if (!isExamRunning() || APP.assessmentRunner.assessment.id !== id) return;
         const lock = readExamLock();
         lock.synced = server.recorded === false ? sent.count : server.count;
@@ -3745,7 +3755,7 @@
       const studentId = APP.studentProfile?.studentId;
       if (studentId && state.deadline) {
         putAttemptRecovery({
-          kind: 'draft', studentId, assessmentId: state.assessment.id, deadline: state.deadline, pausedMs: assessmentEndsAt() - state.deadline,
+          kind: 'draft', studentId, assessmentId: state.assessment.id, deadline: state.deadline, pausedMs: assessmentEndsAt() - state.deadline, untimed: Boolean(state.assessment.untimed),
           submissionId: assessmentRecoveryDraftId(studentId, state.assessment.id, state.deadline),
           responses: state.answers, markedDoubt: state.markedDoubt, updatedAt: Date.now(),
         }).catch(() => {});
@@ -3780,12 +3790,13 @@
 
     function startAssessmentCountdown() {
       if (APP.assessmentRunner.previewOnly) return;
+      if (APP.assessmentRunner.assessment?.untimed) return startPracticeStopwatch();
       const tick = () => {
         const state = APP.assessmentRunner;
         if (!state.active || state.submitted) return;
-        // Selama layar dikunci, hitungan berhenti di sisa waktu saat kunci berakhir.
-        const lockedUntil = state.assessment?.exam ? readExamLock().until || 0 : 0;
-        const remaining = assessmentEndsAt() - Math.max(Date.now(), lockedUntil);
+        // Selama penalti pertama, hitungan berhenti di sisa waktu saat penalti berakhir.
+        const pauseUntil = state.assessment?.exam ? readExamLock().pauseUntil || 0 : 0;
+        const remaining = assessmentEndsAt() - Math.max(Date.now(), pauseUntil);
         $('assessment-runner-timer').textContent = remaining > 0 ? formatTimer(remaining) : '00:00';
         $('assessment-runner-timer-pill').classList.toggle('danger', remaining <= 60000);
         if (remaining <= 0 && !state.submitting) {
@@ -3799,6 +3810,18 @@
       };
       APP.assessmentRunner.timer = setInterval(tick, 1000);
       tick();
+    }
+
+    // Latihan tanpa batas waktu; yang dicatat hanya lamanya halaman soal terlihat (per perangkat).
+    function startPracticeStopwatch() {
+      const state = APP.assessmentRunner;
+      const key = `tka-duration:${APP.studentProfile?.studentId || ''}:${state.assessment.id}:${state.deadline}`;
+      try { state.durationSeconds = Number(localStorage.getItem(key)) || 0; } catch { state.durationSeconds = 0; }
+      state.timer = setInterval(() => {
+        if (!state.active || state.submitting || state.submitted || document.hidden) return;
+        state.durationSeconds += 1;
+        try { localStorage.setItem(key, state.durationSeconds); } catch { /* memori tetap dipakai */ }
+      }, 1000);
     }
 
     function openStudentSubmitConfirmation() {
@@ -3823,12 +3846,13 @@
         return;
       }
       state.submitting = true;
-      if (state.timer) clearInterval(state.timer);
+      // Stopwatch Latihan dibiarkan agar tetap menghitung bila pengiriman gagal.
+      if (state.timer && !state.assessment.untimed) clearInterval(state.timer);
       const submissionId = state.pendingSubmissionId || uid('sub');
       state.pendingSubmissionId = submissionId;
       try {
         const draftSubmissionId = assessmentRecoveryDraftId(APP.studentProfile?.studentId, state.assessment.id, state.deadline);
-        await putAttemptRecovery({ kind: 'submission', submissionId, draftSubmissionId, studentId: APP.studentProfile?.studentId, assessmentId: state.assessment.id, deadline: state.deadline, pausedMs: assessmentEndsAt() - state.deadline, capturedAt: Date.now(), responses: state.answers });
+        await putAttemptRecovery({ kind: 'submission', submissionId, draftSubmissionId, studentId: APP.studentProfile?.studentId, assessmentId: state.assessment.id, deadline: state.deadline, pausedMs: assessmentEndsAt() - state.deadline, durationSeconds: state.durationSeconds, capturedAt: Date.now(), responses: state.answers });
         await deleteAttemptRecovery(draftSubmissionId);
       } catch {
         state.submitting = false;
@@ -3837,7 +3861,7 @@
       }
       try {
         await syncExamLock(); // server perlu tahu jeda waktu sebelum menilai terlambat atau tidak
-        const result = await ApiClient.submitStudentAssessment(state.assessment.id, state.answers, submissionId, Date.now() > assessmentEndsAt() + 30000);
+        const result = await ApiClient.submitStudentAssessment(state.assessment.id, state.answers, submissionId, !state.assessment.untimed && Date.now() > assessmentEndsAt() + 30000, state.durationSeconds);
         await deleteAttemptRecovery(submissionId);
         await deleteAttemptRecovery(assessmentRecoveryDraftId(APP.studentProfile?.studentId, state.assessment.id, state.deadline));
         state.submitted = true;
@@ -3871,7 +3895,8 @@
         if (state.returnModal) openModal(state.returnModal);
         return;
       }
-      if (state.active && !state.submitted && !window.confirm('Keluar dari asesmen? Jawaban belum dikumpulkan dan waktu tetap berjalan.')) return;
+      const exitNote = state.assessment?.untimed ? 'Jawaban tersimpan di perangkat ini dan bisa dilanjutkan.' : 'Waktu tetap berjalan.';
+      if (state.active && !state.submitted && !window.confirm(`Keluar dari asesmen? Jawaban belum dikumpulkan. ${exitNote}`)) return;
       if (state.timer) clearInterval(state.timer);
       state.active = false;
       switchView('student');
@@ -4206,6 +4231,7 @@
         try { pending = await listAttemptRecoveries(studentId); } catch { return; }
         for (let item of pending) {
           if (item.kind === 'draft') {
+            if (item.untimed) continue;
             if (Date.now() <= Number(item.deadline || 0) + 30000 + Number(item.pausedMs || 0)) continue;
             if (pending.some((queued) => queued.kind === 'submission' && queued.draftSubmissionId === item.submissionId)) continue;
             const draftSubmissionId = item.submissionId;
@@ -4216,7 +4242,7 @@
             } catch { break; }
           }
           try {
-            const result = await ApiClient.submitStudentAssessment(item.assessmentId, item.responses, item.submissionId, true);
+            const result = await ApiClient.submitStudentAssessment(item.assessmentId, item.responses, item.submissionId, true, item.durationSeconds);
             await deleteAttemptRecovery(item.submissionId);
             if (item.draftSubmissionId) await deleteAttemptRecovery(item.draftSubmissionId);
             if (APP.assessmentRunner?.assessment?.id === item.assessmentId) {
@@ -4842,7 +4868,7 @@
             }).join('')}
             </tbody></table></div>
           </details>` : '';
-        return `<tr><td>${esc(person.number ?? '—')}</td><td>${esc(person.name)}</td><td>${esc(status)}${person.lateRecovery ? '<div class="item-sub">Pemulihan offline · terlambat</div>' : ''}${person.leaveCount ? `<div class="item-sub">Keluar halaman ${esc(person.leaveCount)}×</div>` : ''}</td><td>${person.score === null ? '—' : esc(person.score)}<div class="item-sub">${esc(scoreHistory(person.history))}</div></td><td>${person.submittedAt ? esc(new Date(person.submittedAt).toLocaleString('id-ID')) : '—'}</td></tr><tr><td colspan="5">${detail}</td></tr>`;
+        return `<tr><td>${esc(person.number ?? '—')}</td><td>${esc(person.name)}</td><td>${esc(status)}${person.lateRecovery ? '<div class="item-sub">Pemulihan offline · terlambat</div>' : ''}${person.leaveCount ? `<div class="item-sub">Keluar halaman ${esc(person.leaveCount)}×</div>` : ''}</td><td>${person.score === null ? '—' : esc(person.score)}<div class="item-sub">${esc(scoreHistory(person.history))}</div>${durationNote(person.durations)}</td><td>${person.submittedAt ? esc(new Date(person.submittedAt).toLocaleString('id-ID')) : '—'}</td></tr><tr><td colspan="5">${detail}</td></tr>`;
       }).join('');
       $('assessment-results-items').innerHTML = analysis.questions.map((q, index) => {
         const rate = q.facilityIndex === null ? 'Belum ada data' : `${q.facilityIndex}%`;
@@ -5873,7 +5899,7 @@
         const result = await ApiClient.getHtmlAssessmentResults(id), a = result.analysis, s = a.summary;
         const stats = [['Peserta', s.total], ['Mengumpulkan', s.submitted], ['Belum mengumpulkan', s.notSubmitted], ['Partisipasi', s.participationRate + '%'], ['Rata-rata', s.averageScore ?? '—']];
         const statHtml = stats.map(([label, value]) => `<div class="card stat-card"><div class="stat-label">${esc(label)}</div><div class="stat-value">${esc(value)}</div></div>`).join('');
-        const studentRows = a.participants.map((p) => `<tr><td>${esc(p.number ?? '—')}</td><td>${esc(p.name)}</td><td>${p.status === 'submitted' ? 'Mengumpulkan' : p.status === 'in_progress' ? 'Mengerjakan' : 'Belum mulai'}${p.leaveCount ? `<div class="item-sub">Keluar halaman ${esc(p.leaveCount)}×</div>` : ''}</td><td>${p.score === null ? '—' : esc(p.score)}<div class="item-sub">${esc(scoreHistory(p.history))}</div></td></tr>`).join('');
+        const studentRows = a.participants.map((p) => `<tr><td>${esc(p.number ?? '—')}</td><td>${esc(p.name)}</td><td>${p.status === 'submitted' ? 'Mengumpulkan' : p.status === 'in_progress' ? 'Mengerjakan' : 'Belum mulai'}${p.leaveCount ? `<div class="item-sub">Keluar halaman ${esc(p.leaveCount)}×</div>` : ''}</td><td>${p.score === null ? '—' : esc(p.score)}<div class="item-sub">${esc(scoreHistory(p.history))}</div>${durationNote(p.durations)}</td></tr>`).join('');
         const questionRows = a.questions.map((q, i) => {
           const rate = q.facilityIndex === null ? '—' : q.facilityIndex + '%';
           const level = q.facilityIndex === null ? 'Belum dianalisis' : q.facilityIndex >= 70 ? 'Mudah' : q.facilityIndex >= 40 ? 'Sedang' : 'Sulit';

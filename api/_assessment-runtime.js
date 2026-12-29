@@ -160,6 +160,7 @@ function analyzeAssessment(config, participants) {
       maximum: attempt?.maximum ?? null,
       responses: attempt?.responses || {},
       history: attemptRounds(attempt).map((item) => item.score),
+      durations: attempt ? [attempt, ...(attempt.history || [])].map((item) => item.durationSeconds || null) : [],
     })),
     questions,
     byCognitiveLevel: mastery(config, attempts, (question) => question.cognitive_level)

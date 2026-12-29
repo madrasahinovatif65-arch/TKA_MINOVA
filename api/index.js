@@ -147,8 +147,7 @@ const assessmentStartPath = (assessmentId, studentId) => `assessmentStarts/${ass
 const assessmentLeavePath = (assessmentId, studentId) => `assessmentLeaves/${assessmentStudentKey(assessmentId, studentId)}`;
 // Akhir waktu = batas awal + lama layar dikunci. `deadline` sendiri tidak diubah (dipakai sebagai kunci draf).
 const endsAt = (start) => start.deadline + (start.pausedMs || 0);
-const lockPenaltyMs = (count) => [0, 30, 60, 180][Math.min(count, 4) - 1] * 1000;
-const MAX_PAUSE_MS = 30 * 60000;
+const FIRST_PENALTY_MS = 30000; // satu-satunya penalti yang menjeda timer ujian
 // Waktu mulai hanya berlaku untuk putaran yang belum dikumpulkan.
 const isOpenRound = (start, rounds) => Boolean(start?.deadline && (start.round || 1) === rounds + 1);
 const quizStartPath = (classId, quizId, studentId) => `quizStarts/${classId}/${quizId}/${studentId}`;
@@ -1199,9 +1198,9 @@ async function handler(req, res) {
         const start = attempt && !practice ? null : await db.get(assessmentStartPath(record.id, me.studentId));
         const access = record.contentType === 'EXAM' ? await db.get(assessmentAccessPath(record.id)) : null;
         const rounds = assessmentRuntime.attemptRounds(attempt);
-        const late = Boolean(start?.deadline && Date.now() > endsAt(start) + 30000);
-        // Latihan yang waktunya habis boleh dimulai lagi; ujian tidak.
-        const open = practice ? isOpenRound(start, rounds.length) && !late : !attempt && Boolean(start?.deadline);
+        const late = Boolean(!practice && start?.deadline && Date.now() > endsAt(start) + 30000);
+        // Latihan tidak punya batas waktu (deadline hanya penanda percobaan).
+        const open = practice ? isOpenRound(start, rounds.length) : !attempt && Boolean(start?.deadline);
         return {
           id: record.id, title: record.title, subject: record.subject, grade: record.grade,
           contentType: record.contentType, questionCount: record.questionCount,
@@ -1258,14 +1257,14 @@ async function handler(req, res) {
         extra.accessGranted = true;
         extra.accessGrantedAt = Date.now();
       }
-      let start = practice && currentStart?.deadline && (!isOpenRound(currentStart, done) || Date.now() > currentStart.deadline + 30000)
+      let start = practice && currentStart?.deadline && !isOpenRound(currentStart, done)
         ? null : await getOrCreateStartRecord(startPath, record.config.duration_minutes, done ? { round: done + 1 } : extra);
       if (!start) {
         const now = Date.now();
         start = { startedAt: now, deadline: now + record.config.duration_minutes * 60000, round: done + 1 };
         await db.set(startPath, start);
       }
-      if (Date.now() > endsAt(start) + 30000) return reply(res, 410, { error: 'Waktu asesmen ini telah berakhir.' });
+      if (!practice && Date.now() > endsAt(start) + 30000) return reply(res, 410, { error: 'Waktu asesmen ini telah berakhir.' });
       return reply(res, 200, { started: true, startedAt: start.startedAt, deadline: start.deadline, pausedMs: start.pausedMs || 0 });
     }
 
@@ -1288,10 +1287,7 @@ async function handler(req, res) {
       const stored = (await db.get(path))?.count || 0;
       const total = Number(body?.count);
       const count = Number.isInteger(total) ? Math.max(stored, Math.min(total, stored + 5)) : stored + 1;
-      // Jeda dari perangkat dipercaya hanya sebatas jumlah penalti baru, agar tidak bisa menambah waktu sesukanya.
-      let allowed = start.pausedMs || 0;
-      for (let n = stored + 1; n <= count; n++) allowed += lockPenaltyMs(n);
-      const pausedMs = Math.min(MAX_PAUSE_MS, allowed, Math.max(start.pausedMs || 0, Number(body?.pausedMs) || 0));
+      const pausedMs = Math.max(start.pausedMs || 0, count >= 2 ? FIRST_PENALTY_MS : 0);
       if (Date.now() > start.deadline + pausedMs + 30000) return reply(res, 200, { recorded: false });
       await db.set(path, { count, lastAt: Date.now() });
       if (pausedMs !== (start.pausedMs || 0)) await db.set(startPath, { ...start, pausedMs });
@@ -1340,7 +1336,7 @@ async function handler(req, res) {
       const done = assessmentRuntime.attemptRounds(existing).length;
       const retrying = practice && done > 0 && isOpenRound(start, done);
       if (req.method === 'GET') {
-        if (!existing && start?.deadline && Date.now() > endsAt(start) + 30000) return reply(res, 410, { error: 'Waktu asesmen ini telah berakhir.' });
+        if (!practice && !existing && start?.deadline && Date.now() > endsAt(start) + 30000) return reply(res, 410, { error: 'Waktu asesmen ini telah berakhir.' });
         const projection = assessmentRecords.studentProjection(record);
         if (record.contentType === 'EXAM') projection.assessment = assessmentRuntime.shuffleForStudent(projection.assessment, assessmentStudentKey(record.id, me.studentId));
         return reply(res, 200, { assessment: projection.assessment, submitted: Boolean(existing) && !retrying, result: assessmentRuntime.attemptRounds(existing).at(-1) || null, started: Boolean(start?.deadline), deadline: start?.deadline || null, pausedMs: start?.pausedMs || 0 });
@@ -1363,19 +1359,21 @@ async function handler(req, res) {
         return reply(res, 200, { ok: true, result: latest || assessmentRuntime.studentAttempt(existing), duplicate: true, lateRecovery: Boolean(existing.lateRecovery) });
       }
       if (existing && !retrying) return reply(res, 409, { error: 'Jawaban asesmen ini sudah dikirim.' });
-      const lateRecovery = Date.now() > endsAt(submitStart) + 30000;
+      const lateRecovery = !practice && Date.now() > endsAt(submitStart) + 30000;
       if (lateRecovery && (body?.offlineRecovery !== true || Date.now() > endsAt(submitStart) + 24 * 60 * 60 * 1000)) {
         return reply(res, 410, { error: 'Waktu pengerjaan asesmen telah berakhir; batas pemulihan offline 24 jam telah lewat.' });
       }
       const graded = assessmentRuntime.gradeAssessment(record.config, responses);
+      // Dilaporkan perangkat murid; dibatasi agar tidak melebihi waktu sejak percobaan dimulai.
+      const durationSeconds = practice ? Math.max(0, Math.min(Math.round(Number(body?.durationSeconds) || 0), Math.ceil((Date.now() - submitStart.startedAt) / 1000))) || null : null;
       const attempt = {
         assessmentId: record.id, classId: me.classId, studentId: me.studentId,
         studentName: me.name, responses: graded.results, earned: graded.earned,
-        maximum: graded.maximum, score: graded.score, submittedAt: Date.now(), submissionId: submissionId || null, lateRecovery,
+        maximum: graded.maximum, score: graded.score, submittedAt: Date.now(), submissionId: submissionId || null, lateRecovery, durationSeconds,
       };
       if (existing) {
         // Percobaan pertama tetap utuh (dipakai rekap dan analisis); ulangan ditambahkan ke riwayat.
-        const entry = { earned: attempt.earned, maximum: attempt.maximum, score: attempt.score, submittedAt: attempt.submittedAt };
+        const entry = { earned: attempt.earned, maximum: attempt.maximum, score: attempt.score, submittedAt: attempt.submittedAt, durationSeconds };
         await db.set(attemptPath, { ...existing, history: [...(existing.history || []), entry], lastSubmissionId: submissionId || null, lateRecovery });
       } else {
         const created = await db.create(attemptPath, attempt);

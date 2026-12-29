@@ -807,7 +807,7 @@
     <h2 id="exam-lock-title">Layar soal dikunci</h2>
     <div id="exam-lock-time" class="exam-lock-time" role="timer"></div>
     <p>Kamu sudah <span id="exam-lock-count"></span> kali keluar dari halaman ujian.</p>
-    <p>Waktu ujian dijeda. Layar terbuka sendiri saat hitungan selesai.</p>
+    <p><span id="exam-lock-timer-note"></span> Layar terbuka sendiri saat hitungan selesai.</p>
   </div>
 
   <section id="view-assessment-runner" class="hidden assessment-view">
@@ -1330,7 +1330,7 @@
         <div id="assessment-import-duration-group" class="form-group">
           <label for="assessment-import-duration">Durasi (menit)</label>
           <input id="assessment-import-duration" type="number" min="1" max="75" class="form-control" placeholder="Ikuti isi file" />
-          <div class="form-hint">Untuk Latihan dan Ujian, 1–75 menit. Kosongkan untuk mengikuti isi file.</div>
+          <div class="form-hint">Untuk Ujian, 1–75 menit. Kosongkan untuk mengikuti isi file. Latihan tanpa batas waktu.</div>
         </div>
         <div class="form-group">
           <label for="assessment-import-html-file">Muat dari File (.html)</label>
