@@ -6645,10 +6645,6 @@
       // Student Portal
       $('btn-student-refresh').addEventListener('click', loadStudentPortal);
       $('btn-student-logout').addEventListener('click', handleLogout);
-      $('student-attendance-list').addEventListener('click', (e) => {
-        const button = e.target.closest('[data-student-checkin]');
-        if (button) handleStudentCheckIn(button.dataset.studentCheckin);
-      });
       ['student-attendance-filter-month','student-attendance-filter-subject','student-attendance-filter-status'].forEach((id) => {
         $(id).addEventListener('change', renderStudentAttendance);
       });
