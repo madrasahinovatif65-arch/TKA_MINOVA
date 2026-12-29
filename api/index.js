@@ -1001,26 +1001,11 @@ async function handler(req, res) {
       return reply(res, 200, { sessions });
     }
 
-    const studentCheckIn = pathname.match(/^\/api\/student\/attendance\/(att_[A-Za-z0-9-]{1,80})\/check-in$/);
+    const studentCheckIn = pathname.match(/^\\/api\\/student\\/attendance\\/(att_[A-Za-z0-9-]{1,80})\\/check-in$/);
     if (studentCheckIn) {
-      if (!me || me.role !== 'student') return reply(res, 403, { error: 'Khusus akun murid.' });
-      if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
-      const record = await db.get('lessonAttendance/' + studentCheckIn[1]);
-      if (!record || record.classId !== me.classId) return reply(res, 404, { error: 'Sesi pertemuan tidak ditemukan.' });
-      if (record.checkInOpen !== true) return reply(res, 409, { error: 'Check-in pertemuan sedang ditutup.' });
-      const path = 'lessonAttendance/' + record.id + '/records/' + me.studentId;
-      const existing = await db.get(path);
-      if (existing) return reply(res, 409, { error: 'Pengajuan kehadiran sudah tercatat.' });
-      const data = await state(), klass = data.classes.find((entry) => entry.id === me.classId);
-      const student = klass?.students?.find((entry) => entry.id === me.studentId);
-      if (!student) return reply(res, 403, { error: 'Identitas murid tidak valid pada kelas ini.' });
-      const attendance = {
-        sessionId: record.id, studentId: me.studentId, studentName: student.name, number: student.number,
-        status: 'pending', note: '', submittedAt: Date.now(), verifiedAt: null, verifiedBy: null,
-      };
-      const created = await db.create(path, attendance);
-      if (!created) return reply(res, 409, { error: 'Pengajuan kehadiran sudah tercatat.' });
-      return reply(res, 201, { attendance });
+      // Kehadiran murid bersifat baca-saja; pengelolaan dilakukan guru/admin.
+      if (!me || me.role !== 'student') return reply(res, 403, { error: 'Aksi ini hanya tersedia untuk akun guru atau admin.' });
+      return reply(res, 403, { error: 'Murid hanya dapat melihat riwayat kehadirannya.' });
     }
 
     if (pathname === '/api/assessments/import') {
