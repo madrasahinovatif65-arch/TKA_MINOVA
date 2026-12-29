@@ -4884,6 +4884,17 @@
       await loadAdminAssessments();
     }
 
+    // Pengelola sandi kadang mengisi nama pengguna ke kolom pencarian. Kolom baru bisa diisi
+    // setelah disentuh, dan isian yang datang tanpa fokus pengguna dibuang.
+    function guardSearchInput(input) {
+      const unlock = () => { input.readOnly = false; };
+      input.readOnly = true;
+      input.addEventListener('pointerdown', unlock);
+      input.addEventListener('focus', unlock);
+      input.addEventListener('blur', () => { input.readOnly = true; });
+      input.addEventListener('input', () => { if (document.activeElement !== input) input.value = ''; });
+    }
+
     function openArchiveDelete(id, title) {
       $('form-assessment-purge').reset();
       $('form-assessment-purge').dataset.id = id;
@@ -6249,6 +6260,8 @@
         const eye = $('student-form-pin').parentElement?.querySelector('.eye-toggle-btn');
         if (eye) eye.innerHTML = ICONS.eyeOff;
       });
+      // Harus terpasang sebelum penyaring di bawah, agar isian otomatis dibuang lebih dulu.
+      ['students-search', 'grade-filter-search', 'quiz-filter-search'].forEach((id) => guardSearchInput($(id)));
       $('students-search').addEventListener('input', renderStudents);
       $('students-table-body').addEventListener('click', (e) => {
         const copyBtn = e.target.closest('[data-copy-login-id]');
