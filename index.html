@@ -790,7 +790,23 @@
           <div id="student-quizzes-empty" class="empty-state hidden">Belum ada kuis atau asesmen yang dipublikasikan untuk kelas Anda saat ini.</div>
         </section>
         <section id="student-section-attendance" class="role-portal-section hidden">
-          <div class="card"><div class="card-title">Kehadiran Pertemuan Pembelajaran</div><div class="card-subtitle">Lakukan check-in hanya ketika guru membuka sesi pertemuan.</div><div id="student-attendance-list" class="item-list" style="margin-top:14px;"></div><div id="student-attendance-empty" class="empty-state hidden">Belum ada sesi pertemuan pembelajaran.</div></div>
+          <div class="card">
+            <div class="card-title">Kehadiran Pertemuan Pembelajaran</div>
+            <div class="card-subtitle">Lihat rekap dan riwayat kehadiran. Murid yang belum check-in setelah sesi ditutup menunggu penetapan guru.</div>
+            <div class="student-attendance-summary">
+              <div><strong id="student-attendance-count-total">0</strong><span>Total Pertemuan</span></div>
+              <div><strong id="student-attendance-count-present">0</strong><span>Hadir</span></div>
+              <div><strong id="student-attendance-count-absent">0</strong><span>Tidak Hadir</span></div>
+              <div><strong id="student-attendance-count-pending">0</strong><span>Perlu Tindak Lanjut</span></div>
+            </div>
+            <div class="student-attendance-filters">
+              <label>Bulan<input id="student-attendance-filter-month" class="form-control" type="month" /></label>
+              <label>Mata Pelajaran<select id="student-attendance-filter-subject" class="form-control"><option value="">Semua mapel</option><option value="IND">Bahasa Indonesia</option><option value="MAT">Matematika</option></select></label>
+              <label>Status<select id="student-attendance-filter-status" class="form-control"><option value="">Semua status</option><option value="present">Hadir</option><option value="absent">Tidak hadir</option><option value="pending">Perlu tindak lanjut</option><option value="not_checked_in">Belum check-in</option></select></label>
+            </div>
+            <div id="student-attendance-list" class="item-list" style="margin-top:14px;"></div>
+            <div id="student-attendance-empty" class="empty-state hidden">Belum ada sesi pertemuan pembelajaran.</div>
+          </div>
         </section>
         <section id="student-section-results" class="role-portal-section hidden">
           <div class="card"><div class="card-title">Hasil Belajar</div><div class="card-subtitle">Hasil asesmen yang sudah Anda kerjakan dan dapat ditampilkan.</div><div id="student-results-list" class="item-list" style="margin-top:14px;"></div><div id="student-results-empty" class="empty-state hidden">Belum ada hasil belajar yang tersedia.</div></div>
