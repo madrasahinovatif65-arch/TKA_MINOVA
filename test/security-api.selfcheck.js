@@ -286,8 +286,8 @@ async function extraChecks(adminCookie) {
   assert.equal(lessonCreated.status, 201, 'assigned teacher can create a teaching-meeting attendance session');
   const lessonId = lessonCreated.data.session.id;
   assert.equal((await call('GET', '/api/student/attendance', null, studentCookie)).data.sessions[0].status, 'not_open');
-  assert.equal((await call('POST', '/api/student/attendance/' + lessonId + '/check-in', {}, studentCookie)).status, 409,
-    'student cannot check in before teacher opens the meeting');
+  assert.equal((await call('POST', '/api/student/attendance/' + lessonId + '/check-in', {}, studentCookie)).status, 403,
+    'student cannot check in even before teacher opens the meeting');
   assert.equal((await call('POST', '/api/teacher/attendance/sessions/' + lessonId + '/open', {}, teacherCookie)).status, 200);
   assert.equal((await call('POST', '/api/student/attendance/' + lessonId + '/check-in', {}, studentCookie)).status, 403,
     'student attendance is read-only even while teacher opens the meeting');
