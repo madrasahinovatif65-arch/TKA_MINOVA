@@ -314,7 +314,7 @@ async function extraChecks(adminCookie) {
   const studentAssessmentBeforeToken = await call('GET', '/api/student/assessment/' + matId, null, studentCookie);
   assert.equal(studentAssessmentBeforeToken.status, 403, 'student cannot retrieve Try Out questions before validating the class token');
   const studentQuestionResponse = await call('POST', '/api/student/assessment/' + matId + '/start', {
-    token: teacherToken.data.token,
+    token: 'ABCDEF',
   }, studentCookie);
   assert.equal(studentQuestionResponse.status, 200, 'student can start the Try Out with the class token after login');
   const studentAssessment = await call('GET', '/api/student/assessment/' + matId, null, studentCookie);
