@@ -152,9 +152,11 @@ textarea.form-control { min-height: 92px; }
   .assessment-question-head { align-items: flex-start; }
   .assessment-prompt { font-size: 15px; line-height: 1.65; }
   .assessment-stimulus { padding: 13px; }
-  .assessment-footer { align-items: stretch; }
+  /* Kembali · Ragu-ragu · Lanjut tetap satu baris, lebar sama. */
+  .assessment-footer { align-items: stretch; flex-wrap: nowrap; gap: 6px; }
   .assessment-footer > button,
-  .assessment-footer-right { flex: 1 1 100%; }
+  .assessment-footer-right { flex: 1 1 0; min-width: 0; }
+  .assessment-footer button { justify-content: center; padding-left: 4px; padding-right: 4px; white-space: normal; }
   .assessment-footer-right button { flex: 1 1 0; }
   .q-nav-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .assessment-category-row { grid-template-columns: minmax(0, 1fr); }
@@ -173,7 +175,6 @@ textarea.form-control { min-height: 92px; }
   .stats-grid { grid-template-columns: minmax(0, 1fr); }
   .live-code-digits { font-size: 28px; letter-spacing: 4px; }
   .assessment-top-actions { flex-wrap: wrap; }
-  .assessment-footer-right { flex-direction: column; }
 }
 
 /* Matriks soal CATEGORY: gulir di dalam pembungkus, bukan di halaman. */
@@ -682,7 +683,6 @@ textarea.form-control { min-height: 92px; }
 
 @media (max-width: 640px) {
   .assessment-question-tools { width: 100%; justify-content: space-between; margin-left: 0; }
-  .assessment-question-tools #assessment-runner-flag { flex: 1 1 auto; }
   .assessment-runner-legend { gap: 7px 10px; }
   .assessment-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }

@@ -3758,7 +3758,7 @@
       statusElement.classList.toggle('is-answered', answeredCurrent);
       statusElement.classList.toggle('is-flagged', flaggedCurrent);
       const flagButton = $('assessment-runner-flag');
-      flagButton.textContent = flaggedCurrent ? 'Hapus Tanda Ragu' : 'Tandai Ragu-ragu';
+      flagButton.textContent = flaggedCurrent ? 'Hapus Ragu' : 'Ragu-ragu';
       flagButton.classList.toggle('is-flagged', flaggedCurrent);
       flagButton.setAttribute('aria-pressed', String(flaggedCurrent));
       flagButton.disabled = disabled;
