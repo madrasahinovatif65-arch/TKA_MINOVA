@@ -202,6 +202,16 @@ async function extraChecks(adminCookie) {
   assert.equal(teacherTokenMeta.status, 200);
   assert.equal(teacherTokenMeta.data.accessToken.active, true);
   assert.equal(Object.hasOwn(teacherTokenMeta.data.accessToken, 'tokenHash'), false, 'teacher token metadata never exposes its hash');
+  assert.equal(teacherTokenMeta.data.accessToken.token, teacherToken.data.token, 'authorized teacher can recover the encrypted active token');
+  assert.deepEqual(teacherTokenMeta.data.accessToken.history, [], 'new token starts with an empty history');
+  const rotatedAssessmentToken = await call('POST', '/api/assessments/' + matId + '/access-token', { token: 'ABCDEF' }, teacherCookie);
+  assert.equal(rotatedAssessmentToken.status, 200, 'assigned teacher can replace the active token');
+  assert.equal(rotatedAssessmentToken.data.accessToken.token, 'ABCDEF', 'replacement token is returned');
+  assert.equal(rotatedAssessmentToken.data.accessToken.history.length, 1, 'previous token is retained in history');
+  assert.equal(rotatedAssessmentToken.data.accessToken.history[0].token, teacherToken.data.token, 'previous token can be previewed from history');
+  const recoveredAfterRotation = await call('GET', '/api/assessments/' + matId + '/access-token', null, teacherCookie);
+  assert.equal(recoveredAfterRotation.data.accessToken.token, 'ABCDEF', 'active token remains recoverable after reopening modal');
+  assert.equal(recoveredAfterRotation.data.accessToken.history[0].token, teacherToken.data.token);
   assert.equal((await call('POST', '/api/assessments/' + matId + '/access-token', { generate: true }, secondTeacherCookie)).status, 404,
     'teacher assigned to another subject cannot create or rotate this Try Out token');
   const adminBuilderCreate = await call('POST', '/api/assessments', {
