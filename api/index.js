@@ -887,13 +887,13 @@ async function handler(req, res) {
 
     // Lesson attendance is separate from quiz/live sessions and is limited to teaching meetings.
     if (pathname === '/api/teacher/attendance/sessions') {
-      if (!me || me.role !== 'teacher') return reply(res, 403, { error: 'Khusus akun guru.' });
-      const teacher = await db.get(teacherPath(me.teacherId));
-      if (!teacher || teacher.active === false) return reply(res, 401, { error: 'Akun guru tidak aktif.' });
+      if (!me || !['admin', 'teacher'].includes(me.role)) return reply(res, 403, { error: 'Khusus akun guru atau admin.' });
+      const teacher = me.role === 'teacher' ? await db.get(teacherPath(me.teacherId)) : null;
+      if (me.role === 'teacher' && (!teacher || teacher.active === false)) return reply(res, 401, { error: 'Akun guru tidak aktif.' });
       const data = await state();
       if (req.method === 'GET') {
         const items = await db.listAll('lessonAttendance');
-        const own = items.map((item) => item.value).filter((record) => teacherAuth.canAccess(teacher, record));
+        const own = items.map((item) => item.value).filter((record) => me.role === 'admin' || teacherAuth.canAccess(teacher, record));
         const sessions = await mapBatched(own, async (record) => {
           const klass = data.classes.find((entry) => entry.id === record.classId);
           const roster = (klass?.students || []).slice().sort((a, b) => a.number - b.number);
@@ -918,7 +918,7 @@ async function handler(req, res) {
       if (!topic || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date || !['IND', 'MAT'].includes(subject)) {
         return reply(res, 400, { error: 'Kelas, mata pelajaran, topik, dan tanggal pertemuan wajib valid.' });
       }
-      if (!teacherAuth.canAccess(teacher, { classId, subject })) return reply(res, 403, { error: 'Kelas atau mata pelajaran bukan bagian dari penugasan Anda.' });
+      if (me.role === 'teacher' && !teacherAuth.canAccess(teacher, { classId, subject })) return reply(res, 403, { error: 'Kelas atau mata pelajaran bukan bagian dari penugasan Anda.' });
       const klass = data.classes.find((entry) => entry.id === classId);
       if (!klass) return reply(res, 404, { error: 'Kelas tidak ditemukan.' });
       const sessionId = 'att_' + crypto.randomUUID();
@@ -934,11 +934,11 @@ async function handler(req, res) {
 
     const teacherAttendanceSession = pathname.match(/^\/api\/teacher\/attendance\/sessions\/(att_[A-Za-z0-9-]{1,80})(?:\/(open|close|records\/([A-Za-z0-9._-]{1,100})))?$/);
     if (teacherAttendanceSession) {
-      if (!me || me.role !== 'teacher') return reply(res, 403, { error: 'Khusus akun guru.' });
+      if (!me || !['admin', 'teacher'].includes(me.role)) return reply(res, 403, { error: 'Khusus akun guru atau admin.' });
       const teacher = await db.get(teacherPath(me.teacherId));
       if (!teacher || teacher.active === false) return reply(res, 401, { error: 'Akun guru tidak aktif.' });
       const record = await db.get('lessonAttendance/' + teacherAttendanceSession[1]);
-      if (!record || !teacherAuth.canAccess(teacher, record)) return reply(res, 404, { error: 'Sesi pertemuan tidak ditemukan dalam penugasan Anda.' });
+      if (!record || (me.role === 'teacher' && !teacherAuth.canAccess(teacher, record))) return reply(res, 404, { error: 'Sesi pertemuan tidak ditemukan dalam penugasan Anda.' });
       if (teacherAttendanceSession[2] === 'open' || teacherAttendanceSession[2] === 'close') {
         if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
         record.checkInOpen = teacherAttendanceSession[2] === 'open';
