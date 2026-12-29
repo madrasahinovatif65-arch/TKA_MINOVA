@@ -1219,6 +1219,26 @@
     </div>
   </div>
 
+  <div id="modal-assessment-purge" class="modal-overlay hidden">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="assessment-purge-heading">
+      <div class="modal-head">
+        <h3 id="assessment-purge-heading">Hapus Arsip Permanen</h3>
+        <button type="button" class="btn-icon" data-close-modal="modal-assessment-purge" aria-label="Tutup">&times;</button>
+      </div>
+      <form id="form-assessment-purge" autocomplete="off">
+        <div class="modal-body">
+          <p><strong id="assessment-purge-title"></strong></p>
+          <div class="alert alert-danger">Semua nilai, jawaban murid, dan analisis asesmen ini ikut terhapus dan <strong>tidak bisa dikembalikan</strong>. Catat dulu nilai yang masih diperlukan.</div>
+          <div class="form-group"><label for="assessment-purge-word">Ketik <strong>SETUJU</strong> untuk melanjutkan</label><input id="assessment-purge-word" class="form-control" autocapitalize="characters" autocorrect="off" spellcheck="false" /></div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-outline" data-close-modal="modal-assessment-purge">Batal</button>
+          <button type="submit" id="assessment-purge-submit" class="btn btn-danger" disabled>Hapus Permanen</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div id="modal-assessment-edit" class="modal-overlay hidden">
     <div class="modal-box">
       <div class="modal-head">

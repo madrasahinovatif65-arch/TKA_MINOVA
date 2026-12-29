@@ -350,6 +350,16 @@ async function call(path, { method = 'GET', body, as } = {}) {
   assert.strictEqual((await call(`/api/assessments/${assessmentId}`, { as: 'guru' })).status, 404);
   assert.strictEqual((await call(`/api/assessments/${assessmentId}/results`, { as: 'guru' })).status, 404);
 
+  // Arsip hanya bisa dibuang admin dengan kata SETUJU.
+  const purge = (body, as = 'admin') => call(`/api/assessments/${assessmentId}`, { method: 'DELETE', body, as });
+  assert.strictEqual((await purge({ confirm: 'SETUJU' }, 'guru')).status, 403);
+  assert.strictEqual((await purge({})).status, 400);
+  assert.strictEqual((await purge({ confirm: 'setuju' })).status, 400);
+  assert.strictEqual((await call(`/api/assessments/${assessmentId}/results`, { as: 'admin' })).status, 200, 'rejected confirmation keeps the archive');
+  assert.deepStrictEqual((await purge({ confirm: 'SETUJU' })).data, { deleted: true });
+  assert.strictEqual((await call(`/api/assessments/${assessmentId}`, { as: 'admin' })).status, 404);
+  assert.strictEqual((await call(`/api/assessments/${assessmentId}/results`, { as: 'admin' })).status, 404);
+
   const unused = await newAssessment();
   assert.strictEqual((await remove(unused, 'guru')).status, 403, 'teacher cannot delete assessments');
   assert.deepStrictEqual((await remove(unused)).data, { deleted: true });

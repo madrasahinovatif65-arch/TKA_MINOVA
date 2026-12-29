@@ -370,11 +370,29 @@ async function editAssessment(res, id, body) {
   return reply(res, 200, { assessment: assessmentRecords.adminSummary(updated) });
 }
 
+// Menghapus arsip berarti membuang nilai murid untuk selamanya, jadi wajib kata konfirmasi.
+async function purgeArchivedAssessment(res, record, body) {
+  if (body?.confirm !== 'SETUJU') return reply(res, 400, { error: 'Ketik SETUJU (huruf kapital) untuk menghapus arsip beserta nilainya.' });
+  const { id } = record;
+  const attempts = (await db.listAll('assessmentAttempts')).filter((item) => item.value?.assessmentId === id);
+  const klass = (await state()).classes.find((item) => item.id === record.classId);
+  const studentIds = new Set([...(klass?.students || []).map((student) => student.id), ...attempts.map((item) => item.value.studentId)]);
+  await mapBatched([
+    ...attempts.map((item) => item.path),
+    ...[...studentIds].flatMap((studentId) => [assessmentStartPath(id, studentId), assessmentLeavePath(id, studentId)]),
+    assessmentAccessPath(id),
+  ], (path) => db.delete(path));
+  // Dokumen asesmen dihapus terakhir agar penghapusan bisa diulang bila terputus.
+  await db.delete(assessmentPath(id));
+  return reply(res, 200, { deleted: true });
+}
+
 // Asesmen yang sudah punya nilai tidak dihapus, hanya diarsipkan (terlihat admin saja).
 // Murid yang masih mengerjakan belum punya nilai, jadi tidak menghalangi penghapusan.
-async function deleteAssessment(res, id) {
+async function deleteAssessment(res, id, body) {
   const record = await db.get(assessmentPath(id));
   if (!record) return reply(res, 404, { error: 'Asesmen tidak ditemukan.' });
+  if (record.status === 'archived') return purgeArchivedAssessment(res, record, body);
   // Arsipkan lebih dulu agar tidak ada jawaban baru yang masuk selama pemeriksaan.
   await db.set(assessmentPath(id), { ...record, status: 'archived', archivedAt: Date.now() });
   if (record.contentType === 'MATERIAL') await syncStudentMaterialIndex({ ...record, status: 'archived' });
@@ -1421,7 +1439,7 @@ async function handler(req, res) {
       }
       if (req.method === 'DELETE') {
         if (me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin yang boleh menghapus asesmen.' });
-        return await deleteAssessment(res, assessmentDetail[1]);
+        return await deleteAssessment(res, assessmentDetail[1], await readJson(req));
       }
       if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
       const record = await db.get(assessmentPath(assessmentDetail[1]));

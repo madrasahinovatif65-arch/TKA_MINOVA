@@ -396,7 +396,7 @@
       updateAssessment(id, payload) { return this.request(`/assessments/${encodeURIComponent(id)}`, { method: 'PATCH', body: payload }); },
       createAssessment(config, classId, reviewed) { return this.request('/assessments', { method: 'POST', body: { config, classId, reviewed } }); },
       listHtmlAssessments() { return this.request('/assessments'); },
-      deleteAssessment(id) { return this.request(`/assessments/${encodeURIComponent(id)}`, { method: 'DELETE' }); },
+      deleteAssessment(id, confirm) { return this.request(`/assessments/${encodeURIComponent(id)}`, { method: 'DELETE', body: confirm ? { confirm } : {} }); },
       getTeacherClasses() { return this.request('/teacher/classes'); },
       getTeacherAttendanceSessions() { return this.request('/teacher/attendance/sessions'); },
       createTeacherAttendanceSession(payload) { return this.request('/teacher/attendance/sessions', { method: 'POST', body: payload }); },
@@ -4757,7 +4757,7 @@
             ${item.contentType === 'EXAM' && item.status !== 'archived' ? button('btn-soft', 'access-token', item.accessTokenActive ? 'Kelola Token' : 'Atur Token Try Out') : ''}
             ${item.status === 'archived' ? '' : item.status === 'published' ? button('btn-outline', 'unpublish', 'Tarik terbit') : button('btn-primary', 'publish', 'Terbitkan')}
             ${item.status === 'archived' ? '' : button('btn-outline', 'edit', 'Edit')}
-            ${button('btn-danger', 'delete', 'Hapus', ' style="margin-left:auto;"')}
+            ${button('btn-danger', 'delete', item.status === 'archived' ? 'Hapus Permanen' : 'Hapus', ' style="margin-left:auto;"')}
           </div>
         </article>`;
         }).join('');
@@ -4830,6 +4830,10 @@
         panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
         return;
       }
+      if (action === 'delete' && APP.adminAssessments?.find((item) => item.id === id)?.status === 'archived') {
+        openArchiveDelete(id, title);
+        return;
+      }
       if (action === 'delete' && !window.confirm(`Hapus "${title}"?\n\nJika sudah ada nilai murid, asesmen diarsipkan (hanya admin yang bisa melihat). Jika belum ada nilai, dihapus permanen, dan jawaban murid yang masih mengerjakan tidak bisa dikirim.`)) return;
       button.disabled = true;
       try {
@@ -4841,6 +4845,35 @@
           showToast(action === 'publish' ? 'Asesmen diterbitkan.' : 'Asesmen ditarik dari portal murid.', 'success');
         }
       } catch (err) { showToast(err.message, 'error'); }
+      await loadAdminAssessments();
+    }
+
+    function openArchiveDelete(id, title) {
+      $('form-assessment-purge').reset();
+      $('form-assessment-purge').dataset.id = id;
+      $('assessment-purge-title').textContent = title;
+      $('assessment-purge-submit').disabled = true;
+      openModal('modal-assessment-purge');
+      $('assessment-purge-word').focus();
+    }
+
+    async function submitArchiveDelete(event) {
+      event.preventDefault();
+      const word = $('assessment-purge-word').value.trim();
+      if (word !== 'SETUJU') return;
+      $('assessment-purge-submit').disabled = true;
+      try {
+        await ApiClient.deleteAssessment($('form-assessment-purge').dataset.id, word);
+        closeModal('modal-assessment-purge');
+        if (APP.assessmentResultsCurrent?.assessment?.id === $('form-assessment-purge').dataset.id) {
+          APP.assessmentResultsCurrent = null;
+          $('admin-assessment-results-panel').classList.add('hidden');
+        }
+        showToast('Arsip dan nilainya sudah dihapus permanen.', 'success', 4000);
+      } catch (err) {
+        $('assessment-purge-submit').disabled = false;
+        showToast(err.message, 'error');
+      }
       await loadAdminAssessments();
     }
 
@@ -6575,6 +6608,10 @@
         $('assessment-runner-header-toggle').textContent = expanded ? 'Ringkas' : 'Detail';
       });
       $('assessment-runner-flag').addEventListener('click', toggleAssessmentDoubt);
+      $('form-assessment-purge').addEventListener('submit', submitArchiveDelete);
+      $('assessment-purge-word').addEventListener('input', (event) => {
+        $('assessment-purge-submit').disabled = event.target.value.trim() !== 'SETUJU';
+      });
       document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? examLeft() : examReturned()));
       window.addEventListener('blur', () => setTimeout(examLeft, 0));
       window.addEventListener('focus', examReturned);
