@@ -1049,8 +1049,43 @@
 .assessment-prompt { font-size:16px; line-height:1.75; font-weight:650; white-space:pre-wrap; color:var(--text); margin:16px 0 20px; }
 .assessment-stimulus { padding:16px 18px; border:1px solid var(--border); border-left:4px solid var(--gold); border-radius:10px; background:var(--surface-muted); margin-bottom:18px; }
 .assessment-stimulus-label { font-size:11px; font-weight:800; letter-spacing:.06em; color:var(--primary); margin-bottom:8px; }
-.assessment-stimulus-content { white-space:pre-wrap; line-height:1.75; font-size:14px; color:var(--text); overflow-wrap:anywhere; }
-.assessment-stimulus-frame { display:block; width:100%; height:320px; border:0; border-radius:8px; background:transparent; }
+/* --read-scale diatur tombol A−/A+. Bingkai HTML diperbesar lewat transform agar teks tetap membungkus. */
+.assessment-stimulus-content { white-space:pre-wrap; line-height:1.75; font-size:calc(14px * var(--read-scale, 1)); color:var(--text); overflow-wrap:anywhere; }
+.assessment-stimulus.is-frame .assessment-stimulus-content { height:160px; overflow:hidden; white-space:normal; }
+.assessment-stimulus.is-frame.is-long .assessment-stimulus-content { height:320px; }
+.assessment-stimulus-frame { display:block; width:calc(100% / var(--read-scale, 1)); height:calc(100% / var(--read-scale, 1)); transform:scale(var(--read-scale, 1)); transform-origin:0 0; border:0; border-radius:8px; background:transparent; }
+.assessment-stimulus-bar { display:flex; align-items:center; gap:6px; margin-bottom:8px; }
+.assessment-stimulus-bar .assessment-stimulus-label { margin:0 auto 0 0; }
+.assessment-stimulus-bar .btn { min-width:40px; min-height:36px; justify-content:center; }
+.assessment-stimulus-open, .assessment-stimulus-close, .assessment-stimulus-answer { display:none !important; }
+
+/* Layar sempit: bacaan panjang jadi bilah menempel + pop-up layar penuh. */
+@media (max-width: 899px) {
+  .assessment-stimulus.is-long { position:sticky; z-index:5; padding:0; }
+  .assessment-stimulus.is-long .assessment-stimulus-open { display:flex !important; justify-content:space-between; align-items:center; width:100%; min-height:44px; padding:8px 14px; border:0; border-radius:8px; background:var(--surface-muted); color:var(--primary); font:inherit; font-size:14px; cursor:pointer; }
+  /* visibility (bukan display) agar posisi gulir bacaan tidak hilang saat ditutup */
+  .assessment-stimulus.is-long .assessment-stimulus-sheet { position:fixed; inset:0; visibility:hidden; display:flex; flex-direction:column; gap:10px; padding:12px; background:var(--surface, #fff); }
+  .assessment-stimulus.is-long.is-reading { position:static; }
+  .assessment-stimulus.is-long.is-reading .assessment-stimulus-sheet { visibility:visible; z-index:1000; }
+  .assessment-stimulus.is-long .assessment-stimulus-bar { margin:0; }
+  .assessment-stimulus.is-long .assessment-stimulus-content { flex:1; min-height:0; height:auto; overflow:auto; overscroll-behavior:contain; }
+  .assessment-stimulus.is-long.is-frame .assessment-stimulus-content { position:relative; height:auto; overflow:hidden; }
+  .assessment-stimulus.is-long .assessment-stimulus-frame { position:absolute; inset:0 auto auto 0; }
+  .assessment-stimulus.is-long .assessment-stimulus-close, .assessment-stimulus.is-long .assessment-stimulus-answer { display:inline-flex !important; justify-content:center; flex:none; }
+}
+
+/* Layar lebar: bacaan di kiri, soal di kanan. */
+@media (min-width: 900px) {
+  .assessment-question-card.has-stimulus { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-rows:auto auto auto 1fr auto; column-gap:22px; align-content:start; }
+  .has-stimulus > .assessment-question-head, .has-stimulus > .assessment-footer { grid-column:1 / -1; }
+  .has-stimulus > .assessment-stimulus { grid-column:1; grid-row:2 / 5; align-self:start; }
+  .has-stimulus > .assessment-prompt { grid-column:2; grid-row:2; }
+  .has-stimulus > .assessment-answer { grid-column:2; grid-row:3; }
+  .has-stimulus > .assessment-builder-answer-key { grid-column:2; grid-row:4; align-self:start; }
+  .has-stimulus > .assessment-footer { grid-row:5; }
+  .has-stimulus .assessment-stimulus.is-long .assessment-stimulus-content { height:65vh; overflow:auto; }
+  .has-stimulus .assessment-stimulus.is-long.is-frame .assessment-stimulus-content { overflow:hidden; }
+}
 .assessment-answer { display:flex; flex-direction:column; gap:9px; }
 .assessment-category-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(180px,240px); gap:14px; align-items:center; border:1px solid var(--border); padding:12px; border-radius:9px; margin-bottom:9px; }
 .assessment-footer { display:flex; justify-content:space-between; align-items:center; gap:10px; border-top:1px solid var(--border); margin-top:24px; padding-top:16px; }

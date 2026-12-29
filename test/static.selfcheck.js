@@ -62,7 +62,7 @@ const status = (url) => new Promise((resolve) => {
   assert.match(app, /if \(!quizId && mode === 'structured'\)\s*\{\s*openAssessmentBuilder\(\);/,
     'attempts to create a new legacy structured quiz are redirected to the TKA assessment builder');
   assert.match(app, /ApiClient\.createAssessment\(payload\.config/, 'builder persists through the authenticated API');
-  assert.match(styles, /\.assessment-stimulus-frame\s*\{[^}]*width:100%[^}]*height:320px/s,
+  assert.match(styles, /\.is-frame\.is-long \.assessment-stimulus-content\s*\{[^}]*height:320px[\s\S]*\.assessment-stimulus-frame\s*\{[^}]*width:calc\(100%/,
     'visual stimulus iframe has bounded responsive layout');
 
   const overviewStart = html.indexOf('id="section-overview"');

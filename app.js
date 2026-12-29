@@ -3643,10 +3643,61 @@
       if (isExamRunning() && ++examTicks % 5 === 0) syncExamLock();
     }
 
+    // Bacaan pendek tanpa gambar/tabel tampil langsung; yang lain dibuka lewat pop-up di layar sempit.
+    function isLongStimulus(stimulus) {
+      if (stimulus.type === 'image') return true;
+      const raw = String(stimulus.content ?? '');
+      if (stimulus.type === 'text') return raw.trim().length > 200;
+      const body = new DOMParser().parseFromString(raw, 'text/html').body;
+      body.querySelectorAll('style,script').forEach((element) => element.remove());
+      return Boolean(body.querySelector('img,table,svg,video,audio')) || body.textContent.trim().length > 200;
+    }
+
+    // Tombol "kembali" di HP menutup pop-up, bukan meninggalkan halaman.
+    function setStimulusReading(open) {
+      const wrap = $('assessment-runner-stimulus-wrap');
+      wrap.classList.toggle('is-reading', open);
+      $('assessment-stimulus-open').setAttribute('aria-expanded', String(open));
+      [...wrap.parentElement.children].forEach((element) => { if (element !== wrap) element.inert = open; });
+      if (open) {
+        if (!history.state?.reading) history.pushState({ reading: true }, '');
+        wrap.querySelector('.assessment-stimulus-close').focus({ preventScroll: true });
+      } else if (history.state?.reading) history.back();
+    }
+
+    function setReadingScale(step) {
+      const sizes = [1, 1.15, 1.3, 1.5];
+      let index = 0;
+      try { index = Math.max(0, sizes.indexOf(Number(localStorage.getItem('tka-reading-scale')))); } catch { /* ukuran awal */ }
+      index = Math.max(0, Math.min(sizes.length - 1, index + step));
+      try { localStorage.setItem('tka-reading-scale', sizes[index]); } catch { /* berlaku untuk halaman ini saja */ }
+      const wrap = $('assessment-runner-stimulus-wrap');
+      wrap.style.setProperty('--read-scale', sizes[index]);
+      wrap.querySelector('[data-reading-size="-1"]').disabled = index === 0;
+      wrap.querySelector('[data-reading-size="1"]').disabled = index === sizes.length - 1;
+    }
+
     function renderAssessmentStimulus(stimulus) {
+      const state = APP.assessmentRunner;
       const container = $('assessment-runner-stimulus');
+      const wrap = $('assessment-runner-stimulus-wrap');
+      if (!stimulus) { setStimulusReading(false); return; }
+      // Bacaan yang sama tidak dibuat ulang, supaya posisi gulirnya tetap.
+      const key = `${stimulus.id}:${isExamRunning()}`;
+      if (state.stimulusKey === key && container.dataset.content === String(stimulus.content ?? '')) return;
+      state.stimulusKey = key;
+      container.dataset.content = String(stimulus.content ?? '');
       container.replaceChildren();
-      if (!stimulus) return;
+      const long = isLongStimulus(stimulus);
+      wrap.classList.toggle('is-long', long);
+      wrap.classList.toggle('is-frame', stimulus.type !== 'text');
+      wrap.style.top = `${document.querySelector('#view-assessment-runner .assessment-topbar').offsetHeight + 6}px`;
+      setReadingScale(0);
+      // Pop-up terbuka otomatis sekali untuk tiap bacaan.
+      state.openedStimuli ||= new Set();
+      const firstTime = long && !state.openedStimuli.has(stimulus.id);
+      state.openedStimuli.add(stimulus.id);
+      setStimulusReading(firstTime && window.matchMedia('(max-width: 899px)').matches);
       if (stimulus.type === 'text') {
         container.textContent = String(stimulus.content ?? '');
         return;
@@ -3691,6 +3742,7 @@
         ? assessment.stimuli.find((item) => item.id === q.stimulus_id) : null;
       const stimulusWrap = $('assessment-runner-stimulus-wrap');
       stimulusWrap.classList.toggle('hidden', !stimulus);
+      $('assessment-runner-question-card').classList.toggle('has-stimulus', Boolean(stimulus));
       renderAssessmentStimulus(stimulus);
       renderExamGuard();
 
@@ -3884,6 +3936,7 @@
         await deleteAttemptRecovery(assessmentRecoveryDraftId(APP.studentProfile?.studentId, state.assessment.id, state.deadline));
         state.submitted = true;
         state.active = false;
+        setStimulusReading(false);
         clearDraft(draftKey('asm', state.assessment.id));
         $('assessment-runner-content').classList.add('hidden');
         $('assessment-runner-result').classList.remove('hidden');
@@ -3903,6 +3956,7 @@
 
     function exitAssessmentRunner() {
       const state = APP.assessmentRunner;
+      setStimulusReading(false);
       if (state.previewOnly) {
         if (state.timer) clearInterval(state.timer);
         state.active = false;
@@ -6012,6 +6066,7 @@
       // Escape key menutup modal teratas atau drawer sidebar mobile
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
+          if ($('assessment-runner-stimulus-wrap').classList.contains('is-reading')) return setStimulusReading(false);
           const openModals = $$('.modal-overlay:not(.hidden)');
           if (openModals.length > 0) {
             closeModal(openModals[openModals.length - 1].id);
@@ -6494,6 +6549,15 @@
       });
 
       // Fullframe HTML assessment viewer (rendered from safe text projection)
+      $('assessment-runner-stimulus-wrap').addEventListener('click', (event) => {
+        const size = event.target.closest('[data-reading-size]');
+        if (size) setReadingScale(Number(size.dataset.readingSize));
+        else if (event.target.closest('#assessment-stimulus-open')) setStimulusReading(true);
+        else if (event.target.closest('.assessment-stimulus-close, .assessment-stimulus-answer')) setStimulusReading(false);
+      });
+      window.addEventListener('popstate', () => {
+        if ($('assessment-runner-stimulus-wrap').classList.contains('is-reading')) setStimulusReading(false);
+      });
       $('assessment-runner-nav-open').addEventListener('click', () => {
         if (!APP.assessmentRunner.active || APP.assessmentRunner.submitting || APP.assessmentRunner.submitted) return;
         openModal('modal-assessment-question-nav');
