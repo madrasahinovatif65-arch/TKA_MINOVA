@@ -935,8 +935,8 @@ async function handler(req, res) {
     const teacherAttendanceSession = pathname.match(/^\/api\/teacher\/attendance\/sessions\/(att_[A-Za-z0-9-]{1,80})(?:\/(open|close|records\/([A-Za-z0-9._-]{1,100})))?$/);
     if (teacherAttendanceSession) {
       if (!me || !['admin', 'teacher'].includes(me.role)) return reply(res, 403, { error: 'Khusus akun guru atau admin.' });
-      const teacher = await db.get(teacherPath(me.teacherId));
-      if (!teacher || teacher.active === false) return reply(res, 401, { error: 'Akun guru tidak aktif.' });
+      const teacher = me.role === 'teacher' ? await db.get(teacherPath(me.teacherId)) : null;
+      if (me.role === 'teacher' && (!teacher || teacher.active === false)) return reply(res, 401, { error: 'Akun guru tidak aktif.' });
       const record = await db.get('lessonAttendance/' + teacherAttendanceSession[1]);
       if (!record || (me.role === 'teacher' && !teacherAuth.canAccess(teacher, record))) return reply(res, 404, { error: 'Sesi pertemuan tidak ditemukan dalam penugasan Anda.' });
       if (teacherAttendanceSession[2] === 'open' || teacherAttendanceSession[2] === 'close') {
@@ -1004,8 +1004,7 @@ async function handler(req, res) {
       return reply(res, 200, { sessions });
     }
 
-    const studentCheckIn = pathname.match(/^\\/api\\/student\\/attendance\\/(att_[A-Za-z0-9-]{1,80})\\/check-in$/);
-    if (studentCheckIn) {
+    if (pathname.startsWith('/api/student/attendance/') && pathname.endsWith('/check-in')) {
       // Kehadiran murid bersifat baca-saja; pengelolaan dilakukan guru/admin.
       if (!me || me.role !== 'student') return reply(res, 403, { error: 'Aksi ini hanya tersedia untuk akun guru atau admin.' });
       return reply(res, 403, { error: 'Murid hanya dapat melihat riwayat kehadirannya.' });
