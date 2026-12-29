@@ -145,6 +145,10 @@ const assessmentStudentKey = (assessmentId, studentId) => crypto.createHash('sha
 const assessmentAttemptPath = (assessmentId, studentId) => `assessmentAttempts/${assessmentStudentKey(assessmentId, studentId)}`;
 const assessmentStartPath = (assessmentId, studentId) => `assessmentStarts/${assessmentStudentKey(assessmentId, studentId)}`;
 const assessmentLeavePath = (assessmentId, studentId) => `assessmentLeaves/${assessmentStudentKey(assessmentId, studentId)}`;
+// Akhir waktu = batas awal + lama layar dikunci. `deadline` sendiri tidak diubah (dipakai sebagai kunci draf).
+const endsAt = (start) => start.deadline + (start.pausedMs || 0);
+const lockPenaltyMs = (count) => [0, 30, 60, 180][Math.min(count, 4) - 1] * 1000;
+const MAX_PAUSE_MS = 30 * 60000;
 // Waktu mulai hanya berlaku untuk putaran yang belum dikumpulkan.
 const isOpenRound = (start, rounds) => Boolean(start?.deadline && (start.round || 1) === rounds + 1);
 const quizStartPath = (classId, quizId, studentId) => `quizStarts/${classId}/${quizId}/${studentId}`;
@@ -1195,7 +1199,7 @@ async function handler(req, res) {
         const start = attempt && !practice ? null : await db.get(assessmentStartPath(record.id, me.studentId));
         const access = record.contentType === 'EXAM' ? await db.get(assessmentAccessPath(record.id)) : null;
         const rounds = assessmentRuntime.attemptRounds(attempt);
-        const late = Boolean(start?.deadline && Date.now() > start.deadline + 30000);
+        const late = Boolean(start?.deadline && Date.now() > endsAt(start) + 30000);
         // Latihan yang waktunya habis boleh dimulai lagi; ujian tidak.
         const open = practice ? isOpenRound(start, rounds.length) && !late : !attempt && Boolean(start?.deadline);
         return {
@@ -1261,33 +1265,37 @@ async function handler(req, res) {
         start = { startedAt: now, deadline: now + record.config.duration_minutes * 60000, round: done + 1 };
         await db.set(startPath, start);
       }
-      if (Date.now() > start.deadline + 30000) return reply(res, 410, { error: 'Waktu asesmen ini telah berakhir.' });
-      return reply(res, 200, { started: true, startedAt: start.startedAt, deadline: start.deadline });
+      if (Date.now() > endsAt(start) + 30000) return reply(res, 410, { error: 'Waktu asesmen ini telah berakhir.' });
+      return reply(res, 200, { started: true, startedAt: start.startedAt, deadline: start.deadline, pausedMs: start.pausedMs || 0 });
     }
 
     // Catatan anti-cheat: berapa kali murid meninggalkan halaman Ujian.
     const studentLeave = pathname.match(/^\/api\/student\/assessment\/(asm_[A-Za-z0-9-]{1,80})\/leave$/);
     if (studentLeave) {
       if (!me || me.role !== 'student') return reply(res, 403, { error: 'Hanya murid.' });
-      if (!['GET', 'POST'].includes(req.method)) return reply(res, 405, { error: 'Method not allowed' });
+      if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
       const record = await db.get(assessmentPath(studentLeave[1]));
       if (!record || record.status !== 'published' || record.classId !== me.classId || record.contentType !== 'EXAM') {
         return reply(res, 404, { error: 'Asesmen tidak tersedia.' });
       }
-      const path = assessmentLeavePath(record.id, me.studentId);
-      const status = (leave) => ({ count: leave?.count || 0, unlockedCount: leave?.unlockedCount || 0 });
-      if (req.method === 'GET') return reply(res, 200, status(await db.get(path)));
-      const [start, attempt] = await Promise.all([db.get(assessmentStartPath(record.id, me.studentId)), db.get(assessmentAttemptPath(record.id, me.studentId))]);
-      if (attempt || !start?.deadline || Date.now() > start.deadline + 30000) return reply(res, 200, { recorded: false });
+      const startPath = assessmentStartPath(record.id, me.studentId);
+      const [start, attempt] = await Promise.all([db.get(startPath), db.get(assessmentAttemptPath(record.id, me.studentId))]);
+      if (attempt || !start?.deadline) return reply(res, 200, { recorded: false });
       // Murid mengirim total (bisa menyusul setelah offline); tidak boleh turun atau melonjak tak wajar.
-      const total = Number((await readJson(req))?.count);
+      const body = await readJson(req);
       // shortcut: baca-tulis tidak atomik; cukup untuk satu murid pada satu perangkat.
-      const previous = await db.get(path);
-      const stored = previous?.count || 0;
-      const count = Number.isInteger(total) ? Math.max(stored, Math.min(total, stored + 50)) : stored + 1;
-      const leave = { ...previous, count, lastAt: Date.now() };
-      await db.set(path, leave);
-      return reply(res, 200, { recorded: true, ...status(leave) });
+      const path = assessmentLeavePath(record.id, me.studentId);
+      const stored = (await db.get(path))?.count || 0;
+      const total = Number(body?.count);
+      const count = Number.isInteger(total) ? Math.max(stored, Math.min(total, stored + 5)) : stored + 1;
+      // Jeda dari perangkat dipercaya hanya sebatas jumlah penalti baru, agar tidak bisa menambah waktu sesukanya.
+      let allowed = start.pausedMs || 0;
+      for (let n = stored + 1; n <= count; n++) allowed += lockPenaltyMs(n);
+      const pausedMs = Math.min(MAX_PAUSE_MS, allowed, Math.max(start.pausedMs || 0, Number(body?.pausedMs) || 0));
+      if (Date.now() > start.deadline + pausedMs + 30000) return reply(res, 200, { recorded: false });
+      await db.set(path, { count, lastAt: Date.now() });
+      if (pausedMs !== (start.pausedMs || 0)) await db.set(startPath, { ...start, pausedMs });
+      return reply(res, 200, { recorded: true, count, pausedMs });
     }
 
     const studentReview = pathname.match(/^\/api\/student\/assessment\/(asm_[A-Za-z0-9-]{1,80})\/review$/);
@@ -1332,10 +1340,10 @@ async function handler(req, res) {
       const done = assessmentRuntime.attemptRounds(existing).length;
       const retrying = practice && done > 0 && isOpenRound(start, done);
       if (req.method === 'GET') {
-        if (!existing && start?.deadline && Date.now() > start.deadline + 30000) return reply(res, 410, { error: 'Waktu asesmen ini telah berakhir.' });
+        if (!existing && start?.deadline && Date.now() > endsAt(start) + 30000) return reply(res, 410, { error: 'Waktu asesmen ini telah berakhir.' });
         const projection = assessmentRecords.studentProjection(record);
         if (record.contentType === 'EXAM') projection.assessment = assessmentRuntime.shuffleForStudent(projection.assessment, assessmentStudentKey(record.id, me.studentId));
-        return reply(res, 200, { assessment: projection.assessment, submitted: Boolean(existing) && !retrying, result: assessmentRuntime.attemptRounds(existing).at(-1) || null, started: Boolean(start?.deadline), deadline: start?.deadline || null });
+        return reply(res, 200, { assessment: projection.assessment, submitted: Boolean(existing) && !retrying, result: assessmentRuntime.attemptRounds(existing).at(-1) || null, started: Boolean(start?.deadline), deadline: start?.deadline || null, pausedMs: start?.pausedMs || 0 });
       }
       if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
       let submitStart = await db.get(assessmentStartPath(record.id, me.studentId));
@@ -1355,8 +1363,8 @@ async function handler(req, res) {
         return reply(res, 200, { ok: true, result: latest || assessmentRuntime.studentAttempt(existing), duplicate: true, lateRecovery: Boolean(existing.lateRecovery) });
       }
       if (existing && !retrying) return reply(res, 409, { error: 'Jawaban asesmen ini sudah dikirim.' });
-      const lateRecovery = Date.now() > submitStart.deadline + 30000;
-      if (lateRecovery && (body?.offlineRecovery !== true || Date.now() > submitStart.deadline + 24 * 60 * 60 * 1000)) {
+      const lateRecovery = Date.now() > endsAt(submitStart) + 30000;
+      if (lateRecovery && (body?.offlineRecovery !== true || Date.now() > endsAt(submitStart) + 24 * 60 * 60 * 1000)) {
         return reply(res, 410, { error: 'Waktu pengerjaan asesmen telah berakhir; batas pemulihan offline 24 jam telah lewat.' });
       }
       const graded = assessmentRuntime.gradeAssessment(record.config, responses);
@@ -1377,11 +1385,10 @@ async function handler(req, res) {
     }
 
 
-    const assessmentResults = pathname.match(/^\/api\/assessments\/(asm_[A-Za-z0-9-]{1,80})\/(results|unlock)$/);
+    const assessmentResults = pathname.match(/^\/api\/assessments\/(asm_[A-Za-z0-9-]{1,80})\/results$/);
     if (assessmentResults) {
-      const unlock = assessmentResults[2] === 'unlock';
       if (!me || !['admin', 'teacher'].includes(me.role)) return reply(res, 403, { error: 'Hanya admin atau guru mapel.' });
-      if (req.method !== (unlock ? 'POST' : 'GET')) return reply(res, 405, { error: 'Method not allowed' });
+      if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
       const record = await db.get(assessmentPath(assessmentResults[1]));
       if (!record || (record.status === 'archived' && me.role !== 'admin')) return reply(res, 404, { error: 'Asesmen tidak ditemukan.' });
       if (me.role === 'teacher') {
@@ -1392,14 +1399,6 @@ async function handler(req, res) {
       const data = await state();
       const klass = (data.classes || []).find((item) => item.id === record.classId);
       if (!klass) return reply(res, 409, { error: 'Kelas asesmen tidak ditemukan pada data madrasah.' });
-      if (unlock) {
-        const studentId = String((await readJson(req))?.studentId || '');
-        if (!(klass.students || []).some((student) => student.id === studentId)) return reply(res, 404, { error: 'Murid tidak ditemukan di kelas ini.' });
-        const path = assessmentLeavePath(record.id, studentId);
-        const leave = await db.get(path);
-        if (leave?.count) await db.set(path, { ...leave, unlockedCount: leave.count });
-        return reply(res, 200, { ok: true });
-      }
       const participants = await mapBatched(klass.students || [], async (student) => {
         const attempt = await db.get(assessmentAttemptPath(record.id, student.id));
         const start = attempt ? null : await db.get(assessmentStartPath(record.id, student.id));

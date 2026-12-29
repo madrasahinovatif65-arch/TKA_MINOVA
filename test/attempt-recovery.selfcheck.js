@@ -17,7 +17,7 @@ assert.match(app, /item\.kind === 'draft'[\s\S]*Date\.now\(\) <= Number\(item\.d
 assert.match(app, /kind: 'live', studentId: 'live'/, 'Live Session submissions are also persisted locally');
 assert.match(app, /await deleteAttemptRecovery\(submissionId\)/, 'local backup is deleted only after server confirmation');
 assert.match(api, /existing\.submissionId === submissionId \|\| existing\.lastSubmissionId === submissionId/, 'assessment submission retries are idempotent');
-assert.match(api, /body\?\.offlineRecovery !== true \|\| Date\.now\(\) > submitStart\.deadline \+ 24 \* 60 \* 60 \* 1000/, 'late offline recovery is explicitly marked and bounded to 24 hours');
+assert.match(api, /body\?\.offlineRecovery !== true \|\| Date\.now\(\) > endsAt\(submitStart\) \+ 24 \* 60 \* 60 \* 1000/, 'late offline recovery is explicitly marked and bounded to 24 hours');
 assert.match(api, /submissionId && attempts\.some\(\(item\) => item\.submissionId === submissionId\)/, 'Live Session retries do not create duplicate attempts');
 assert.match(api, /lastSubmissionId: submissionId \|\| null, lateRecovery/, 'assessment recovery metadata is retained for teacher-side result context');
 assert.match(app, /person\.lateRecovery/, 'teacher result view labels late offline recovery');
