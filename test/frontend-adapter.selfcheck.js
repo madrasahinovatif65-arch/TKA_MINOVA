@@ -70,7 +70,7 @@ delete normalized.students[0].pin;
 assert.equal(serialized.quizzes[0].published, true);
 assert.deepEqual(Array.from(serialized.quizzes[0].questions[0].correct), ['o2']);
 assert.deepEqual(Array.from(serialized.quizzes[0].questions[1].correct), ['o1', 'o2']);
-assert.equal(serialized.sessions[0].records.s1.status, 'H');
+assert.equal(serialized.sessions, undefined, 'absensi tidak disimpan lewat state');
 assert.equal(serialized.grades[0].quizId, 'q1');
 
 const html = context.normalizeAdminData({ quizzes: [{ id: 'html1', classId: 'c1', title: 'HTML', published: true, hasHtml: true }] });

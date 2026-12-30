@@ -3,7 +3,7 @@ const http=require('node:http'),fs=require('node:fs'),path=require('node:path');
 const api=require('./api/index.js');
 const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8'};
 // Only these files are public: the project folder also holds .env.local and server code.
-const publicFiles=new Set(['/index.html','/app.js','/styles.css','/auth.css','/join.css','/mobile.css','/logo-mi.png','/logo-mi.jpg']);
+const publicFiles=new Set(['/index.html','/app.js','/recap.js','/styles.css','/auth.css','/join.css','/mobile.css','/logo-mi.png','/logo-mi.jpg']);
 // Local dev server: serve static files, hand everything under /api/ (and the
 // /join rewrite) to the same handler Vercel runs as a serverless function.
 function serveStatic(req,res,u){

@@ -773,6 +773,7 @@
     .status-btn.active-S { background: #d97706; border-color: #d97706; color: #fff; }
     .status-btn.active-I { background: #0284c7; border-color: #0284c7; color: #fff; }
     .status-btn.active-A { background: #dc2626; border-color: #dc2626; color: #fff; }
+    .status-btn.active-T { background: #7c3aed; border-color: #7c3aed; color: #fff; }
 
     .summary-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
     .empty-state {
@@ -1495,4 +1496,40 @@ button.selectable-item { width: 100%; text-align: left; font: inherit; }
 @media(max-width:600px) {
  .student-attendance-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
  .student-attendance-filters { grid-template-columns:minmax(0,1fr); }
+}
+
+/* Rekap kehadiran & nilai */
+.recap-toolbar label { display: grid; gap: 4px; font-size: 12.5px; flex: 1 1 180px; }
+.recap-toolbar .btn { align-self: end; }
+.recap-view h3 { font-size: 13px; margin: 16px 0 8px; }
+.recap-scroll { overflow-x: auto; }
+.recap-view table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.recap-view th, .recap-view td { border: 1px solid var(--border, #d8dee6); padding: 5px 7px; text-align: center; white-space: nowrap; }
+.recap-view .recap-name { text-align: left; min-width: 150px; }
+.recap-note { font-size: 11.5px; margin: 4px 0 0; }
+
+/* Dokumen cetak: hanya #print-root yang ikut tercetak. */
+#print-root { display: none; }
+@media print {
+  body:has(> #print-root) > *:not(#print-root) { display: none !important; }
+  body:has(> #print-root) { background: #fff !important; }
+  #print-root { display: block; color: #000; font-family: Arial, Helvetica, sans-serif; font-size: 10.5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #print-root p, #print-root h1, #print-root h2, #print-root h3 { margin: 0; color: #000; font-family: inherit; }
+  .recap-kop { display: grid; grid-template-columns: 24mm 1fr 8mm; align-items: center; text-align: center; border-bottom: 1.4mm solid #000; padding-bottom: 3mm; margin-bottom: 5mm; }
+  .recap-kop img { width: 23mm; height: 23mm; }
+  .recap-kop p { font-size: 14pt; font-weight: 700; }
+  #print-root .recap-kop h1 { font-size: 19pt; }
+  .recap-kop small { font-size: 8pt; }
+  #print-root h2 { text-align: center; font-size: 13pt; margin-bottom: 1mm; }
+  .recap-line { text-align: center; }
+  #print-root h3 { font-size: 10pt; margin: 6mm 0 3mm; }
+  #print-root table { width: 100%; border-collapse: collapse; font-size: 8.5pt; }
+  #print-root thead { display: table-header-group; }
+  #print-root tr { break-inside: avoid; }
+  #print-root th, #print-root td { border: 0.3mm solid #000; padding: 1.3mm 1mm; text-align: center; color: #000; }
+  #print-root th { background: #dfe6ef; }
+  #print-root .recap-name { text-align: left; }
+  #print-root .recap-note { font-size: 8pt; margin-top: 1.5mm; }
+  .recap-sign { display: grid; grid-template-columns: 1fr 1fr; text-align: center; margin-top: 14mm; break-inside: avoid; }
+  #print-root .recap-signer { margin-top: 22mm; }
 }

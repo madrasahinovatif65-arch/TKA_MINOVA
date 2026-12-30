@@ -8,6 +8,7 @@ const htmlAssessment = require('./_html-assessment');
 const assessmentRecords = require('./_assessment-record');
 const assessmentRuntime = require('./_assessment-runtime');
 const teacherAuth = require('./_teacher-auth');
+const recap = require('./_recap');
 const pinAuth = require('./_pin-auth');
 const loginRateLimit = require('./_login-rate-limit');
 const limit = 1024 * 1024;
@@ -479,10 +480,29 @@ async function migrateStudentCredentials() {
   return data;
 }
 
+// Absensi admin lama dipindahkan ke lessonAttendance (satu penyimpanan). Aman diulang: id tetap, create tidak menimpa.
+async function migrateLegacyAttendance(data) {
+  if (!data?.sessions?.length) return data;
+  await db.create('legacyBackups/adminAttendance', { sessions: data.sessions, createdAt: Date.now() });
+  for (const session of data.sessions) {
+    const id = 'att_' + crypto.createHash('sha256').update(String(session.id)).digest('hex').slice(0, 32);
+    const klass = (data.classes || []).find((entry) => entry.id === session.classId);
+    const { record, rows } = recap.fromLegacySession(session, klass, id);
+    await db.create('lessonAttendance/' + id, record);
+    await mapBatched(rows, (row) => db.create(`lessonAttendance/${id}/records/${row.studentId}`, row));
+  }
+  const latest = (await db.get(STATE)) || data;
+  latest.sessions = [];
+  await db.set(STATE, latest);
+  data.sessions = [];
+  return data;
+}
+
 async function handleState(req, res) {
   if (req.method === 'GET') {
     const stored = await migrateStudentCredentials();
     const data = await migrateLegacyArchivedQuizzes(stored);
+    await migrateLegacyAttendance(data);
     const projection = JSON.parse(JSON.stringify(data));
     const credentials = await credentialsByPath();
     for (const klass of (projection.classes || [])) for (const student of (klass.students || [])) {
@@ -499,6 +519,9 @@ async function handleState(req, res) {
   const classes = Array.isArray(body.classes) ? body.classes : [];
   // Kredensial yang baru dimigrasi mungkin belum terbaca; itu aman karena muridnya ada di `previous`.
   const [previous, teachers, credentials] = await Promise.all([migrateStudentCredentials(), db.listAll('teachers'), credentialsByPath()]);
+  // Absensi tidak lagi disimpan lewat state; tab lama diminta muat ulang agar isiannya tidak hilang diam-diam.
+  if (body.sessions?.length) return reply(res, 409, { error: 'Aplikasi sudah diperbarui. Muat ulang halaman, lalu catat absensi lagi.' });
+  body.sessions = previous.sessions || [];
   const teacherIds = new Set(teachers.map((item) => String(item.value?.username || item.value?.id || '').toLowerCase()));
   const adminId = adminUsername().toLowerCase();
   const credentialUpdates = [];
@@ -763,6 +786,79 @@ async function handleQuizGrade(req, res, me, quizId, studentId) {
   return reply(res, 200, { ok: true, score: updated.score, needsManual: updated.needsManual });
 }
 
+// Hasil Ujian/Latihan MINOVA sebagai baris nilai: Ujian = nilai pengumpulan, Latihan = nilai terbaik.
+async function assessmentResults(filter = () => true) {
+  const [assessments, attempts] = await Promise.all([db.listAll('assessments'), db.listAll('assessmentAttempts')]);
+  const wanted = new Map(assessments.map((item) => item.value)
+    .filter((item) => ['EXAM', 'PRACTICE'].includes(item.contentType) && filter(item)).map((item) => [item.id, item]));
+  return attempts.map((item) => item.value).filter((attempt) => wanted.has(attempt?.assessmentId)).map((attempt) => {
+    const assessment = wanted.get(attempt.assessmentId);
+    const rounds = assessment.contentType === 'PRACTICE' ? assessmentRuntime.attemptRounds(attempt) : [attempt];
+    const best = rounds.reduce((top, round) => (Number(round.score) > Number(top.score) ? round : top));
+    return {
+      assessmentId: assessment.id, classId: assessment.classId, subject: assessment.subject, contentType: assessment.contentType,
+      title: assessment.title || 'Asesmen', studentId: attempt.studentId, score: Number(best.score) || 0,
+      submittedAt: best.submittedAt || attempt.submittedAt || 0,
+    };
+  });
+}
+
+async function handleRecap(req, res, me, action) {
+  const signersPath = 'settings/reportSigners';
+  if (action === 'signers') {
+    if (me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
+    if (req.method !== 'PUT') return reply(res, 405, { error: 'Method not allowed' });
+    const body = await readJson(req), clean = (value) => String(value || '').trim().slice(0, 80);
+    const signers = { staffName: clean(body.staffName), headName: clean(body.headName) };
+    await db.set(signersPath, signers);
+    return reply(res, 200, { signers });
+  }
+  if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
+  if (action === 'results') {
+    if (me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
+    return reply(res, 200, { results: await assessmentResults() });
+  }
+  if (action !== 'attendance' && action !== 'grades') return reply(res, 404, { error: 'Rekap tidak ditemukan.' });
+  const query = new URL(req.url, 'http://local').searchParams;
+  const classId = String(query.get('classId') || ''), subject = String(query.get('subject') || '');
+  if (me.role === 'teacher') {
+    const teacher = await db.get(teacherPath(me.teacherId));
+    if (!teacher || teacher.active === false || !teacherAuth.canAccess(teacher, { classId, subject })) {
+      return reply(res, 403, { error: 'Kelas atau mata pelajaran bukan bagian dari penugasan Anda.' });
+    }
+  }
+  if (!Object.prototype.hasOwnProperty.call(recap.SUBJECTS, subject)) return reply(res, 400, { error: 'Mata pelajaran tidak valid.' });
+  const data = await migrateLegacyAttendance(await state());
+  const klass = data.classes.find((entry) => entry.id === classId);
+  if (!klass) return reply(res, 404, { error: 'Kelas tidak ditemukan.' });
+  const today = recap.wibDate(Date.now());
+  let report;
+  if (action === 'attendance') {
+    const month = String(query.get('month') || '');
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return reply(res, 400, { error: 'Bulan tidak valid.' });
+    const all = (await db.listAll('lessonAttendance')).map((item) => item.value);
+    const picked = all.filter((s) => s.classId === classId && (s.subject || '') === subject && String(s.date).startsWith(month));
+    const sessions = await mapBatched(picked, async (session) => ({
+      ...session, records: (await db.listAll(`lessonAttendance/${session.id}/records`)).map((row) => row.value),
+    }));
+    report = recap.attendanceReport({ klass, subject, month, sessions, today });
+    const untagged = all.filter((s) => s.classId === classId && !s.subject && String(s.date).startsWith(month)).length;
+    if (subject && untagged) report.warning = `${untagged} sesi bulan ini belum punya mata pelajaran dan tidak masuk rekap. Lengkapi lewat Absensi Pertemuan → Edit Sesi.`;
+  } else {
+    const from = String(query.get('from') || ''), to = String(query.get('to') || '');
+    if (![from, to].every((value) => /^\d{4}-\d{2}-\d{2}$/.test(value)) || from > to) return reply(res, 400, { error: 'Periode tidak valid.' });
+    const results = await assessmentResults((item) => item.classId === classId && item.subject === subject);
+    // Nilai manual dan kuis lama tidak punya mata pelajaran: hanya admin, dalam tabel terpisah.
+    const quizTitles = new Map((data.quizzes || []).map((quiz) => [quiz.id, quiz.title]));
+    const others = me.role !== 'admin' ? [] : (data.grades || []).filter((g) => g.classId === classId).map((g) => ({
+      studentId: g.studentId, score: Number(g.score) || 0, date: String(g.date || ''), title: quizTitles.get(g.quizId) || g.note || 'Nilai manual',
+    }));
+    report = recap.gradeReport({ klass, subject, from, to, results, others, today });
+  }
+  const signers = me.role === 'admin' ? (await db.get(signersPath)) || { staffName: '', headName: '' } : undefined;
+  return reply(res, 200, { report, signers });
+}
+
 async function handler(req, res) {
   const url = new URL(req.url, 'http://localhost');
   const pathname = url.searchParams.has('path') ? '/api/' + url.searchParams.get('path') : url.pathname;
@@ -890,11 +986,12 @@ async function handler(req, res) {
       if (!me || !['admin', 'teacher'].includes(me.role)) return reply(res, 403, { error: 'Khusus akun guru atau admin.' });
       const teacher = me.role === 'teacher' ? await db.get(teacherPath(me.teacherId)) : null;
       if (me.role === 'teacher' && (!teacher || teacher.active === false)) return reply(res, 401, { error: 'Akun guru tidak aktif.' });
-      const data = await state();
+      const data = await migrateLegacyAttendance(await state());
       if (req.method === 'GET') {
         const items = await db.listAll('lessonAttendance');
         const own = items.map((item) => item.value).filter((record) => me.role === 'admin' || teacherAuth.canAccess(teacher, record));
-        const sessions = await mapBatched(own, async (record) => {
+        const known = own.filter((record) => data.classes.some((entry) => entry.id === record.classId));
+        const sessions = await mapBatched(known, async (record) => {
           const klass = data.classes.find((entry) => entry.id === record.classId);
           const roster = (klass?.students || []).slice().sort((a, b) => a.number - b.number);
           const attendanceRows = await db.listAll('lessonAttendance/' + record.id + '/records');
@@ -925,11 +1022,19 @@ async function handler(req, res) {
       const sessionRecord = {
         id: sessionId, classId, subject, topic, date, checkInOpen: false,
         checkInOpenedAt: null, checkInClosedAt: null,
-        createdBy: me.teacherId, createdAt: Date.now(),
+        createdBy: me.role === 'admin' ? 'admin' : me.teacherId, createdAt: Date.now(),
       };
       const created = await db.create('lessonAttendance/' + sessionId, sessionRecord);
       if (!created) return reply(res, 409, { error: 'Sesi pertemuan gagal dibuat. Silakan ulangi.' });
-      return reply(res, 201, { session: { ...sessionRecord, className: klass.name, students: (klass.students || []).map((student) => ({ studentId: student.id, name: student.name, number: student.number, attendance: null })) } });
+      const students = await mapBatched(klass.students || [], async (student) => {
+        const attendance = body.allPresent === true ? {
+          sessionId, studentId: student.id, studentName: student.name, number: student.number, status: 'present', note: '',
+          submittedAt: null, verifiedAt: Date.now(), verifiedBy: sessionRecord.createdBy, updatedAt: Date.now(),
+        } : null;
+        if (attendance) await db.set(`lessonAttendance/${sessionId}/records/${student.id}`, attendance);
+        return { studentId: student.id, name: student.name, number: student.number, attendance };
+      });
+      return reply(res, 201, { session: { ...sessionRecord, className: klass.name, students } });
     }
 
     const teacherAttendanceSession = pathname.match(/^\/api\/teacher\/attendance\/sessions\/(att_[A-Za-z0-9-]{1,80})(?:\/(open|close|records\/([A-Za-z0-9._-]{1,100})))?$/);
@@ -948,6 +1053,22 @@ async function handler(req, res) {
         return reply(res, 200, { session: record });
       }
       const studentId = teacherAttendanceSession[3];
+      if (!teacherAttendanceSession[2] && (req.method === 'PATCH' || req.method === 'DELETE')) {
+        if (me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin yang dapat mengubah atau menghapus sesi.' });
+        const path = 'lessonAttendance/' + record.id;
+        if (req.method === 'DELETE') {
+          const rows = await db.listAll(path + '/records');
+          await mapBatched(rows, (row) => db.delete(`${path}/records/${row.value.studentId}`));
+          await db.delete(path);
+          return reply(res, 200, { ok: true });
+        }
+        const body = await readJson(req);
+        const topic = String(body.topic || '').trim().slice(0, 120), date = String(body.date || ''), subject = String(body.subject || '');
+        if (!topic || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !['IND', 'MAT'].includes(subject)) return reply(res, 400, { error: 'Mata pelajaran, topik, dan tanggal wajib valid.' });
+        Object.assign(record, { topic, date, subject });
+        await db.set(path, record);
+        return reply(res, 200, { session: record });
+      }
       if (studentId) {
         if (req.method !== 'PATCH') return reply(res, 405, { error: 'Method not allowed' });
         const body = await readJson(req), status = String(body.status || '');
@@ -985,7 +1106,7 @@ async function handler(req, res) {
       if (!me || me.role !== 'student') return reply(res, 403, { error: 'Khusus akun murid.' });
       if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
       const items = await db.listAll('lessonAttendance');
-      const normalizeStudentName = (value) => String(value || '').trim().replace(/\\s+/g, ' ').toLocaleLowerCase('id-ID');
+      const normalizeStudentName = (value) => String(value || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('id-ID');
       const studentName = normalizeStudentName(me.name);
       const studentNumber = String(me.number ?? '');
       // Catatan lama mungkin memakai ID roster sebelum identitas murid diperbarui.
@@ -1019,6 +1140,11 @@ async function handler(req, res) {
       // Kehadiran murid bersifat baca-saja; pengelolaan dilakukan guru/admin.
       if (!me || me.role !== 'student') return reply(res, 403, { error: 'Aksi ini hanya tersedia untuk akun guru atau admin.' });
       return reply(res, 403, { error: 'Murid hanya dapat melihat riwayat kehadirannya.' });
+    }
+
+    if (pathname.startsWith('/api/recap/')) {
+      if (!me || !['admin', 'teacher'].includes(me.role)) return reply(res, 403, { error: 'Khusus akun guru atau admin.' });
+      return await handleRecap(req, res, me, pathname.slice('/api/recap/'.length));
     }
 
     if (pathname === '/api/assessments/import') {

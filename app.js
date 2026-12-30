@@ -17,6 +17,7 @@
       overview: 'Ringkasan Dashboard',
       classes: 'Manajemen Kelas & Murid',
       sessions: 'Absensi Pertemuan',
+      recap: 'Rekap & Cetak',
       grades: 'Buku Nilai Murid',
       quizzes: 'Manajemen Asesmen',
       teachers: 'Manajemen Akun Guru Mapel',
@@ -401,6 +402,8 @@
       getTeacherAttendanceSessions() { return this.request('/teacher/attendance/sessions'); },
       createTeacherAttendanceSession(payload) { return this.request('/teacher/attendance/sessions', { method: 'POST', body: payload }); },
       setTeacherAttendanceSession(id, action) { return this.request(`/teacher/attendance/sessions/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: {} }); },
+      updateAttendanceSession(id, payload) { return this.request(`/teacher/attendance/sessions/${encodeURIComponent(id)}`, { method: 'PATCH', body: payload }); },
+      deleteAttendanceSession(id) { return this.request(`/teacher/attendance/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }); },
       verifyTeacherAttendance(id, studentId, payload) { return this.request(`/teacher/attendance/sessions/${encodeURIComponent(id)}/records/${encodeURIComponent(studentId)}`, { method: 'PATCH', body: payload }); },
       getStudentAttendance() { return this.request('/student/attendance'); },
       getHtmlAssessmentResults(id) { return this.request(`/assessments/${encodeURIComponent(id)}/results`); },
@@ -574,7 +577,13 @@
       }
 
       // Hook refresh data per seksi (terdefinisi di Kelompok 4)
-      if (sectionName === 'quizzes') {
+      if (sectionName === 'sessions') {
+        loadAdminSessions();
+      } else if (sectionName === 'grades') {
+        loadAdminResults();
+      } else if (sectionName === 'recap') {
+        openRecap('admin');
+      } else if (sectionName === 'quizzes') {
         loadAdminAssessments();
       } else if (sectionName === 'teachers' && typeof initTeacherManagementSection === 'function') {
         initTeacherManagementSection();
@@ -586,7 +595,7 @@
     function updateNavCounts() {
       $('nav-count-classes').textContent = APP.data.classes.length;
       $('nav-count-sessions').textContent = APP.data.sessions.length;
-      $('nav-count-grades').textContent = APP.data.grades.length;
+      $('nav-count-grades').textContent = allGradeRows().length;
     }
 
     function markDirty() {
@@ -697,29 +706,6 @@
         });
       });
 
-      const sessions = Array.isArray(src.sessions) ? src.sessions.map((ss) => {
-        const recMap = {};
-        if (Array.isArray(ss.records)) {
-          ss.records.forEach((r) => {
-            const sid = r.studentId || r.student_id;
-            if (sid) recMap[sid] = { status: r.status || 'H', note: String(r.note || '') };
-          });
-        } else if (ss.records && typeof ss.records === 'object') {
-          Object.keys(ss.records).forEach((sid) => {
-            const r = ss.records[sid];
-            if (typeof r === 'string') recMap[sid] = { status: r, note: '' };
-            else if (r && typeof r === 'object') recMap[sid] = { status: r.status || 'H', note: String(r.note || '') };
-          });
-        }
-        return {
-          id: ss.id || uid('ses'),
-          classId: ss.classId || ss.class_id || '',
-          date: ss.date || todayISO(),
-          topic: String(ss.topic || ss.title || ''),
-          records: recMap
-        };
-      }) : [];
-
       const quizList = Array.isArray(src.quizzes) ? src.quizzes : [];
       const quizTitles = new Map(quizList.map((q) => [q.id, String(q.title || '')]));
 
@@ -737,7 +723,7 @@
       })) : [];
 
       const quizzes = quizList.map(normalizeBackendQuiz);
-      return { classes, students, sessions, grades, quizzes };
+      return { classes, students, sessions: [], grades, quizzes };
     }
 
     function serializeAdminData(data) {
@@ -796,7 +782,7 @@
         score: g.score, date: g.date, note: g.note
       }));
 
-      return { classes, sessions: data.sessions, quizzes, grades };
+      return { classes, quizzes, grades };
     }
 
     async function loadAdminState(silent = false) {
@@ -819,7 +805,8 @@
 
         markClean();
         renderAllAdmin();
-        await loadAdminAssessments();
+        // Absensi dimuat setelah /data, yang lebih dulu memindahkan data lama.
+        await Promise.all([loadAdminAssessments(), loadAdminSessions(), loadAdminResults()]);
         if (!silent) showToast('Data berhasil dimuat dari server.', 'success', 2200);
       } catch (err) {
         if (err.status === 401) {
@@ -1120,7 +1107,7 @@
       $('stat-classes').textContent = APP.data.classes.length;
       $('stat-students').textContent = APP.data.students.length;
       $('stat-quizzes').textContent = publishedCount;
-      $('stat-grades').textContent = APP.data.grades.length;
+      $('stat-grades').textContent = allGradeRows().length;
 
       // Daftar kelas aktif
       const clsWrap = $('overview-classes-list');
@@ -1257,12 +1244,11 @@
       const stuCount = getStudentsByClass(classId).length;
       confirmAction(
         'Hapus Kelas?',
-        `Hapus kelas "${cls.name}" beserta ${stuCount} murid, sesi absensi, dan nilai terkait di dalamnya?`,
+        `Hapus kelas "${cls.name}" beserta ${stuCount} murid dan nilai terkait di dalamnya? Sesi absensinya tidak ditampilkan lagi.`,
         () => {
           const studentIds = new Set(getStudentsByClass(classId).map((s) => s.id));
           APP.data.classes = APP.data.classes.filter((c) => c.id !== classId);
           APP.data.students = APP.data.students.filter((s) => s.classId !== classId);
-          APP.data.sessions = APP.data.sessions.filter((ss) => ss.classId !== classId);
           APP.data.grades = APP.data.grades.filter((g) => g.classId !== classId && !studentIds.has(g.studentId));
           if (APP.selectedClassId === classId) {
             APP.selectedClassId = APP.data.classes[0]?.id || null;
@@ -1524,13 +1510,10 @@
       if (!stu) return;
       confirmAction(
         'Hapus Murid?',
-        `Hapus "${stu.name}" (Absen ${stu.number}) beserta riwayat nilai dan catatan absensinya?`,
+        `Hapus "${stu.name}" (Absen ${stu.number}) beserta riwayat nilainya?`,
         () => {
           APP.data.students = APP.data.students.filter((s) => s.id !== studentId);
           APP.data.grades = APP.data.grades.filter((g) => g.studentId !== studentId);
-          APP.data.sessions.forEach((ss) => {
-            if (ss.records && ss.records[studentId]) delete ss.records[studentId];
-          });
           APP.revealedPinIds.delete(studentId);
           markDirty();
           renderAllAdmin();
@@ -1548,11 +1531,38 @@
       return APP.data.sessions.find((s) => s.id === id) || null;
     }
 
+    const ATTENDANCE_CODES = { present: 'H', late: 'T', sick: 'S', excused: 'I', absent: 'A' };
+    const ATTENDANCE_STATUS = { H: 'present', T: 'late', S: 'sick', I: 'excused', A: 'absent' };
+    const subjectLabel = (subject) => ({ IND: 'Bahasa Indonesia', MAT: 'Matematika' }[subject] || 'Tanpa mapel');
+
+    // Sumber datanya sama dengan menu kehadiran guru (lessonAttendance).
+    function fromAttendanceSession(session) {
+      const records = {};
+      (session.students || []).forEach((student) => {
+        const status = ATTENDANCE_CODES[student.attendance?.status];
+        if (status) records[student.studentId] = { status, note: student.attendance.note || '' };
+      });
+      return { id: session.id, classId: session.classId, subject: session.subject || '', date: session.date, topic: session.topic, records };
+    }
+
+    async function loadAdminSessions() {
+      try {
+        const response = await ApiClient.getTeacherAttendanceSessions();
+        APP.data.sessions = (response.sessions || []).map(fromAttendanceSession);
+        if (!APP.data.sessions.some((s) => s.id === APP.selectedSessionId)) APP.selectedSessionId = null;
+        updateNavCounts();
+        renderOverview();
+        renderSessions();
+        renderSessionRecords();
+      } catch (err) { showToast(`Gagal memuat absensi: ${err.message}`, 'error'); }
+    }
+
     function summarizeSession(session) {
       const counts = { H: 0, S: 0, I: 0, A: 0 };
       const students = getStudentsByClass(session.classId);
       students.forEach((s) => {
-        const st = session.records?.[s.id]?.status;
+        let st = session.records?.[s.id]?.status;
+        if (st === 'T') st = 'H';
         if (st && counts[st] !== undefined) counts[st] += 1;
       });
       return counts;
@@ -1583,7 +1593,7 @@
             <div class="item-top">
               <div>
                 <div class="item-title">${esc(ss.topic || 'Pertemuan')}</div>
-                <div class="item-sub">${esc(cls?.name || 'Kelas')} &bull; ${formatDateID(ss.date)}</div>
+                <div class="item-sub">${esc(cls?.name || 'Kelas')} &bull; ${formatDateID(ss.date)} &bull; ${subjectLabel(ss.subject)}</div>
               </div>
             </div>
             <div style="display:flex; gap:5px; flex-wrap:wrap; margin-top:8px;">
@@ -1617,43 +1627,39 @@
       $('session-form-class').disabled = Boolean(editing);
       $('session-form-date').value = editing ? editing.date : todayISO();
       $('session-form-topic').value = editing ? editing.topic : '';
+      $('session-form-subject').value = editing ? editing.subject : $('session-form-subject').value;
       openModal('modal-session');
     }
 
-    function saveSession(e) {
+    async function saveSession(e) {
       e.preventDefault();
       const editId = $('session-edit-id').value.trim();
       const classId = $('session-form-class').value;
+      const subject = $('session-form-subject').value;
       const date = $('session-form-date').value;
       const topic = $('session-form-topic').value.trim();
 
-      if (!classId || !date || !topic) {
-        showToast('Lengkapi kelas, tanggal, dan topik pertemuan.', 'warning');
+      if (!classId || !subject || !date || !topic) {
+        showToast('Lengkapi kelas, mata pelajaran, tanggal, dan topik pertemuan.', 'warning');
         return;
       }
 
-      if (editId) {
-        const ss = getSessionById(editId);
-        if (ss) {
-          ss.date = date;
-          ss.topic = topic;
+      const button = $('form-session').querySelector('button[type="submit"]');
+      setButtonLoading(button, true, 'Menyimpan...');
+      try {
+        if (editId) {
+          await ApiClient.updateAttendanceSession(editId, { subject, date, topic });
           showToast('Detail sesi absensi diperbarui.', 'success');
+        } else {
+          const created = await ApiClient.createTeacherAttendanceSession({ classId, subject, date, topic, allPresent: true });
+          APP.selectedSessionId = created.session.id;
+          $('session-class-select').value = classId;
+          showToast('Sesi pertemuan dibuat (status awal Hadir).', 'success');
         }
-      } else {
-        const records = {};
-        getStudentsByClass(classId).forEach((s) => {
-          records[s.id] = { status: 'H', note: '' };
-        });
-        const newSession = { id: uid(''), classId, date, topic, records };
-        APP.data.sessions.push(newSession);
-        APP.selectedSessionId = newSession.id;
-        $('session-class-select').value = classId;
-        showToast('Sesi pertemuan dibuat (status awal Hadir).', 'success');
-      }
-
-      closeModal('modal-session');
-      markDirty();
-      renderAllAdmin();
+        closeModal('modal-session');
+        await loadAdminSessions();
+      } catch (err) { showToast(err.message, 'error'); }
+      finally { setButtonLoading(button, false); }
     }
 
     function deleteSelectedSession() {
@@ -1661,13 +1667,14 @@
       if (!ss) return;
       confirmAction(
         'Hapus Sesi Absensi?',
-        `Hapus sesi "${ss.topic}" tanggal ${formatDateID(ss.date)}?`,
-        () => {
-          APP.data.sessions = APP.data.sessions.filter((x) => x.id !== ss.id);
-          APP.selectedSessionId = null;
-          markDirty();
-          renderAllAdmin();
-          showToast('Sesi absensi dihapus.', 'info');
+        `Hapus sesi "${ss.topic}" tanggal ${formatDateID(ss.date)}? Catatan kehadirannya ikut terhapus permanen.`,
+        async () => {
+          try {
+            await ApiClient.deleteAttendanceSession(ss.id);
+            APP.selectedSessionId = null;
+            showToast('Sesi absensi dihapus.', 'info');
+          } catch (err) { showToast(err.message, 'error'); }
+          await loadAdminSessions();
         },
         'Hapus Sesi'
       );
@@ -1701,7 +1708,7 @@
       const sum = summarizeSession(ss);
 
       titleEl.textContent = ss.topic || 'Pertemuan';
-      metaEl.textContent = `${cls?.name || 'Kelas'} • ${formatDateID(ss.date)} • ${students.length} murid`;
+      metaEl.textContent = `${cls?.name || 'Kelas'} • ${subjectLabel(ss.subject)} • ${formatDateID(ss.date)} • ${students.length} murid`;
       btnAllH.classList.toggle('hidden', students.length === 0);
       btnEdit.classList.remove('hidden');
       btnDel.classList.remove('hidden');
@@ -1734,6 +1741,7 @@
             <td>
               <div class="status-group">
                 ${btn('H', 'Hadir')}
+                ${btn('T', 'Terlambat')}
                 ${btn('S', 'Sakit')}
                 ${btn('I', 'Izin')}
                 ${btn('A', 'Alfa')}
@@ -1748,51 +1756,87 @@
       }).join('');
     }
 
-    function setAttendanceStatus(studentId, status) {
+    // Langsung tersimpan ke server; kalau gagal, tampilan dimuat ulang dari server.
+    async function saveAttendanceRow(session, studentId) {
+      const record = session.records[studentId];
+      try {
+        await ApiClient.verifyTeacherAttendance(session.id, studentId, { status: ATTENDANCE_STATUS[record.status], note: record.note });
+        return true;
+      } catch (err) {
+        showToast(`Kehadiran gagal disimpan: ${err.message}`, 'error', 5000);
+        return false;
+      }
+    }
+
+    async function setAttendanceStatus(studentId, status) {
       const ss = APP.selectedSessionId ? getSessionById(APP.selectedSessionId) : null;
       if (!ss) return;
-      if (!ss.records) ss.records = {};
-      const prev = ss.records[studentId] || { status: 'H', note: '' };
-      ss.records[studentId] = { ...prev, status };
-      markDirty();
+      ss.records[studentId] = { note: ss.records[studentId]?.note || '', status };
       renderSessions();
       renderSessionRecords();
       renderOverview();
+      if (!await saveAttendanceRow(ss, studentId)) await loadAdminSessions();
     }
 
-    function setAttendanceNote(studentId, note) {
+    async function setAttendanceNote(studentId, note) {
       const ss = APP.selectedSessionId ? getSessionById(APP.selectedSessionId) : null;
       if (!ss) return;
-      if (!ss.records) ss.records = {};
-      const prev = ss.records[studentId] || { status: 'H', note: '' };
-      ss.records[studentId] = { ...prev, note };
-      markDirty();
+      const record = ss.records[studentId];
+      if (!record) {
+        if (note) showToast('Pilih status kehadiran dulu, baru catatan.', 'warning');
+        return;
+      }
+      record.note = note;
+      await saveAttendanceRow(ss, studentId);
     }
 
-    function markAllHadir() {
+    async function markAllHadir() {
       const ss = APP.selectedSessionId ? getSessionById(APP.selectedSessionId) : null;
       if (!ss) return;
-      if (!ss.records) ss.records = {};
-      getStudentsByClass(ss.classId).forEach((s) => {
-        const note = ss.records[s.id]?.note || '';
-        ss.records[s.id] = { status: 'H', note };
-      });
-      markDirty();
+      const students = getStudentsByClass(ss.classId);
+      students.forEach((s) => { ss.records[s.id] = { status: 'H', note: ss.records[s.id]?.note || '' }; });
       renderSessions();
       renderSessionRecords();
       renderOverview();
-      showToast('Seluruh murid ditandai Hadir (H).', 'success', 2000);
+      setButtonLoading($('btn-mark-all-h'), true, 'Menyimpan...');
+      let saved = true;
+      for (let i = 0; saved && i < students.length; i += 5) {
+        saved = (await Promise.all(students.slice(i, i + 5).map((s) => saveAttendanceRow(ss, s.id)))).every(Boolean);
+      }
+      setButtonLoading($('btn-mark-all-h'), false);
+      if (saved) showToast('Seluruh murid ditandai Hadir (H).', 'success', 2000);
+      else await loadAdminSessions();
     }
 
     /* =========================================================
        11. MODUL BUKU NILAI & EKSPOR CSV
        ========================================================= */
+    // Buku Nilai = nilai manual/kuis (bisa diedit) + hasil Ujian & Latihan MINOVA (baca saja).
+    function allGradeRows() {
+      return APP.data.grades.concat((APP.adminResults || []).map((r) => ({
+        classId: r.classId, studentId: r.studentId, score: r.score, note: '', quizTitle: r.title, readOnly: true,
+        source: r.contentType === 'EXAM' ? 'exam' : 'practice',
+        date: new Date(r.submittedAt + 7 * 3600 * 1000).toISOString().slice(0, 10),
+      })));
+    }
+
+    const GRADE_SOURCES = { exam: 'Ujian', practice: 'Latihan', quiz: 'Kuis', manual: 'Manual' };
+
+    async function loadAdminResults() {
+      try {
+        APP.adminResults = (await ApiClient.request('/recap/results')).results || [];
+        updateNavCounts();
+        renderOverview();
+        renderGrades();
+      } catch (err) { showToast(`Nilai Ujian/Latihan gagal dimuat: ${err.message}`, 'error'); }
+    }
+
     function getFilteredGrades() {
       const fClass = $('grade-filter-class')?.value || 'all';
       const fType = $('grade-filter-type')?.value || 'all';
       const fSearch = ($('grade-filter-search')?.value || '').trim().toLowerCase();
 
-      return APP.data.grades
+      return allGradeRows()
         .filter((g) => {
           if (fClass !== 'all' && g.classId !== fClass) return false;
           if (fType !== 'all' && g.source !== fType) return false;
@@ -1832,10 +1876,9 @@
       tbody.innerHTML = list.map((g) => {
         const cls = getClassById(g.classId);
         const stu = getStudentById(g.studentId);
-        const isQuiz = g.source === 'quiz';
-        const srcBadge = isQuiz
-          ? `<span class="badge badge-primary">Kuis${g.quizTitle ? `: ${esc(g.quizTitle)}` : ''}</span>`
-          : '<span class="badge badge-gold">Manual</span>';
+        const srcBadge = g.source === 'manual'
+          ? '<span class="badge badge-gold">Manual</span>'
+          : `<span class="badge badge-primary">${GRADE_SOURCES[g.source] || 'Kuis'}${g.quizTitle ? `: ${esc(g.quizTitle)}` : ''}</span>`;
         const scoreColor = g.score >= 75 ? 'var(--primary-deep)' : g.score >= 60 ? 'var(--gold-dark)' : 'var(--danger)';
 
         return `
@@ -1847,8 +1890,8 @@
             <td>${formatDateID(g.date)}</td>
             <td>${esc(g.note || '-')}</td>
             <td style="text-align:right; white-space:nowrap;">
-              <button class="btn-icon" title="Edit Nilai" data-edit-grade="${esc(g.id)}">${ICONS.edit}</button>
-              <button class="btn-icon danger" title="Hapus Nilai" data-delete-grade="${esc(g.id)}">${ICONS.trash}</button>
+              ${g.readOnly ? '<span class="card-subtitle">Otomatis</span>' : `<button class="btn-icon" title="Edit Nilai" data-edit-grade="${esc(g.id)}">${ICONS.edit}</button>
+              <button class="btn-icon danger" title="Hapus Nilai" data-delete-grade="${esc(g.id)}">${ICONS.trash}</button>`}
             </td>
           </tr>
         `;
@@ -1969,7 +2012,7 @@
           cls?.name || '-',
           stu?.number ?? '-',
           stu?.name || '-',
-          g.source === 'quiz' ? 'Kuis' : 'Manual',
+          GRADE_SOURCES[g.source] || 'Manual',
           g.quizTitle || '-',
           g.score,
           g.date,
@@ -5197,6 +5240,17 @@
       if (materialSelected && Array.from(materialSelect.options).some((o) => o.value === materialSelected)) materialSelect.value = materialSelected;
       $('form-teacher-material').querySelector('button[type="submit"]').disabled = APP.teacherClasses.length === 0;
     }
+    function openRecap(role) {
+      const admin = role === 'admin';
+      const classes = admin
+        ? APP.data.classes.flatMap((c) => ['IND', 'MAT', ''].map((subject) => ({ id: c.id, name: c.name, subject })))
+        : (APP.teacherClasses || []);
+      window.Recap.mount($(admin ? 'recap-admin-root' : 'recap-teacher-root'), {
+        classes, admin, today: todayISO(), toast: showToast,
+        request: (path, options) => ApiClient.request(path, options),
+      });
+    }
+
     function switchPortalSection(role, section) {
       if (!['teacher', 'student'].includes(role)) return;
       const root = $(role === 'teacher' ? 'teacher-home' : 'student-home');
@@ -5211,6 +5265,7 @@
         panel.classList.toggle('hidden', panel.id !== `${role}-section-${section}`);
       });
       if (role === 'teacher' && section === 'attendance') loadTeacherAttendance();
+      if (role === 'teacher' && section === 'recap') openRecap('teacher');
       if (role === 'teacher') {
         stopTeacherLivePolling();
         if (section === 'live') startTeacherLive();
@@ -6309,7 +6364,7 @@
         const btn = e.target.closest('[data-att-student]');
         if (btn) setAttendanceStatus(btn.dataset.attStudent, btn.dataset.attStatus);
       });
-      $('session-records-body').addEventListener('input', (e) => {
+      $('session-records-body').addEventListener('change', (e) => {
         const inp = e.target.closest('[data-att-note]');
         if (inp) setAttendanceNote(inp.dataset.attNote, inp.value);
       });

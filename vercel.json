@@ -13,6 +13,7 @@
     { "src": "logo-mi.png", "use": "@vercel/static" },
     { "src": "styles.css", "use": "@vercel/static" },
     { "src": "app.js", "use": "@vercel/static" },
+    { "src": "recap.js", "use": "@vercel/static" },
     { "src": "join.css", "use": "@vercel/static" },
     { "src": "mobile.css", "use": "@vercel/static" },
     { "src": "auth.css", "use": "@vercel/static" }
