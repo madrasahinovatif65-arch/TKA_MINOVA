@@ -442,11 +442,13 @@
 
       // --- Portal Kuis Murid ---
       getTkaCatalog() { return this.request('/tka-program/catalog'); },
-      getStudentTkaProgram() { return this.request('/student/tka-program'); },
-      submitTkaProgram(action, answers) {
-        return this.request('/student/tka-program', { method: 'POST', body: { action, answers } });
+      getStudentTkaProgram(subject) { return this.request(`/student/tka-program?subject=${encodeURIComponent(subject)}`); },
+      submitTkaProgram({ action, answers, subject, packageId }) {
+        return this.request('/student/tka-program', { method: 'POST', body: { action, answers, subject, packageId } });
       },
-      getTeacherTkaProgram(classId) { return this.request(`/teacher/tka-program?classId=${encodeURIComponent(classId)}`); },
+      getTeacherTkaProgram(classId, subject) {
+        return this.request('/teacher/tka-program?' + new URLSearchParams({ classId, subject }).toString());
+      },
       updateTeacherTkaProgram(body) { return this.request('/teacher/tka-program', { method: 'POST', body }); },
       getStudentQuizzes() { return this.request('/student/quizzes'); },
       getStudentQuiz(quizId) { return this.request(`/student/quiz/${encodeURIComponent(quizId)}`); },
@@ -2618,7 +2620,9 @@
       ).join('') + '</div>';
     }
 
-    function assessmentContentTypeLabel(contentType) {
+    function assessmentContentTypeLabel(contentType, programKind) {
+      if (programKind === 'DIAGNOSIS') return 'Diagnosis Program TKA';
+      if (programKind === 'STRATEGY_CARD') return 'Kartu Jurus';
       return ({ PRACTICE: 'Latihan', EXAM: 'Ujian', MATERIAL: 'Materi' })[contentType] || 'Tidak dikenali';
     }
 
@@ -2682,6 +2686,9 @@
     // File baru berarti durasi dan hasil pemeriksaan lama tidak berlaku.
     function clearImportInspection() {
       APP.adminHtmlAssessmentPreview = null;
+      const materialPreview = $('assessment-import-material-preview');
+      materialPreview.classList.add('hidden');
+      materialPreview.removeAttribute('srcdoc');
       $('assessment-import-duration').value = '';
       $('assessment-import-minimum-access').value = '0';
       $('assessment-import-material-slides')?.classList.add('hidden');
@@ -2779,7 +2786,7 @@
             const saved = successes[0]?.item;
             const type = saved?.contentType || APP.adminHtmlAssessmentPreview?.content_type;
             const minutes = saved?.durationMinutes || APP.adminHtmlAssessmentPreview?.duration_minutes;
-            return ['Jenis asesmen: ' + assessmentContentTypeLabel(type),
+            return ['Jenis dokumen: ' + assessmentContentTypeLabel(type, saved?.programKind),
               ...(type === 'MATERIAL' ? [] : ['Batas waktu: ' + (type === 'PRACTICE' ? 'Tanpa batas' : assessmentDurationLabel(minutes))])];
           })(),
           ''
@@ -2889,7 +2896,7 @@
         $('assessment-import-summary-status').className = validPreview ? 'badge badge-success' : 'badge badge-warning';
         $('assessment-import-summary-status').textContent = validPreview ? (result.status === 'valid' ? 'VALID' : 'PERIKSA ISI & KUNCI') : 'BELUM VALID';
         $('assessment-import-summary-title').textContent = config.title || '—';
-        $('assessment-import-summary-type').textContent = assessmentContentTypeLabel(config.content_type);
+        $('assessment-import-summary-type').textContent = assessmentContentTypeLabel(config.content_type, config.program?.kind);
         $('assessment-import-summary-duration').textContent = assessmentDurationLabel(config.duration_minutes);
         $('assessment-import-summary-subject').textContent = config.subject === 'MAT' ? 'Matematika' : config.subject === 'IND' ? 'Bahasa Indonesia' : '—';
         $('assessment-import-summary-questions').textContent = String(Array.isArray(config.questions) ? config.questions.length : 0);
@@ -2907,7 +2914,8 @@
           'STATUS: ' + String(result.status || 'unknown').toUpperCase(),
           'Sumber format: ' + (result.source || 'unknown'),
           'Judul: ' + (config.title || '-'),
-          'Jenis asesmen: ' + assessmentContentTypeLabel(config.content_type),
+          'Jenis dokumen: ' + assessmentContentTypeLabel(config.content_type, config.program?.kind),
+          ...(config.program?.id ? ['Kode paket Program TKA: ' + config.program.id, 'Setelah terbit, paket tersedia melalui Program TKA.'] : []),
           'Batas waktu: ' + (config.content_type === 'PRACTICE' ? 'Tanpa batas' : assessmentDurationLabel(config.duration_minutes)),
           'Mata pelajaran: ' + (config.subject || '-'),
           'Kelas: ' + (config.grade || '-'),
@@ -2932,7 +2940,7 @@
           '',
           'Catatan: pemeriksaan ini tidak menyimpan, menerbitkan, atau menjalankan file HTML.',
           'Status VALID hanya memastikan struktur/schema dapat dibaca; belum menjadikan HTML ini layar ujian interaktif.',
-          'Berkas unggahan adalah berkas privat guru/backend. Setelah impor dan publikasi, murid mengerjakan melalui Portal Murid > Asesmen MINOVA.'
+          'Berkas sumber tetap privat. Sesudah publikasi, Materi tampil di Materi Belajar, Latihan dan Try Out di Asesmen MINOVA, serta Diagnosis dan Kartu Jurus di Program TKA.'
         ];
         output.textContent = lines.join('\n');
         if (result.status === 'valid') showToast('Struktur asesmen valid. Tetap periksa isi dan kunci sebelum digunakan.', 'success');
@@ -2955,9 +2963,13 @@
       const config = APP.adminHtmlAssessmentPreview;
       if (config?.content_type === 'MATERIAL') {
         const frame = $('assessment-import-material-preview');
-        frame.srcdoc = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-          + '<style>body{font-family:system-ui,sans-serif;line-height:1.6;margin:12px;overflow-wrap:anywhere}img{max-width:100%;height:auto}</style>'
-          + config.stimuli.map((item) => item.content).join('\n');
+        const slides = config.material_slides?.length ? config.material_slides : config.stimuli;
+        const content = slides.map((item) => {
+          if (item.type === 'svg' || item.type === 'image') return assessmentMediaHtml(item) || item.content;
+          if (item.type === 'text') return '<p>' + esc(item.content) + '</p>';
+          return item.content;
+        }).join('\n');
+        frame.srcdoc = buildAssessmentStimulusDocument({ type: 'html', content });
         frame.classList.remove('hidden');
         return;
       }
@@ -3991,6 +4003,7 @@
         keyPanel.classList.toggle('hidden', !showKey);
         keyPanel.innerHTML = showKey
           ? '<strong>' + (state.returnView === 'student' ? 'Kunci Jawaban' : 'Kunci Jawaban — Khusus Admin/Guru') + '</strong><p>' + esc(assessmentAnswerKeyLabel(q)) + '</p>'
+            + (q.explanation ? '<p><strong>Pembahasan</strong> ' + esc(q.explanation) + '</p>' : '')
           : '';
       }
       $('assessment-runner-prev').disabled = idx === 0;
@@ -4958,7 +4971,7 @@
         const fSearch = ($('quiz-filter-search')?.value || '').trim().toLowerCase();
         const list = APP.adminAssessments.filter((item) => {
           if (fClass !== 'all' && item.classId !== fClass) return false;
-          if (fType !== 'all' && item.contentType !== fType) return false;
+          if (fType !== 'all' && (item.programKind || item.contentType) !== fType) return false;
           if (fStatus !== 'all' && item.status !== fStatus) return false;
           const text = (item.title + ' ' + item.className + ' ' + item.subject).toLowerCase();
           return !fSearch || text.includes(fSearch);
@@ -4968,7 +4981,7 @@
           const [tone, label] = badges[item.status] || badges.draft;
           const material = item.contentType === 'MATERIAL';
           const data = `data-id="${esc(item.id)}" data-title="${esc(item.title)}"`;
-          const type = material ? 'Materi' : item.contentType === 'EXAM' ? 'Ujian' : 'Latihan';
+          const type = assessmentContentTypeLabel(item.contentType, item.programKind);
           const button = (tone, action, text, style = '') => `<button class="btn ${tone} btn-xs" data-action="${action}" ${data}${style}>${text}</button>`;
           return `
         <article class="quiz-card ${item.status === 'published' ? '' : 'draft'}">
@@ -4989,7 +5002,7 @@
           </div>
           <div class="quiz-card-actions">
             ${material ? button('btn-soft', 'material', 'Lihat isi')
-    : button('btn-soft', 'preview', 'Pratinjau + Kunci') + button('btn-outline', 'results', 'Lihat hasil')}
+    : button('btn-soft', 'preview', 'Pratinjau + Kunci') + (item.programKind ? '' : button('btn-outline', 'results', 'Lihat hasil'))}
             ${item.contentType === 'EXAM' && item.status !== 'archived' ? button('btn-soft', 'access-token', item.accessTokenActive ? 'Kelola Token' : 'Atur Token Try Out') : ''}
             ${item.status === 'archived' ? '' : item.status === 'published' ? button('btn-outline', 'unpublish', 'Tarik terbit') : button('btn-primary', 'publish', 'Terbitkan')}
             ${item.status === 'archived' ? '' : button('btn-outline', 'edit', 'Edit')}
@@ -5370,7 +5383,7 @@
       ]);
       if (assessmentResult.status === 'fulfilled') {
         const all = assessmentResult.value.assessments || [];
-        APP.teacherAssessments = all.filter((a) => a.contentType !== 'MATERIAL');
+        APP.teacherAssessments = all.filter((a) => a.contentType !== 'MATERIAL' && !a.programKind);
         APP.teacherMaterials = all.filter((a) => a.contentType === 'MATERIAL');
         renderTeacherMaterials();
       } else $('teacher-assessments-grid').innerHTML = `<div class="alert alert-danger">${esc(assessmentResult.reason.message)}</div>`;
@@ -5452,8 +5465,12 @@
       if (role === 'teacher' && section === 'tka-program') {
         const field = $('teacher-tka-class');
         const previous = field.value;
-        field.replaceChildren(...(APP.teacherClasses || []).filter(({ subject }) => subject === 'MAT')
-          .map(({ id, name }) => new Option(name, id)));
+        field.replaceChildren(...(APP.teacherClasses || []).map(({ id, name, subject, subjectName }) => {
+          const option = new Option(`${name} · ${subjectName}`, JSON.stringify([id, subject]));
+          option.dataset.classId = id;
+          option.dataset.subject = subject;
+          return option;
+        }));
         if ([...field.options].some(({ value }) => value === previous)) field.value = previous;
         loadTeacherTkaProgram();
       }
@@ -5492,30 +5509,74 @@
       </fieldset>`).join('');
     }
 
-    function renderStudentTkaProgram(data) {
+    function tkaDocumentFields(assessment) {
+      const stimuli = new Map(assessment.stimuli.map((item) => [item.id, item]));
+      const shown = new Set();
+      return assessment.questions.map((item, index) => {
+        const stimulus = stimuli.get(item.stimulus_id);
+        let visual = assessmentMediaHtml(item.media);
+        if (stimulus && !shown.has(stimulus.id)) {
+          shown.add(stimulus.id);
+          visual = ['svg', 'image'].includes(stimulus.type) ? assessmentMediaHtml(stimulus)
+            : stimulus.type === 'text' ? `<p class="tka-program-stimulus">${esc(stimulus.content)}</p>`
+              : `<iframe class="tka-program-frame" title="Stimulus soal ${index + 1}" sandbox="" referrerpolicy="no-referrer" srcdoc="${esc(buildAssessmentStimulusDocument(stimulus))}"></iframe>`;
+        }
+        const choiceLabel = (option) => assessmentMathHtml(option.text_html ?? option.text) + assessmentMediaHtml(option.media);
+        const options = item.type === 'CATEGORY' ? item.statements.map((statement, row) => `
+          <fieldset class="tka-program-category" data-tka-statement="${esc(statement.id)}">
+            <legend>Pernyataan ${row + 1} ${assessmentMathHtml(statement.text_html ?? statement.text)}</legend>
+            ${assessmentMediaHtml(statement.media)}
+            ${item.categories.map(({ id, label }) => `<label><input type="radio" name="${esc(item.id)}:${esc(statement.id)}" value="${esc(id)}" required> ${esc(label)}</label>`).join('')}
+          </fieldset>`).join('') : item.options.map((option) => `
+          <label><input type="${item.type === 'MCMA' ? 'checkbox' : 'radio'}" name="${esc(item.id)}" value="${esc(option.id)}" ${item.type === 'MCQ' ? 'required' : ''}>
+            <span>${choiceLabel(option)}</span></label>`).join('');
+        return `${visual}<fieldset class="tka-program-question" data-tka-item="${esc(item.id)}" data-type="${item.type}">
+          <legend>${index + 1}. ${assessmentMathHtml(item.prompt_html ?? item.prompt)}</legend>
+          ${item.type === 'MCMA' ? '<p class="form-hint">Pilih semua jawaban yang benar.</p>' : ''}${options}
+        </fieldset>`;
+      }).join('');
+    }
+
+    function readTkaAnswers(form, values) {
+      const items = [...form.querySelectorAll('[data-tka-item]')];
+      if (!items.length) return Object.fromEntries([...values].map(([id, option]) => [id, Number(option)]));
+      return Object.fromEntries(items.map(({ dataset, children }) => {
+        const id = dataset.tkaItem;
+        if (dataset.type === 'MCMA') return [id, values.getAll(id)];
+        if (dataset.type === 'CATEGORY') return [id, Object.fromEntries([...children]
+          .filter((element) => element.hasAttribute('data-tka-statement'))
+          .map(({ dataset: { tkaStatement } }) => [tkaStatement, values.get(`${id}:${tkaStatement}`)]))];
+        return [id, values.get(id)];
+      }));
+    }
+
+    function renderStudentTkaProgram(data, subject) {
       if (data.status === 'closed') return '<p class="form-hint">Guru belum membuka diagnosis untuk kelas Anda.</p><button type="button" class="btn btn-outline" data-tka-student-reload>Cek status kelas</button>';
       if (data.status === 'pending') return '<p>Diagnosis sudah masuk. Guru akan memeriksa hasil sebelum menetapkan latihan Anda.</p><button type="button" class="btn btn-outline" data-tka-student-reload>Lihat status terbaru</button>';
+      if (data.status === 'card_unavailable') return '<p>Kartu Jurus yang ditetapkan belum tersedia. Hubungi guru.</p><button type="button" class="btn btn-outline" data-tka-student-reload>Cek status</button>';
       if (data.status === 'completed') return `<p class="badge badge-success">Cek ulang selesai</p><h3>${esc(data.lesson.title)}</h3>
-        <div class="tka-program-strategy"><h4>Pembahasan</h4><p>${esc(data.lesson.discussion)}</p></div>`;
+        ${data.lesson.discussion ? `<div class="tka-program-strategy"><h4>Pembahasan</h4><p>${esc(data.lesson.discussion)}</p></div>` : ''}`;
+      const context = `data-subject="${esc(subject)}" data-package-id="${esc(data.packageId)}"`;
       if (data.status === 'assigned') {
         const { lesson } = data;
         return `<h3>${esc(lesson.title)}</h3>
           <div class="tka-program-strategy"><h4>Kartu Jurus</h4><p>${esc(lesson.strategy)}</p><p><strong>Contoh</strong> ${esc(lesson.example)}</p></div>
-          <form data-tka-student-action="check"><h4>Cek ulang</h4>
-            ${tkaQuestionFields(lesson.questions)}
+          <form data-tka-student-action="check" ${context}><h4>Cek ulang</h4>
+            ${lesson.schema_version ? tkaDocumentFields(lesson) : tkaQuestionFields(lesson.questions)}
             <p class="form-hint" role="status" data-tka-feedback></p>
             <button class="btn btn-primary" type="submit">Periksa jawaban</button>
           </form>`;
       }
       const { diagnosis } = data;
       if (!diagnosis) return '<p class="form-hint">Belum ada paket diagnosis.</p>';
-      return `<p>Kerjakan enam soal singkat ini. Hasilnya membantu guru memilih latihan yang sesuai.</p>
-        <div class="tka-program-source"><table><caption>${esc(diagnosis.source.title)}</caption>
+      const sample = diagnosis.source ? `<div class="tka-program-source"><table><caption>${esc(diagnosis.source.title)}</caption>
           <thead><tr>${diagnosis.source.head.map((label) => `<th scope="col">${esc(label)}</th>`).join('')}</tr></thead>
           <tbody>${diagnosis.source.rows.map(([label, ...values]) => `<tr><th scope="row">${esc(label)}</th>${values.map((value) => `<td>${esc(value)}</td>`).join('')}</tr>`).join('')}</tbody>
-        </table></div>
-        <form data-tka-student-action="diagnose">
-          ${tkaQuestionFields(diagnosis.questions)}
+        </table></div>` : '';
+      return `<h3>${esc(diagnosis.title || 'Diagnosis awal')}</h3>
+        <p>Kerjakan ${diagnosis.questions.length} soal. Hasilnya membantu guru memilih latihan yang sesuai.</p>${sample}
+        <form data-tka-student-action="diagnose" ${context}>
+          ${diagnosis.schema_version ? tkaDocumentFields(diagnosis) : tkaQuestionFields(diagnosis.questions)}
           <p class="form-hint" role="status" data-tka-feedback></p>
           <button class="btn btn-primary" type="submit">Kirim diagnosis</button>
         </form>`;
@@ -5523,12 +5584,13 @@
 
     async function loadStudentTkaProgram(moveFocus = false) {
       const root = $('student-tka-program');
+      const subject = $('student-tka-subject').value;
       const request = APP.studentTkaRequest = (APP.studentTkaRequest || 0) + 1;
       root.innerHTML = '<p class="form-hint" role="status">Memuat program TKA…</p>';
       try {
-        const { data } = await ApiClient.getStudentTkaProgram();
+        const { data } = await ApiClient.getStudentTkaProgram(subject);
         if (request !== APP.studentTkaRequest) return;
-        root.innerHTML = renderStudentTkaProgram(data);
+        root.innerHTML = renderStudentTkaProgram(data, subject);
       } catch {
         if (request !== APP.studentTkaRequest) return;
         root.innerHTML = '<p class="form-hint" role="status">Program TKA belum bisa dimuat.</p><button type="button" class="btn btn-outline" data-tka-student-reload>Muat ulang</button>';
@@ -5536,23 +5598,29 @@
       if (moveFocus && !root.closest('.role-portal-section').classList.contains('hidden')) root.focus();
     }
 
-    function renderTeacherTkaProgram(data, classId) {
-      if (!data.opened) return `<p>Diagnosis belum dibuka untuk kelas ini.</p>
-        <form data-tka-teacher-action="open" data-class-id="${esc(classId)}">
+    function renderTeacherTkaProgram(data, classId, subject) {
+      const context = `data-class-id="${esc(classId)}" data-subject="${esc(subject)}"`;
+      const picker = data.packages.length ? `
+        <form class="tka-program-toolbar" data-tka-teacher-action="open" ${context}>
+          <label for="teacher-tka-package">Paket diagnosis</label>
+          <select id="teacher-tka-package" name="packageId" class="form-control" required>
+            ${data.packages.map(({ id, title }) => `<option value="${esc(id)}"${id === data.packageId ? ' selected' : ''}>${esc(title)}</option>`).join('')}
+          </select>
+          <button class="btn ${data.opened ? 'btn-outline' : 'btn-primary'}" type="submit">${data.opened ? 'Aktifkan paket terpilih' : 'Buka diagnosis kelas'}</button>
           <p class="form-hint" role="status" data-tka-feedback></p>
-          <button class="btn btn-primary" type="submit">Buka diagnosis kelas</button>
-        </form>`;
-      if (!data.rows.length) return '<p class="form-hint">Belum ada murid di kelas ini.</p>';
+        </form>` : '<p class="form-hint">Belum ada paket Diagnosis terbit untuk kelas dan mata pelajaran ini.</p>';
+      if (!data.opened) return picker;
+      if (!data.rows.length) return picker + '<p class="form-hint">Belum ada murid di kelas ini.</p>';
       const titleById = new Map(data.lessonOptions.map(({ id, title }) => [id, title]));
-      return `<p class="form-hint">Hasil dua soal per kemampuan menjadi petunjuk awal. Tinjau hasil sebelum memilih latihan.</p>
+      return picker + `<p class="form-hint">Tinjau bukti diagnosis sebelum memilih Kartu Jurus.</p>
         <div class="table-wrap tka-program-review"><table>
           <thead><tr><th scope="col">Absen</th><th scope="col">Murid</th><th scope="col">Bukti diagnosis</th><th scope="col">Latihan tindak lanjut</th></tr></thead>
           <tbody>${data.rows.map((row) => {
             const evidence = row.evidence.length ? `<ul>${row.evidence.map(({ label, correct, total }) => `<li>${esc(label)} · ${esc(correct)}/${esc(total)}</li>`).join('')}</ul>` : 'Belum mengumpulkan';
             const suggestion = row.needsReview ? '<p class="form-hint">Perlu cek lagi</p>'
               : row.suggestedLesson ? `<p class="form-hint">Saran: ${esc(titleById.get(row.suggestedLesson))}</p>` : '';
-            const next = row.assignedLesson ? `<p>${esc(titleById.get(row.assignedLesson))}</p><span class="badge ${row.completed ? 'badge-success' : 'badge-warning'}">${row.completed ? 'Cek ulang selesai' : 'Menunggu cek ulang'}</span>`
-              : row.evidence.length ? `<form data-tka-teacher-action="assign" data-class-id="${esc(classId)}" data-student-id="${esc(row.studentId)}">
+            const next = row.assignedLesson ? `<p>${esc(row.assignedTitle || titleById.get(row.assignedLesson))}</p><span class="badge ${row.completed ? 'badge-success' : 'badge-warning'}">${row.completed ? 'Cek ulang selesai' : 'Menunggu cek ulang'}</span>`
+              : row.evidence.length && data.lessonOptions.length ? `<form data-tka-teacher-action="assign" ${context} data-package-id="${esc(data.packageId)}" data-student-id="${esc(row.studentId)}">
                 ${suggestion}
                 <select name="lessonId" class="form-control" aria-label="Latihan untuk ${esc(row.name)}" required>
                   <option value="">Pilih latihan</option>
@@ -5560,7 +5628,7 @@
                 </select>
                 <p class="form-hint" role="status" data-tka-feedback></p>
                 <button type="submit" class="btn btn-outline btn-sm">Tetapkan latihan</button>
-              </form>` : '—';
+              </form>` : row.evidence.length ? 'Belum ada Kartu Jurus terbit.' : '—';
             return `<tr><td>${esc(row.number)}</td><th scope="row">${esc(row.name)}</th><td>${evidence}</td><td>${next}</td></tr>`;
           }).join('')}</tbody>
         </table></div>`;
@@ -5568,18 +5636,18 @@
 
     async function loadTeacherTkaProgram(moveFocus = false) {
       const root = $('teacher-tka-program');
-      const classId = $('teacher-tka-class').value;
+      const { classId, subject } = $('teacher-tka-class').selectedOptions[0]?.dataset || {};
       const request = APP.teacherTkaRequest = (APP.teacherTkaRequest || 0) + 1;
       $('teacher-tka-refresh').disabled = !classId;
       if (!classId) {
-        root.innerHTML = '<p class="form-hint">Anda belum memiliki penugasan Matematika.</p>';
+        root.innerHTML = '<p class="form-hint">Belum ada penugasan kelas dan mata pelajaran.</p>';
         return;
       }
       root.innerHTML = '<p class="form-hint" role="status">Memuat hasil kelas…</p>';
       try {
-        const { data } = await ApiClient.getTeacherTkaProgram(classId);
+        const { data } = await ApiClient.getTeacherTkaProgram(classId, subject);
         if (request !== APP.teacherTkaRequest) return;
-        root.innerHTML = renderTeacherTkaProgram(data, classId);
+        root.innerHTML = renderTeacherTkaProgram(data, classId, subject);
       } catch (error) {
         if (request !== APP.teacherTkaRequest) return;
         root.innerHTML = `<p class="form-hint" role="status">${esc(error.message || 'Hasil kelas belum bisa dimuat.')}</p>`;
@@ -5599,14 +5667,16 @@
       feedback.textContent = 'Menyimpan…';
       try {
         if (form.dataset.tkaStudentAction) {
-          const answers = Object.fromEntries([...values].map(([id, option]) => [id, Number(option)]));
-          const { data } = await ApiClient.submitTkaProgram(form.dataset.tkaStudentAction, answers);
+          const { tkaStudentAction: action, subject, packageId } = form.dataset;
+          const answers = readTkaAnswers(form, values);
+          const { data } = await ApiClient.submitTkaProgram({ action, answers, subject, packageId });
           if (data.passed === false) feedback.textContent = 'Masih ada jawaban yang perlu diperiksa. Baca kembali contoh di Kartu Jurus, lalu coba lagi.';
           else await loadStudentTkaProgram(true);
         } else {
-          const { tkaTeacherAction: action, classId, studentId } = form.dataset;
-          await ApiClient.updateTeacherTkaProgram({ action, classId, studentId, lessonId: values.get('lessonId') });
-          if ($('teacher-tka-class').value === classId) await loadTeacherTkaProgram(true);
+          const { tkaTeacherAction: action, classId, subject, studentId } = form.dataset;
+          const packageId = values.get('packageId') || form.dataset.packageId;
+          await ApiClient.updateTeacherTkaProgram({ action, classId, subject, packageId, studentId, lessonId: values.get('lessonId') });
+          if ($('teacher-tka-class').value === JSON.stringify([classId, subject])) await loadTeacherTkaProgram(true);
         }
       } catch (error) {
         feedback.textContent = error.message || 'Perubahan belum bisa disimpan. Coba lagi.';
@@ -6490,6 +6560,7 @@
     function bindAllEvents() {
       initEyeButtons(document);
       $('teacher-tka-class').addEventListener('change', () => loadTeacherTkaProgram());
+      $('student-tka-subject').addEventListener('change', () => loadStudentTkaProgram());
       $('teacher-tka-refresh').addEventListener('click', () => loadTeacherTkaProgram(true));
       $('teacher-tka-program').addEventListener('submit', submitTkaProgramForm);
       $('student-tka-program').addEventListener('submit', submitTkaProgramForm);

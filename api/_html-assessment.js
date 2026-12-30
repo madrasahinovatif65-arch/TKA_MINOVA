@@ -1,5 +1,6 @@
 'use strict';
 const { safeMedia, sanitizeSvg, mathMarkup } = require('./_assessment-media');
+const { validateProgram, plainText } = require('./_tka-html-program');
 
 // Conservative parser for MINOVA assessment uploads.
 // It never executes uploaded HTML or JavaScript. Ordinary HTML is only parsed
@@ -144,6 +145,7 @@ function validateConfig(config) {
   const errors = [];
   const fail = (message) => errors.push(message);
   if (!config || typeof config !== 'object' || Array.isArray(config)) return ['Konfigurasi harus berupa objek JSON.'];
+  errors.push(...validateProgram(config));
   if (!SUPPORTED_VERSIONS.has(config.schema_version)) fail('schema_version harus 1.1 atau 1.2.');
   const visual = config.schema_version === '1.2';
   const validChoiceContent = (choice, maxLength) => {
@@ -201,6 +203,7 @@ function validateConfig(config) {
     if (visual && q.media !== undefined && (q.structure !== 'SINGLE' || !safeMedia(q.media))) fail('Media mandiri harus valid dan hanya untuk soal SINGLE: ' + q.id + '.');
     if (q.structure === 'GROUP' && (!ID.test(String(q.stimulus_id || '')) || !stimulusIds.has(q.stimulus_id))) fail('Soal GROUP harus merujuk stimulus yang tersedia: ' + q.id + '.');
     if (typeof q.prompt !== 'string' || !q.prompt.trim() || q.prompt.length > 4000) fail('prompt wajib diisi (maksimal 4000 karakter): ' + q.id + '.');
+    if (visual && q.explanation !== undefined && !plainText(q.explanation, 3000)) fail('explanation harus teks maksimal 3000 karakter: ' + q.id + '.');
     if (typeof q.indicator !== 'string' || !q.indicator.trim() || q.indicator.length > 200) fail('indicator wajib diisi: ' + q.id + '.');
     if (!LEVELS.has(q.cognitive_level)) fail('cognitive_level harus KU, AP, atau R: ' + q.id + '.');
     if (!Number.isFinite(q.points) || q.points <= 0 || q.points > 100) fail('points harus lebih dari 0 dan maksimal 100: ' + q.id + '.');

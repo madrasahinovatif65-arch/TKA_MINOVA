@@ -104,7 +104,7 @@ assert.ok(!app.includes("$('quiz-form-class').value = APP.selectedClassId")
   && !app.includes("$('quiz-form-title').value = ''")
   && !app.includes("$('assessment-import-class').value"),
 'import dialog opening must not access removed legacy or dropdown controls');
-assert.ok(app.includes("assessmentContentTypeLabel(config.content_type)")
+assert.ok(app.includes("assessmentContentTypeLabel(config.content_type, config.program?.kind)")
   && app.includes("assessmentDurationLabel(config.duration_minutes)"),
 'import inspection must format content type and duration in the metadata summary');
 assert.ok(app.includes('function openAssessmentImportModal()') && app.includes("openModal('modal-assessment-import')"), 'MINOVA HTML import opens its dedicated modal');
