@@ -536,6 +536,62 @@
       syncMenuToggleState();
     }
 
+    function setTeacherMenuOpen(willOpen) {
+      const sidebar = $('teacher-sidebar');
+      const compact = window.matchMedia('(max-width: 900px) and (orientation: portrait)').matches;
+      sidebar?.classList.toggle('open', Boolean(willOpen) && compact);
+      if (sidebar) sidebar.inert = compact && !willOpen;
+      $('teacher-menu-backdrop')?.classList.toggle('show', Boolean(willOpen));
+      $('btn-teacher-menu')?.setAttribute('aria-expanded', String(Boolean(willOpen) && compact));
+      if (willOpen && compact) $('btn-teacher-menu-close')?.focus();
+    }
+
+    function openAllMenus(role) {
+      if (role === 'admin') {
+        if (window.matchMedia('(max-width: 900px)').matches) setMobileSidebarOpen(true);
+        else $('admin-shell')?.classList.remove('sidebar-collapsed');
+        syncMenuToggleState();
+        $('admin-nav')?.querySelector('.nav-item')?.focus();
+      } else if (role === 'teacher') {
+        if (window.matchMedia('(max-width: 900px)').matches) setTeacherMenuOpen(true);
+        else $('teacher-sidebar')?.querySelector('.role-portal-nav')?.focus();
+      }
+    }
+
+    function buildQuickMenu(role, source, target) {
+      const container = $(target);
+      const entries = $$(source);
+      if (!container) return;
+      const visible = entries.length > 9 ? entries.slice(0, 8) : entries.slice(0, 9);
+      const grid = document.createElement('div');
+      grid.className = 'quick-menu-grid';
+      visible.forEach((entry) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'quick-menu-item';
+        button.dataset.quickRole = role;
+        button.dataset.quickSection = role === 'admin' ? entry.dataset.section : entry.dataset.portalSection;
+        const icon = entry.querySelector('.nav-icon, span > svg')?.cloneNode(true);
+        if (icon) button.append(icon);
+        const label = document.createElement('span');
+        label.textContent = entry.querySelector('.nav-label')?.textContent || entry.textContent.trim();
+        button.append(label);
+        grid.append(button);
+      });
+      if (entries.length > 9) {
+        const all = document.createElement('button');
+        all.type = 'button';
+        all.className = 'quick-menu-item quick-menu-all';
+        all.dataset.quickAll = role;
+        all.innerHTML = '<span class="quick-menu-all-icon" aria-hidden="true">☷</span><span>Semua Menu</span>';
+        grid.append(all);
+      }
+      const title = document.createElement('h2');
+      title.className = 'quick-menu-title';
+      title.textContent = 'Quick Menu';
+      container.replaceChildren(title, grid);
+    }
+
     function switchAdminSection(sectionName) {
       // Cegah perpindahan menu saat perubahan data admin belum disimpan.
       if (APP.role === 'admin' && APP.isDirty && sectionName !== APP.currentSection) {
@@ -5255,6 +5311,14 @@
       if (!['teacher', 'student'].includes(role)) return;
       const root = $(role === 'teacher' ? 'teacher-home' : 'student-home');
       if (!root || APP.role !== role) return;
+      if (role === 'teacher') {
+        const activeGroup = root.querySelector(`.role-portal-nav[data-portal-section="${section}"]`)?.closest('.nav-group');
+        if (activeGroup) {
+          activeGroup.querySelector('.nav-group-items').hidden = false;
+          activeGroup.querySelector('.nav-group-toggle').setAttribute('aria-expanded', 'true');
+        }
+        setTeacherMenuOpen(false);
+      }
       root.querySelectorAll('.role-portal-nav').forEach((button) => {
         const active = button.dataset.portalSection === section;
         button.classList.toggle('active', active);
@@ -6165,6 +6229,14 @@
 
       // Toggle password visibility (delegated)
       document.addEventListener('click', (e) => {
+        const quickAll = e.target.closest('[data-quick-all]');
+        if (quickAll) { openAllMenus(quickAll.dataset.quickAll); return; }
+        const quickItem = e.target.closest('[data-quick-role][data-quick-section]');
+        if (quickItem) {
+          if (quickItem.dataset.quickRole === 'admin') switchAdminSection(quickItem.dataset.quickSection);
+          else switchPortalSection('teacher', quickItem.dataset.quickSection);
+          return;
+        }
         const portalNav = e.target.closest('[data-portal-role][data-portal-section]');
         if (portalNav) {
           switchPortalSection(portalNav.dataset.portalRole, portalNav.dataset.portalSection);
@@ -6230,6 +6302,9 @@
           } else if ($('admin-sidebar')?.classList.contains('open')) {
             setMobileSidebarOpen(false);
             $('btn-menu-toggle')?.focus();
+          } else if ($('teacher-sidebar')?.classList.contains('open')) {
+            setTeacherMenuOpen(false);
+            $('btn-teacher-menu')?.focus();
           }
         }
       });
@@ -6274,6 +6349,17 @@
           btn.setAttribute('aria-expanded', String(willOpen));
         });
       });
+      $$('#teacher-sidebar .nav-group-toggle').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const items = $(btn.getAttribute('aria-controls'));
+          const willOpen = items.hidden;
+          items.hidden = !willOpen;
+          btn.setAttribute('aria-expanded', String(willOpen));
+        });
+      });
+      $('btn-teacher-menu').addEventListener('click', () => setTeacherMenuOpen(!$('teacher-sidebar').classList.contains('open')));
+      $('btn-teacher-menu-close').addEventListener('click', () => { setTeacherMenuOpen(false); $('btn-teacher-menu').focus(); });
+      $('teacher-menu-backdrop').addEventListener('click', () => setTeacherMenuOpen(false));
       $$('#admin-nav .nav-item').forEach((btn) => {
         btn.addEventListener('click', () => switchAdminSection(btn.dataset.section));
       });
@@ -6922,6 +7008,10 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
+      setTeacherMenuOpen(false);
+      window.matchMedia('(max-width: 900px) and (orientation: portrait)').addEventListener('change', () => setTeacherMenuOpen(false));
+      buildQuickMenu('admin', '#admin-nav .nav-item', 'admin-quick-menu');
+      buildQuickMenu('teacher', '#teacher-sidebar .role-portal-nav', 'teacher-quick-menu');
       bindAllEvents();
       updateAdminPinSetupVisibility();
       restoreSessionOnBoot();

@@ -686,3 +686,33 @@ textarea.form-control { min-height: 92px; }
   .assessment-runner-legend { gap: 7px 10px; }
   .assessment-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
+/* Navigasi guru dan pintasan dashboard portrait. */
+#teacher-sidebar .nav-group { margin-top: 8px; }
+#teacher-sidebar .nav-group-toggle { min-height: 38px; }
+#teacher-sidebar .nav-group-items { min-width: 0; }
+.teacher-sidebar-head, .teacher-menu-trigger, .teacher-menu-backdrop, .quick-menu { display: none; }
+
+@media (max-width: 900px) {
+  #teacher-sidebar { display: flex; flex-direction: column; align-items: stretch; }
+  #teacher-sidebar .role-portal-nav { width: 100%; min-height: 42px; flex-direction: row; justify-content: flex-start; gap: 11px; padding: 9px 11px; white-space: normal; text-align: left; font-size: 13px; }
+}
+
+@media (orientation: portrait) {
+  .quick-menu { display: block; margin: 0 0 20px; }
+  .quick-menu-title { margin: 0 0 10px; color: var(--primary-deep); font-size: 15px; font-weight: 700; }
+  .quick-menu-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .quick-menu-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 82px; padding: 8px 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 11px; font-weight: 600; line-height: 1.25; text-align: center; cursor: pointer; overflow-wrap: anywhere; }
+  .quick-menu-item:hover { border-color: var(--primary); background: var(--primary-soft); }
+  .quick-menu-item svg { width: 21px; height: 21px; color: var(--primary); }
+  .quick-menu-all-icon { color: var(--primary); font-size: 25px; line-height: 1; }
+}
+
+@media (max-width: 900px) and (orientation: portrait) {
+  .teacher-menu-trigger { display: inline-flex; }
+  #teacher-sidebar { position: fixed; z-index: 42; inset: 0 auto 0 0; width: min(290px, calc(100vw - 48px)); padding: 14px 12px; border-right: 1px solid var(--border); border-bottom: 0; overflow-y: auto; transform: translateX(-105%); transition: transform .2s ease; background: var(--surface); }
+  #teacher-sidebar.open { transform: translateX(0); }
+  .teacher-sidebar-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .teacher-sidebar-head strong { color: var(--primary-deep); font-size: 15px; }
+  .teacher-menu-backdrop.show { display: block; position: fixed; inset: 0; z-index: 41; border: 0; background: rgba(15, 36, 28, .46); }
+  #teacher-home .role-portal-layout { display: block; }
+}
