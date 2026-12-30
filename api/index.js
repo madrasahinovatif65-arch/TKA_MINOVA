@@ -9,6 +9,7 @@ const assessmentRecords = require('./_assessment-record');
 const assessmentRuntime = require('./_assessment-runtime');
 const teacherAuth = require('./_teacher-auth');
 const recap = require('./_recap');
+const tkaProgram = require('./_tka-program');
 const pinAuth = require('./_pin-auth');
 const loginRateLimit = require('./_login-rate-limit');
 const limit = 1024 * 1024;
@@ -201,6 +202,8 @@ const assessmentStudentKey = (assessmentId, studentId) => crypto.createHash('sha
 const assessmentAttemptPath = (assessmentId, studentId) => `assessmentAttempts/${assessmentStudentKey(assessmentId, studentId)}`;
 const assessmentStartPath = (assessmentId, studentId) => `assessmentStarts/${assessmentStudentKey(assessmentId, studentId)}`;
 const assessmentLeavePath = (assessmentId, studentId) => `assessmentLeaves/${assessmentStudentKey(assessmentId, studentId)}`;
+const pilotClassPath = (classId) => `tkaPilotClasses/${assessmentStudentKey(tkaProgram.PILOT, classId)}`;
+const pilotStudentKey = (studentId) => assessmentStudentKey(tkaProgram.PILOT, studentId);
 // Akhir waktu = batas awal + lama layar dikunci. `deadline` sendiri tidak diubah (dipakai sebagai kunci draf).
 const endsAt = (start) => start.deadline + (start.pausedMs || 0);
 const FIRST_PENALTY_MS = 30000; // satu-satunya penalti yang menjeda timer ujian
@@ -866,6 +869,101 @@ async function handleRecap(req, res, me, action) {
   return reply(res, 200, { report, signers });
 }
 
+async function handleTkaProgram(req, res, me, url, scope) {
+  const send = (status, data, message = '') => reply(res, status, { success: status < 400, data, message });
+  if (scope === 'catalog') {
+    if (!me) return send(403, null, 'Masuk untuk melihat program TKA.');
+    if (req.method !== 'GET') return send(405, null, 'Metode tidak tersedia.');
+    return send(200, tkaProgram.catalog());
+  }
+  if (!me || me.role !== scope) return send(403, null, 'Akun tidak memiliki akses ke program ini.');
+  if (!['GET', 'POST'].includes(req.method)) return send(405, null, 'Metode tidak tersedia.');
+
+  if (scope === 'student') {
+    const classPath = pilotClassPath(me.classId);
+    const key = pilotStudentKey(me.studentId);
+    const attemptPath = `${classPath}/attempts/${key}`;
+    const assignmentPath = `${classPath}/assignments/${key}`;
+    const completionPath = `${classPath}/completions/${key}`;
+    const opened = await db.get(classPath);
+    if (!opened) return req.method === 'GET' ? send(200, { status: 'closed' })
+      : send(409, null, 'Guru belum membuka diagnosis untuk kelas Anda.');
+    const attempt = await db.get(attemptPath);
+    if (req.method === 'GET') {
+      if (!attempt) return send(200, { status: 'ready', diagnosis: tkaProgram.diagnose });
+      const assignment = await db.get(assignmentPath);
+      if (!assignment) return send(200, { status: 'pending' });
+      const completion = await db.get(completionPath);
+      const lesson = tkaProgram.lesson(assignment.lessonId, Boolean(completion));
+      return send(200, { status: completion ? 'completed' : 'assigned', lesson });
+    }
+
+    const body = await readJson(req, true);
+    if (body?.action === 'diagnose') {
+      if (attempt) return send(200, { submitted: true });
+      const result = tkaProgram.diagnoseAnswers(body.answers);
+      if (!result) return send(400, null, 'Isi satu jawaban yang valid untuk setiap soal diagnosis.');
+      await db.create(attemptPath, { ...result, submittedAt: Date.now() });
+      return send(200, { submitted: true });
+    }
+    if (body?.action !== 'check') return send(400, null, 'Aksi program tidak dikenal.');
+
+    const assignment = attempt && await db.get(assignmentPath);
+    if (!assignment) return send(409, null, 'Guru belum menetapkan latihan Anda.');
+    if (await db.get(completionPath)) return send(200, { passed: true });
+    const passed = tkaProgram.checkLesson(assignment.lessonId, body.answers);
+    if (passed === null) return send(400, null, 'Jawab semua soal cek ulang.');
+    if (passed) await db.create(completionPath, { completedAt: Date.now() });
+    return send(200, { passed });
+  }
+
+  const body = req.method === 'POST' ? await readJson(req, true) : null;
+  const classId = req.method === 'POST' ? body?.classId : url.searchParams.get('classId');
+  if (typeof classId !== 'string' || !classId) return send(400, null, 'Pilih kelas numerasi.');
+  const teacher = await db.get(teacherPath(me.teacherId));
+  if (!teacherAuth.canAccess(teacher, { classId, subject: 'MAT' })) return send(403, null, 'Kelas numerasi ini di luar penugasan Anda.');
+  const klass = (await state()).classes.find((entry) => entry.id === classId);
+  if (!klass) return send(404, null, 'Kelas tidak ditemukan.');
+  const classPath = pilotClassPath(classId);
+  const opened = await db.get(classPath);
+  if (req.method === 'GET') {
+    if (!opened) return send(200, { opened: false, rows: [] });
+    const [attempts, assignments, completions] = await Promise.all(
+      ['attempts', 'assignments', 'completions'].map(async (name) => new Map(
+        (await db.entries(`${classPath}/${name}`)).map(({ id, value }) => [id, value])
+      ))
+    );
+    const rows = (klass.students || []).slice().sort((a, b) => a.number - b.number).map((student) => {
+      const key = pilotStudentKey(student.id);
+      const attempt = attempts.get(key);
+      return {
+        studentId: student.id, name: student.name, number: student.number,
+        evidence: attempt?.evidence || [], suggestedLesson: attempt?.suggestedLesson || null,
+        needsReview: Boolean(attempt?.needsReview), assignedLesson: assignments.get(key)?.lessonId || null,
+        completed: completions.has(key),
+      };
+    });
+    return send(200, { opened: true, rows, lessonOptions: tkaProgram.lessonOptions });
+  }
+
+  if (body?.action === 'open') {
+    if (!opened) await db.create(classPath, { openedAt: Date.now() });
+    return send(200, { opened: true });
+  }
+  if (body?.action !== 'assign' || typeof body.lessonId !== 'string' || !tkaProgram.lesson(body.lessonId)) {
+    return send(400, null, 'Pilih latihan yang tersedia.');
+  }
+  if (!opened) return send(409, null, 'Buka diagnosis kelas terlebih dahulu.');
+  if (!(klass.students || []).some((student) => student.id === body.studentId)) return send(404, null, 'Murid tidak ditemukan di kelas ini.');
+  const key = pilotStudentKey(body.studentId);
+  if (!await db.get(`${classPath}/attempts/${key}`)) return send(409, null, 'Murid belum mengumpulkan diagnosis.');
+  const assignmentPath = `${classPath}/assignments/${key}`;
+  await db.create(assignmentPath, { lessonId: body.lessonId, assignedAt: Date.now() });
+  const stored = await db.get(assignmentPath);
+  if (stored?.lessonId !== body.lessonId) return send(409, null, 'Latihan lain sudah ditetapkan. Muat ulang hasil kelas.');
+  return send(200, { assigned: true });
+}
+
 async function handler(req, res) {
   const url = new URL(req.url, 'http://localhost');
   const pathname = url.searchParams.has('path') ? '/api/' + url.searchParams.get('path') : url.pathname;
@@ -884,6 +982,9 @@ async function handler(req, res) {
     }
 
     const me = await currentSession(req);
+    if (pathname === '/api/tka-program/catalog') return await handleTkaProgram(req, res, me, url, 'catalog');
+    if (pathname === '/api/student/tka-program') return await handleTkaProgram(req, res, me, url, 'student');
+    if (pathname === '/api/teacher/tka-program') return await handleTkaProgram(req, res, me, url, 'teacher');
     if (pathname === '/api/admin/pin') {
       ensurePersistentAuthStore();
       if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin.' });
