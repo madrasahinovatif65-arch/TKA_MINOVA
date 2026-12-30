@@ -705,6 +705,21 @@ textarea.form-control { min-height: 92px; }
   .quick-menu-item:hover { border-color: var(--primary); background: var(--primary-soft); }
   .quick-menu-item svg { width: 21px; height: 21px; color: var(--primary); }
   .quick-menu-all-icon { color: var(--primary); font-size: 25px; line-height: 1; }
+  .quick-menu-dialog {
+    margin: auto;
+    width: min(440px, calc(100% - 24px));
+    max-height: calc(100dvh - 24px);
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .quick-menu-dialog::backdrop { background: rgba(15, 36, 28, .46); }
+  .quick-menu-dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+  .quick-menu-dialog-header h2 { color: var(--primary-deep); font-size: 16px; }
 }
 
 @media (max-width: 900px) and (orientation: portrait) {

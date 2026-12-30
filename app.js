@@ -500,6 +500,7 @@
     };
 
     function switchView(viewName) {
+      document.querySelector('.quick-menu-dialog[open]')?.close();
       Object.entries(VIEW_IDS).forEach(([name, id]) => {
         const el = $(id);
         if (el) el.classList.toggle('hidden', name !== viewName);
@@ -546,26 +547,15 @@
       if (willOpen && compact) $('btn-teacher-menu-close')?.focus();
     }
 
-    function openAllMenus(role) {
-      if (role === 'admin') {
-        if (window.matchMedia('(max-width: 900px)').matches) setMobileSidebarOpen(true);
-        else $('admin-shell')?.classList.remove('sidebar-collapsed');
-        syncMenuToggleState();
-        $('admin-nav')?.querySelector('.nav-item')?.focus();
-      } else if (role === 'teacher') {
-        if (window.matchMedia('(max-width: 900px)').matches) setTeacherMenuOpen(true);
-        else $('teacher-sidebar')?.querySelector('.role-portal-nav')?.focus();
-      }
-    }
-
     function buildQuickMenu(role, source, target) {
       const container = $(target);
       const entries = $$(source);
       if (!container) return;
-      const visible = entries.length > 9 ? entries.slice(0, 8) : entries.slice(0, 9);
+      const hasOverflow = entries.length > 9;
+      const visible = hasOverflow ? entries.slice(0, 8) : entries;
       const grid = document.createElement('div');
       grid.className = 'quick-menu-grid';
-      visible.forEach((entry) => {
+      const makeShortcut = (entry) => {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'quick-menu-item';
@@ -576,20 +566,37 @@
         const label = document.createElement('span');
         label.textContent = entry.querySelector('.nav-label')?.textContent || entry.textContent.trim();
         button.append(label);
-        grid.append(button);
-      });
-      if (entries.length > 9) {
-        const all = document.createElement('button');
-        all.type = 'button';
-        all.className = 'quick-menu-item quick-menu-all';
-        all.dataset.quickAll = role;
-        all.innerHTML = '<span class="quick-menu-all-icon" aria-hidden="true">☷</span><span>Semua Menu</span>';
-        grid.append(all);
-      }
+        return button;
+      };
+      grid.append(...visible.map(makeShortcut));
       const title = document.createElement('h2');
       title.className = 'quick-menu-title';
       title.textContent = 'Quick Menu';
       container.replaceChildren(title, grid);
+      if (!hasOverflow) return;
+
+      const dialog = document.createElement('dialog');
+      dialog.id = `${role}-quick-menu-dialog`;
+      dialog.className = 'quick-menu-dialog';
+      dialog.setAttribute('aria-label', 'Semua Menu');
+      dialog.innerHTML = '<form method="dialog" class="quick-menu-dialog-header"><h2>Semua Menu</h2><button type="submit" class="btn btn-outline btn-sm" autofocus>Tutup</button></form>';
+      const allEntries = document.createElement('div');
+      allEntries.className = 'quick-menu-grid';
+      allEntries.append(...entries.map(makeShortcut));
+      dialog.append(allEntries);
+      container.append(dialog);
+
+      const all = document.createElement('button');
+      all.type = 'button';
+      all.className = 'quick-menu-item';
+      all.setAttribute('aria-haspopup', 'dialog');
+      all.setAttribute('aria-controls', dialog.id);
+      all.innerHTML = '<span class="quick-menu-all-icon" aria-hidden="true">☷</span><span>Semua Menu</span>';
+      all.addEventListener('click', () => dialog.showModal());
+      window.matchMedia('(orientation: portrait)').addEventListener('change', (event) => {
+        if (!event.matches && dialog.open) dialog.close();
+      });
+      grid.append(all);
     }
 
     function switchAdminSection(sectionName) {
@@ -6229,10 +6236,9 @@
 
       // Toggle password visibility (delegated)
       document.addEventListener('click', (e) => {
-        const quickAll = e.target.closest('[data-quick-all]');
-        if (quickAll) { openAllMenus(quickAll.dataset.quickAll); return; }
         const quickItem = e.target.closest('[data-quick-role][data-quick-section]');
         if (quickItem) {
+          quickItem.closest('.quick-menu-dialog')?.close();
           if (quickItem.dataset.quickRole === 'admin') switchAdminSection(quickItem.dataset.quickSection);
           else switchPortalSection('teacher', quickItem.dataset.quickSection);
           return;
