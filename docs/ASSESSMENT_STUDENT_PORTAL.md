@@ -11,10 +11,11 @@ Tahap 5 menyediakan API dan viewer fullframe untuk asesmen MINOVA kelas 6.
 - Murid mengirim jawaban melalui `POST /api/student/assessment/:id` dengan `{ "responses": { ... } }`.
 
 ## Viewer
+- Untuk schema 1.2, gambar dan SVG dapat muncul pada stimulus, opsi, dan pernyataan. Ketuk media untuk membuka pop-up, lalu gunakan kontrol 2× untuk melihat detail. Stimulus panjang tampil di kolom kiri pada layar lebar dan dapat dibuka sebagai panel baca di ponsel.
+- Kontrol ukuran huruf soal tersedia di kartu soal. Ragu-ragu muncul pada tombol, status soal, dan daftar nomor. Durasi per butir diperkirakan dari waktu soal tampil di perangkat, disimpan bersama draf, dan tersedia untuk analisis setelah pengumpulan.
 - Viewer fullframe terpisah dari runner kuis HTML lama.
 - Mendukung navigasi nomor soal, indikator progres, timer, stimulus GROUP, MCQ, MCMA, dan CATEGORY.
-- Stimulus dan prompt dirender sebagai teks biasa melalui `textContent` atau HTML-escape. Upload HTML asli tidak pernah dimasukkan ke `innerHTML` maupun dijalankan.
-- Pada versi ini, format HTML kaya, gambar, tabel visual, dan grafik belum dipertahankan; parser mengirim proyeksi teks yang aman.
+- Stimulus HTML ditampilkan di iframe dengan sandbox. Media SVG 1.2 mengikuti allowlist server dan dirender sebagai gambar. Prompt, opsi, dan pernyataan 1.2 dapat memakai notasi matematika ringan yang telah difilter.
 
 ## Batas keamanan
 - Endpoint penerbitan memerlukan sesi admin.

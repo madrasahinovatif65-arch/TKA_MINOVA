@@ -26,6 +26,7 @@ assert.equal(partial.earned, 0);
 assert.equal(partial.score, 0);
 assert.equal(partial.results.q3.correct, false);
 const { analyzeAssessment } = require('../api/_assessment-runtime');
+const { normalizeItemTimes } = require('../api/_assessment-runtime');
 const tagged = { questions: config.questions.map((q, i) => ({
   ...q, cognitive_level: ['KU', 'AP', 'R'][i], indicator: i < 2 ? 'Membaca' : 'Menalar',
 })) };
@@ -46,6 +47,16 @@ assert.deepEqual(analysis.byIndicator.map((g) => [g.key, g.earned, g.maximum]), 
 assert.equal(mcq.correctCount, 1);
 assert.equal(mcq.facilityIndex, 50);
 assert.equal(analyzeAssessment(tagged, []).questions[0].optionStats[0].percentage, null);
+assert.deepEqual(normalizeItemTimes(tagged, { q1: 151000, q2: -1000, q3: '10', bogus: 1 }, 200000), { q1: 151000 });
+assert.deepEqual(normalizeItemTimes(tagged, { q1: 151000, q2: 151000 }, 200000), {}, 'implausible total is ignored');
+assert.deepEqual(normalizeItemTimes(tagged, null, 200000), {});
+const timed = gradeAssessment(tagged, { q1: 'A' }, { q1: 151000 });
+const timedAnalysis = analyzeAssessment(tagged, [ { attempt: { ...timed, responses: timed.results } }, submit({ q1: 'A' }) ]);
+assert.equal(timed.results.q1.time_spent_ms, 151000);
+assert.equal(timed.results.q2.time_spent_ms, undefined);
+assert.deepEqual(timedAnalysis.questions[0].timing, { samples: 1, averageMs: 151000, overThresholdCount: 1 });
+assert.equal(timedAnalysis.summary.smallSample, true);
+assert.equal(analysis.byIndicator[0].zone, 'yellow');
 console.log('self-check passed: assessment server-side grading (MCQ, MCMA, CATEGORY)');
 
 {

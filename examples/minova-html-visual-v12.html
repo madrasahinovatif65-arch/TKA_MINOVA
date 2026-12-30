@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <title>Contoh visual Matematika MINOVA 1.2</title>
+</head>
+<body>
+  <h1>Contoh visual Matematika MINOVA 1.2</h1>
+  <script type="application/json" id="minova-config">
+  {
+    "schema_version": "1.2",
+    "content_type": "PRACTICE",
+    "title": "Latihan visual Matematika kelas 6",
+    "subject": "MAT",
+    "grade": 6,
+    "duration_minutes": 15,
+    "stimuli": [
+      {
+        "id": "FRAC", "type": "svg",
+        "alt": "Batang terbagi menjadi empat bagian sama besar. Dua bagian pertama diarsir.",
+        "content": "<svg viewBox='0 0 160 40'><rect x='1' y='1' width='158' height='38' fill='white' stroke='black'/><rect x='1' y='1' width='79' height='38' fill='#047857'/><path d='M40 1V39 M80 1V39 M120 1V39' stroke='black'/></svg>"
+      }
+    ],
+    "questions": [
+      {
+        "id": "LUAS", "type": "MCQ", "structure": "SINGLE", "stimulus_id": null,
+        "prompt": "Berapakah luas persegi panjang tersebut dalam cm<sup>2</sup>?",
+        "media": {
+          "type": "svg", "alt": "Persegi panjang dengan panjang 8 cm dan lebar 3 cm.",
+          "content": "<svg viewBox='0 0 190 90'><rect x='12' y='10' width='128' height='48' fill='none' stroke='#047857' stroke-width='2'/><text x='58' y='78' font-size='15'>8 cm</text><text x='145' y='40' font-size='15'>3 cm</text></svg>"
+        },
+        "options": [{"id":"A","text":"11"},{"id":"B","text":"22"},{"id":"C","text":"24"},{"id":"D","text":"32"}],
+        "answer": ["C"], "indicator": "Luas persegi panjang", "cognitive_level": "AP", "points": 1, "scoring": "EXACT"
+      },
+      {
+        "id": "DIAGRAM", "type": "MCQ", "structure": "SINGLE", "stimulus_id": null,
+        "prompt": "Diagram mana menunjukkan batang P lebih tinggi daripada Q?",
+        "options": [
+          {"id":"A","media":{"type":"svg","alt":"P setinggi 2 petak, Q setinggi 3 petak.","content":"<svg viewBox='0 0 100 80'><path d='M10 55H92' stroke='black'/><rect x='24' y='25' width='18' height='30' fill='#047857'/><rect x='62' y='10' width='18' height='45' fill='#047857'/><text x='27' y='72'>P</text><text x='65' y='72'>Q</text></svg>"}},
+          {"id":"B","media":{"type":"svg","alt":"P setinggi 3 petak, Q setinggi 1 petak.","content":"<svg viewBox='0 0 100 80'><path d='M10 55H92' stroke='black'/><rect x='24' y='10' width='18' height='45' fill='#047857'/><rect x='62' y='40' width='18' height='15' fill='#047857'/><text x='27' y='72'>P</text><text x='65' y='72'>Q</text></svg>"}},
+          {"id":"C","media":{"type":"svg","alt":"P dan Q masing-masing setinggi 2 petak.","content":"<svg viewBox='0 0 100 80'><path d='M10 55H92' stroke='black'/><rect x='24' y='25' width='18' height='30' fill='#047857'/><rect x='62' y='25' width='18' height='30' fill='#047857'/><text x='27' y='72'>P</text><text x='65' y='72'>Q</text></svg>"}},
+          {"id":"D","media":{"type":"svg","alt":"P setinggi 1 petak, Q setinggi 2 petak.","content":"<svg viewBox='0 0 100 80'><path d='M10 55H92' stroke='black'/><rect x='24' y='40' width='18' height='15' fill='#047857'/><rect x='62' y='25' width='18' height='30' fill='#047857'/><text x='27' y='72'>P</text><text x='65' y='72'>Q</text></svg>"}}
+        ],
+        "answer": ["B"], "indicator": "Membandingkan tinggi pada diagram batang", "cognitive_level": "KU", "points": 1, "scoring": "EXACT"
+      },
+      {
+        "id": "PECAHAN", "type": "CATEGORY", "structure": "GROUP", "stimulus_id": "FRAC",
+        "prompt": "Untuk tiap gambar, tentukan apakah bagian yang diarsir sama besar dengan bagian yang diarsir pada stimulus.",
+        "categories": [{"id":"T","label":"Benar"},{"id":"F","label":"Salah"}],
+        "statements": [
+          {"id":"S1","answer":"T","media":{"type":"svg","alt":"Persegi panjang 160 × 40 dibagi dua sama besar, satu bagian diarsir.","content":"<svg viewBox='0 0 160 40'><rect x='1' y='1' width='158' height='38' fill='white' stroke='black'/><rect x='1' y='1' width='79' height='38' fill='#047857'/><path d='M80 1V39' stroke='black'/></svg>"}},
+          {"id":"S2","answer":"F","media":{"type":"svg","alt":"Persegi panjang 160 × 40 dibagi empat sama besar, satu bagian diarsir.","content":"<svg viewBox='0 0 160 40'><rect x='1' y='1' width='158' height='38' fill='white' stroke='black'/><rect x='1' y='1' width='39' height='38' fill='#047857'/><path d='M40 1V39 M80 1V39 M120 1V39' stroke='black'/></svg>"}},
+          {"id":"S3","answer":"T","media":{"type":"svg","alt":"Persegi panjang 160 × 40 dibagi dua secara mendatar, satu bagian diarsir.","content":"<svg viewBox='0 0 160 40'><rect x='1' y='1' width='158' height='38' fill='white' stroke='black'/><rect x='1' y='20' width='158' height='19' fill='#047857'/><path d='M1 20H159' stroke='black'/></svg>"}}
+        ],
+        "indicator": "Menentukan pecahan senilai", "cognitive_level": "R", "points": 1, "scoring": "EXACT"
+      },
+      {
+        "id": "SENILAI", "type": "MCMA", "structure": "GROUP", "stimulus_id": "FRAC",
+        "prompt": "Pilih pecahan yang senilai dengan bagian yang diarsir pada stimulus.",
+        "options": [
+          {"id":"A","text":"<sup>1</sup>⁄<sub>2</sub>"},
+          {"id":"B","text":"<sup>3</sup>⁄<sub>6</sub>"},
+          {"id":"C","text":"<sup>4</sup>⁄<sub>8</sub>"}
+        ],
+        "answer": ["A", "B", "C"], "indicator": "Menentukan pecahan senilai", "cognitive_level": "AP", "points": 1, "scoring": "EXACT"
+      }
+    ]
+  }
+  </script>
+</body>
+</html>

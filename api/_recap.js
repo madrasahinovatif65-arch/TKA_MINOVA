@@ -106,4 +106,10 @@ function gradeReport({ klass, subject, from, to, results, others, today }) {
   return { ...frame('Nilai', klass, subject, from, to, today), landscape: sections.some((s) => s.head.length > 11), sections, notes };
 }
 
-module.exports = { SUBJECTS, schoolTerm, legacySubject, fromLegacySession, attendanceReport, gradeReport, wibDate };
+function masteryZone(earned, maximum) {
+  if (!(maximum > 0)) return null;
+  const ratio = earned / maximum;
+  return ratio >= .8 ? 'green' : ratio >= .5 ? 'yellow' : 'red';
+}
+
+module.exports = { SUBJECTS, schoolTerm, legacySubject, fromLegacySession, attendanceReport, gradeReport, wibDate, masteryZone };

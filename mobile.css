@@ -150,7 +150,7 @@ textarea.form-control { min-height: 92px; }
   .assessment-layout { gap: 12px; }
   .assessment-question-card { padding: 14px; }
   .assessment-question-head { align-items: flex-start; }
-  .assessment-prompt { font-size: 15px; line-height: 1.65; }
+  .assessment-prompt { font-size: calc(15px * var(--question-scale, 1)); line-height: 1.65; }
   .assessment-stimulus { padding: 13px; }
   /* Kembali · Ragu-ragu · Lanjut tetap satu baris, lebar sama. */
   .assessment-footer { align-items: stretch; flex-wrap: nowrap; gap: 6px; }
@@ -189,7 +189,7 @@ textarea.form-control { min-height: 92px; }
   white-space: normal;
   text-transform: none;
   letter-spacing: normal;
-  font-size: 14px;
+  font-size: calc(14px * var(--question-scale, 1));
 }
 .category-matrix th:first-child { min-width: 140px; text-align: left; overflow-wrap: anywhere; }
 .category-matrix tbody th { font-weight: 500; line-height: 1.5; }
@@ -205,7 +205,7 @@ textarea.form-control { min-height: 92px; }
 .category-matrix input { width: 20px; height: 20px; margin: 0; }
 @media (max-width: 640px) {
   .category-matrix th,
-  .category-matrix td { font-size: 13px; }
+  .category-matrix td { font-size: calc(13px * var(--question-scale, 1)); }
   .category-matrix th { padding: 6px; }
   .category-matrix th:first-child { min-width: 120px; }
   .category-matrix td { min-width: 48px; }
@@ -687,6 +687,12 @@ textarea.form-control { min-height: 92px; }
   .assessment-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 /* Navigasi guru dan pintasan dashboard portrait. */
+@media (max-width: 599px) {
+  .assessment-option-grid { grid-template-columns: minmax(0, 1fr); }
+  .assessment-question-head { flex-wrap: wrap; }
+  .assessment-question-tools { flex-wrap: wrap; }
+}
+
 #teacher-sidebar .nav-group { margin-top: 8px; }
 #teacher-sidebar .nav-group-toggle { min-height: 38px; }
 #teacher-sidebar .nav-group-items { min-width: 0; }

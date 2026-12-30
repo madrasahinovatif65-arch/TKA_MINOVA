@@ -1,4 +1,11 @@
 'use strict';
+{
+  const assert = require('node:assert/strict');
+  const { masteryZone } = require('../api/_recap');
+  assert.deepEqual([masteryZone(0, 0), masteryZone(49.99, 100), masteryZone(50, 100), masteryZone(79.99, 100), masteryZone(80, 100)],
+    [null, 'red', 'yellow', 'yellow', 'green']);
+  assert.match(require('../recap').masteryZoneBadge('yellow'), /Zona Kuning/);
+}
 // Rekap, penyatuan absensi, dan .docx. Run: node test/recap.selfcheck.js (penyimpanan in-memory)
 process.env.SESSION_SECRET = 'selfcheck-secret';
 process.env.ADMIN_USERNAME = 'kepala';

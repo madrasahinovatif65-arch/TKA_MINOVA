@@ -60,4 +60,18 @@ function studentProjection(record) {
   };
 }
 
-module.exports = { createRecord, adminSummary, studentProjection };
+function practiceReview(record) {
+  if (record?.contentType !== 'PRACTICE') return null;
+  const assessment = studentProjection(record)?.assessment;
+  if (!assessment) return null;
+  // This explicit review is authorized separately after submission.
+  assessment.questions.forEach((question, index) => {
+    const original = record.config.questions[index];
+    if (question.type === 'CATEGORY') {
+      question.statements.forEach((statement, row) => { statement.answer = original.statements[row].answer; });
+    } else question.answer = original.answer;
+  });
+  return assessment;
+}
+
+module.exports = { createRecord, adminSummary, studentProjection, practiceReview };
