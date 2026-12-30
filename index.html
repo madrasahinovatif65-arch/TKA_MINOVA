@@ -83,11 +83,11 @@
         </button>
 
         <div class="nav-group">
-          <button type="button" class="nav-group-toggle" aria-label="Kelompok menu: Data Inti" aria-expanded="true" aria-controls="nav-group-data">
+          <button type="button" class="nav-group-toggle" aria-label="Kelompok menu: Data Inti" aria-expanded="false" aria-controls="nav-group-data">
             <span class="nav-group-label">Data Inti</span>
             <span class="nav-group-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
           </button>
-          <div class="nav-group-items" id="nav-group-data">
+          <div class="nav-group-items" id="nav-group-data" hidden>
             <button class="nav-item" data-section="classes" aria-label="Kelas &amp; Murid" title="Kelas &amp; Murid">
               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
               <span class="nav-label">Kelas &amp; Murid</span>
@@ -111,11 +111,11 @@
         </div>
 
         <div class="nav-group">
-          <button type="button" class="nav-group-toggle" aria-label="Kelompok menu: Evaluasi &amp; Live" aria-expanded="true" aria-controls="nav-group-evaluation">
+          <button type="button" class="nav-group-toggle" aria-label="Kelompok menu: Evaluasi &amp; Live" aria-expanded="false" aria-controls="nav-group-evaluation">
             <span class="nav-group-label">Evaluasi &amp; Live</span>
             <span class="nav-group-chevron" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
           </button>
-          <div class="nav-group-items" id="nav-group-evaluation">
+          <div class="nav-group-items" id="nav-group-evaluation" hidden>
             <button class="nav-item" data-section="quizzes" aria-label="Manajemen Asesmen" title="Manajemen Asesmen">
               <span class="nav-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M9 15h6M9 11h2"/></svg></span>
               <span class="nav-label">Manajemen Asesmen</span>
@@ -158,9 +158,7 @@
       <main class="content">
         <!-- ================= SECTION: OVERVIEW ================= -->
         <div id="section-overview" class="admin-section">
-          <div class="alert alert-warning">
-            <strong>Catatan Keamanan:</strong> Autentikasi menggunakan cookie <code>HttpOnly</code> berdurasi 8 jam. Tidak ada kredensial sensitif yang disimpan di <code>localStorage</code>. Perubahan kelas, absensi, kuis, dan nilai disinkronkan melalui tombol <strong>Simpan ke Server</strong> (<code>PUT /api/data</code>).
-          </div>
+          <nav id="admin-quick-menu" class="quick-menu" aria-label="Quick Menu Admin"></nav>
 
           <div class="stats-grid">
             <div class="card stat-card">
@@ -632,23 +630,36 @@
   <section id="teacher-home" class="hidden role-portal">
     <header class="student-header role-portal-header">
       <div><div class="portal-brand-title">Portal Guru • TKA MINOVA</div><div id="teacher-portal-identity" class="portal-identity">Guru Mapel</div></div>
-      <div class="portal-header-actions"><button id="btn-teacher-refresh" class="btn btn-outline btn-sm">Muat Ulang</button><button id="btn-teacher-logout" class="btn btn-danger btn-sm">Keluar</button></div>
+      <div class="portal-header-actions"><button id="btn-teacher-menu" type="button" class="btn btn-outline btn-sm teacher-menu-trigger" aria-controls="teacher-sidebar" aria-expanded="false">Menu</button><button id="btn-teacher-refresh" class="btn btn-outline btn-sm">Muat Ulang</button><button id="btn-teacher-logout" class="btn btn-danger btn-sm">Keluar</button></div>
     </header>
+    <button id="teacher-menu-backdrop" type="button" class="teacher-menu-backdrop" aria-label="Tutup menu guru"></button>
     <div class="role-portal-layout">
-      <aside class="role-portal-sidebar" aria-label="Menu Guru">
+      <aside id="teacher-sidebar" class="role-portal-sidebar" aria-label="Menu Guru">
+        <div class="teacher-sidebar-head"><strong>Semua Menu</strong><button id="btn-teacher-menu-close" type="button" class="btn btn-outline btn-sm" aria-label="Tutup menu guru">Tutup</button></div>
         <button class="role-portal-nav active" data-portal-role="teacher" data-portal-section="dashboard"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg></span>Dashboard Guru</button>
+        <div class="nav-group teacher-nav-group">
+          <button type="button" class="nav-group-toggle" aria-expanded="false" aria-controls="teacher-group-learning"><span class="nav-group-label">Pembelajaran</span><span class="nav-group-chevron" aria-hidden="true">⌄</span></button>
+          <div class="nav-group-items" id="teacher-group-learning" hidden>
         <button class="role-portal-nav" data-portal-role="teacher" data-portal-section="classes"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><path d="M16 3.128a4 4 0 0 1 0 7.744" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><circle cx="9" cy="7" r="4" /></svg></span>Kelas dan Murid</button>
         <button class="role-portal-nav" data-portal-role="teacher" data-portal-section="materials"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v16" /><path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" /></svg></span>Materi Pembelajaran</button>
+          </div>
+        </div>
+        <div class="nav-group teacher-nav-group">
+          <button type="button" class="nav-group-toggle" aria-expanded="false" aria-controls="teacher-group-evaluation"><span class="nav-group-label">Evaluasi &amp; Kegiatan</span><span class="nav-group-chevron" aria-hidden="true">⌄</span></button>
+          <div class="nav-group-items" id="teacher-group-evaluation" hidden>
         <button class="role-portal-nav" data-portal-role="teacher" data-portal-section="quizzes"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><path d="M12 11h4" /><path d="M12 16h4" /><path d="M8 11h.01" /><path d="M8 16h.01" /></svg></span>Manajemen Asesmen</button>
         <button class="role-portal-nav" data-portal-role="teacher" data-portal-section="monitoring"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" /></svg></span>Monitoring Pengerjaan</button>
         <button class="role-portal-nav" data-portal-role="teacher" data-portal-section="attendance"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v3" /><path d="M16 2v3" /><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18" /><path d="m9 15 2 2 4-4" /></svg></span>Verifikasi Kehadiran</button>
         <button class="role-portal-nav" data-portal-role="teacher" data-portal-section="recap"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h18v18H3z" /><path d="M3 9h18" /><path d="M9 9v12" /></svg></span>Rekap Kelas</button>
         <button class="role-portal-nav" data-portal-role="teacher" data-portal-section="analysis"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="M18 17V9" /><path d="M13 17V5" /><path d="M8 17v-3" /></svg></span>Analisis Hasil</button>
         <button class="role-portal-nav" data-portal-role="teacher" data-portal-section="live"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.247 7.761a6 6 0 0 1 0 8.478" /><path d="M19.075 4.933a10 10 0 0 1 0 14.134" /><path d="M4.925 19.067a10 10 0 0 1 0-14.134" /><path d="M7.753 16.239a6 6 0 0 1 0-8.478" /><circle cx="12" cy="12" r="2" /></svg></span>Live Session</button>
+          </div>
+        </div>
         <button class="role-portal-nav" data-portal-role="teacher" data-portal-section="profile"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg></span>Profil</button>
       </aside>
       <main class="content role-portal-content">
         <section id="teacher-section-dashboard" class="role-portal-section">
+          <nav id="teacher-quick-menu" class="quick-menu" aria-label="Quick Menu Guru"></nav>
           <div class="card portal-todo"><div class="card-title">Perlu dikerjakan</div><div id="teacher-todo" class="portal-todo-list">Memuat...</div></div>
           <div class="stats-grid">
             <div class="card stat-card"><div class="stat-label">Penugasan Kelas/Mapel</div><div id="teacher-stat-assignments" class="stat-value">0</div></div>
