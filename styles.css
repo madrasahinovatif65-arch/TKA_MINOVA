@@ -1167,6 +1167,33 @@
 .role-portal-nav.active { color:var(--primary-deep); background:var(--primary-soft, rgba(5,150,105,.10)); }
 .role-portal-content { width:100%; max-width:none; min-width:0; padding:24px clamp(14px,2.5vw,32px) 36px; }
 .role-portal-section { width:100%; min-width:0; }
+.tka-program-card { margin-bottom:16px; }
+.tka-program-card h3, .tka-program-card h4 { font-size:14px; }
+.tka-program-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:12px 0; }
+.tka-program-toolbar select { flex:1 1 170px; width:auto; max-width:320px; }
+.tka-program-dates { list-style:none; display:grid; gap:6px; margin:8px 0 12px; }
+.tka-program-dates li { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; padding:8px 0; border-bottom:1px solid var(--border); }
+.tka-program-dates time { display:block; color:var(--text-muted); font-size:13px; }
+.tka-program-dates li > span { color:var(--primary-deep); font-size:13px; font-weight:600; }
+.tka-program-matrix { padding:8px 0; border-bottom:1px solid var(--border); }
+.tka-program-matrix summary { min-height:40px; padding:8px 0; font-weight:600; cursor:pointer; }
+.tka-program-matrix h3 { margin:8px 0 4px; }
+.tka-program-matrix ul, .tka-program-review ul { padding-left:18px; }
+.tka-program-source { margin:12px 0; max-width:440px; border:1px solid var(--border); border-radius:var(--radius-sm); }
+.tka-program-source table { width:100%; border-collapse:collapse; }
+.tka-program-source caption { padding:8px 10px; text-align:left; font-weight:600; }
+.tka-program-source td, .tka-program-source th { padding:7px 10px; text-align:left; }
+.tka-program-question { min-width:0; margin:12px 0; padding:8px 10px; border:1px solid var(--border); border-radius:var(--radius-sm); }
+.tka-program-question legend { padding:0 4px; font-weight:600; overflow-wrap:anywhere; }
+.tka-program-question label { display:flex; align-items:center; gap:8px; min-height:40px; cursor:pointer; }
+.tka-program-question input { flex:none; accent-color:var(--primary); }
+.tka-program-strategy { margin:10px 0 14px; padding:10px 12px; background:var(--primary-soft); border-radius:var(--radius-sm); }
+.tka-program-strategy p + p { margin-top:6px; }
+.tka-program-review table { min-width:590px; }
+.tka-program-review select { max-width:260px; }
+.tka-program-review th[scope="row"] { background:transparent; font-weight:600; }
+#student-tka-program > .btn, #teacher-tka-program button { margin-top:8px; }
+#teacher-tka-program .form-hint, #student-tka-program .form-hint { margin:6px 0; }
 .portal-todo { margin-bottom:16px; }
 .portal-todo-list { display:flex; flex-direction:column; gap:8px; margin-top:12px; }
 .portal-todo-item { display:flex; align-items:center; gap:12px; min-height:44px; padding:8px 12px; border:1px solid var(--border); border-radius:9px; background:transparent; color:var(--text); font:inherit; text-align:left; cursor:pointer; }

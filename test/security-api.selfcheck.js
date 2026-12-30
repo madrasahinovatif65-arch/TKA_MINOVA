@@ -4,7 +4,11 @@ process.env.SESSION_SECRET = 'security-api-test-session-secret';
 process.env.ADMIN_PASSWORD = 'admin-test-password';
 process.env.ADMIN_USERNAME = 'admin';
 process.env.PIN_PEPPER = 'security-test-pin-pepper';
+// Tests must remain in process memory even if local Firebase credentials exist.
+delete process.env.FIREBASE_SERVICE_ACCOUNT;
+delete process.env.FIREBASE_PROJECT_ID;
 const handler = require('../api/index');
+const tkaProgram = require('../api/_tka-program');
 
 async function call(method, url, body, cookie, ip = '192.0.2.20') {
   const req = { method, url, body, headers: { 'x-real-ip': ip, ...(cookie ? { cookie } : {}) } };
@@ -101,6 +105,80 @@ async function extraChecks(adminCookie) {
   assert.equal((await call('GET', url, null, student)).status, 403);
   const byAdmin = await call('POST', '/api/sessions', session, adminCookie);
   assert.equal((await call('GET', '/api/join/' + byAdmin.data.code + '/attempts', null, mat)).status, 404);
+  await tkaProgramChecks({ adminCookie, mat, ind, student, login });
+}
+
+async function tkaProgramChecks({ adminCookie, mat, ind, student, login }) {
+  const days = (iso) => tkaProgram.catalog(Date.parse(iso)).schedule.map((item) => item.daysLeft);
+  assert.deepEqual(days('2027-04-06T16:59:59Z'), [1, 2]);
+  assert.deepEqual(days('2027-04-06T17:00:00Z'), [0, 1]);
+  assert.deepEqual(days('2027-04-07T17:00:00Z'), [-1, 0]);
+  assert.deepEqual(days('2027-04-08T17:00:00Z'), [-2, -1]);
+  const studentUrl = '/api/student/tka-program';
+  const teacherUrl = '/api/teacher/tka-program';
+  const classId = 'kelas-6a';
+  const classUrl = teacherUrl + '?classId=' + classId;
+  const ratioGap = { d1: 3, d2: 0, d3: 0, d4: 1, d5: 3, d6: 2 };
+  const percentGap = { d1: 3, d2: 0, d3: 1, d4: 2, d5: 0, d6: 0 };
+  const allCorrect = { d1: 3, d2: 0, d3: 1, d4: 2, d5: 3, d6: 2 };
+  assert.equal(tkaProgram.diagnoseAnswers(allCorrect).suggestedLesson, 'apply');
+  const mixed = tkaProgram.diagnoseAnswers({ ...allCorrect, d3: 0 });
+  assert.equal(mixed.needsReview, true);
+  assert.equal(mixed.suggestedLesson, null);
+
+  const state = (await call('GET', '/api/data', null, adminCookie)).data;
+  state.classes.find((item) => item.id === classId).students.push({ id: 'murid02', name: 'Murid Dua', number: 2, pin: '2345' });
+  state.classes.push({ id: 'kelas-6b', name: 'Kelas 6B', students: [{ id: 'murid03', name: 'Murid Tiga', number: 1, pin: '3456' }] });
+  assert.equal((await call('PUT', '/api/data', state, adminCookie)).status, 200);
+  const other = await login('murid02', '2345', '192.0.2.36');
+  const outside = await login('murid03', '3456', '192.0.2.37');
+  assert.ok(other && outside);
+
+  assert.equal((await call('GET', '/api/tka-program/catalog')).status, 403);
+  const framework = (await call('GET', '/api/tka-program/catalog', null, student)).data.data;
+  assert.deepEqual(framework.schedule.map((item) => item.date), ['2027-04-07', '2027-04-08']);
+  assert.deepEqual(framework.matrices.map(({ subject, groups }) => [subject, groups.length]), [['MAT', 4], ['IND', 3]]);
+  assert.equal((await call('GET', classUrl, null, student)).status, 403);
+  assert.equal((await call('POST', teacherUrl, { action: 'open', classId }, ind)).status, 403);
+  assert.equal((await call('POST', teacherUrl, { action: 'open', classId: 'kelas-6b' }, mat)).status, 403);
+  assert.equal((await call('GET', teacherUrl + '?classId=kelas-6b', null, mat)).status, 403);
+  assert.equal((await call('POST', studentUrl, { action: 'diagnose', answers: ratioGap }, student)).status, 409);
+  assert.equal((await call('POST', teacherUrl, { action: 'open', classId }, mat)).status, 200);
+  assert.equal((await call('GET', studentUrl + '?classId=kelas-6a&studentId=murid01', null, outside)).data.data.status, 'closed');
+  const ready = (await call('GET', studentUrl, null, student)).data.data;
+  assert.equal(ready.status, 'ready');
+  assert.equal(ready.diagnosis.questions.length, 6);
+  assert.ok(ready.diagnosis.questions.every((item) => !Object.hasOwn(item, 'correct')));
+  assert.equal((await call('POST', studentUrl, { action: 'diagnose', answers: { d1: 1 } }, student)).status, 400);
+  assert.equal((await call('POST', teacherUrl, { action: 'assign', classId, studentId: 'murid01', lessonId: 'ratio' }, mat)).status, 409);
+  assert.equal((await call('POST', teacherUrl, { action: 'assign', classId, studentId: 'murid03', lessonId: 'ratio' }, mat)).status, 404);
+  assert.equal((await call('POST', studentUrl, { action: 'diagnose', answers: ratioGap }, student)).status, 200);
+  assert.equal((await call('POST', studentUrl, { action: 'diagnose', answers: percentGap }, other)).status, 200);
+  // Duplicates and forged student IDs cannot overwrite an existing diagnosis.
+  assert.equal((await call('POST', studentUrl, { action: 'diagnose', answers: allCorrect, studentId: 'murid02' }, student)).status, 200);
+  const submitted = (await call('GET', classUrl, null, mat)).data.data.rows;
+  assert.deepEqual(submitted.map(({ suggestedLesson, evidence }) => [suggestedLesson, evidence.reduce((sum, item) => sum + item.correct, 0)]),
+    [['ratio', 4], ['percent', 4]]);
+  assert.deepEqual((await call('GET', studentUrl, null, student)).data.data, { status: 'pending' });
+  assert.equal((await call('POST', studentUrl, { action: 'check', answers: { c1: 1, c2: 0 }, lessonId: 'ratio' }, student)).status, 409);
+  const assignment = { action: 'assign', classId, studentId: 'murid01', lessonId: 'ratio' };
+  assert.equal((await call('POST', teacherUrl, assignment, ind)).status, 403);
+  assert.equal((await call('POST', teacherUrl, assignment, mat)).status, 200);
+  assert.equal((await call('POST', teacherUrl, { ...assignment, lessonId: 'percent' }, mat)).status, 409);
+  assert.deepEqual((await call('GET', studentUrl + '?studentId=murid01', null, other)).data.data, { status: 'pending' });
+  const assigned = (await call('GET', studentUrl, null, student)).data.data;
+  assert.equal(assigned.status, 'assigned');
+  assert.equal(assigned.lesson.title, 'Bandingkan bagian dengan seluruhnya');
+  assert.equal(assigned.lesson.discussion, undefined);
+  assert.ok(assigned.lesson.questions.every((item) => !Object.hasOwn(item, 'correct')));
+  assert.equal((await call('POST', studentUrl, { action: 'check', answers: { c1: 0, c2: 0 } }, student)).data.data.passed, false);
+  assert.equal((await call('GET', studentUrl, null, student)).data.data.status, 'assigned');
+  assert.equal((await call('POST', studentUrl, { action: 'check', answers: { c1: 1, c2: 0 } }, student)).data.data.passed, true);
+  const finished = (await call('GET', studentUrl, null, student)).data.data;
+  assert.equal(finished.status, 'completed');
+  assert.match(finished.lesson.discussion, /32 dari seluruh 40 buku/);
+  assert.equal((await call('GET', classUrl, null, mat)).data.data.rows[0].completed, true);
+  console.log('self-check passed: TKA 2027 catalog and dates, role boundaries, personalized diagnosis, reviewed assignment, and completion');
 }
 
 (async () => {

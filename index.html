@@ -655,6 +655,7 @@
         <button class="role-portal-nav" data-portal-role="teacher" data-portal-section="live"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.247 7.761a6 6 0 0 1 0 8.478" /><path d="M19.075 4.933a10 10 0 0 1 0 14.134" /><path d="M4.925 19.067a10 10 0 0 1 0-14.134" /><path d="M7.753 16.239a6 6 0 0 1 0-8.478" /><circle cx="12" cy="12" r="2" /></svg></span>Live Session</button>
           </div>
         </div>
+        <button type="button" class="role-portal-nav" data-portal-role="teacher" data-portal-section="tka-program" aria-label="Program TKA"><span class="nav-icon" aria-hidden="true">◎</span>Program TKA</button>
         <button class="role-portal-nav" data-portal-role="teacher" data-portal-section="profile"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg></span>Profil</button>
       </aside>
       <main class="content role-portal-content">
@@ -747,6 +748,18 @@
             <div class="table-wrap"><table style="min-width:0;"><thead><tr><th>No.</th><th>Nama</th><th>Status</th></tr></thead><tbody id="teacher-live-body"></tbody></table></div>
           </div>
         </section>
+        <section id="teacher-section-tka-program" class="role-portal-section hidden">
+          <div class="card tka-program-card">
+            <h2 class="card-title">Program TKA</h2>
+            <p class="card-subtitle">Uji coba numerasi kelas 6 · Membandingkan persentase kehadiran</p>
+            <div class="tka-program-toolbar">
+              <label for="teacher-tka-class">Kelas Matematika</label>
+              <select id="teacher-tka-class" class="form-control"></select>
+              <button type="button" class="btn btn-outline" id="teacher-tka-refresh">Muat ulang hasil</button>
+            </div>
+            <div id="teacher-tka-program" tabindex="-1"></div>
+          </div>
+        </section>
         <section id="teacher-section-profile" class="role-portal-section hidden">
           <div class="card"><div class="card-title">Profil Guru</div><div id="teacher-profile-details" class="portal-profile-details"></div></div>
         </section>
@@ -770,13 +783,30 @@
         <button class="role-portal-nav" data-portal-role="student" data-portal-section="attendance"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v3" /><path d="M16 2v3" /><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 9h18" /><path d="m9 15 2 2 4-4" /></svg></span>Kehadiran</button>
         <button class="role-portal-nav" data-portal-role="student" data-portal-section="results"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="M18 17V9" /><path d="M13 17V5" /><path d="M8 17v-3" /></svg></span>Hasil Belajar</button>
         <button class="role-portal-nav" data-portal-role="student" data-portal-section="profile"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg></span>Profil</button>
+        <button type="button" class="role-portal-nav" data-portal-role="student" data-portal-section="tka-program"><span aria-hidden="true">◎</span>Program TKA</button>
       </aside>
       <main class="content role-portal-content">
         <section id="student-section-dashboard" class="role-portal-section">
+          <div class="card tka-program-card">
+            <h2 class="card-title">Jadwal TKA 2027</h2>
+            <div id="student-tka-dates"><p class="form-hint" role="status">Memuat jadwal TKA…</p></div>
+            <button type="button" class="btn btn-outline btn-sm" data-portal-role="student" data-portal-section="tka-program">Buka Program TKA</button>
+          </div>
           <div class="card portal-todo"><div class="card-title">Perlu dikerjakan</div><div id="student-todo" class="portal-todo-list">Memuat...</div></div>
           <div class="stats-grid">
             <div class="card stat-card"><div class="stat-label">Asesmen MINOVA</div><div id="student-stat-available" class="stat-value">0</div></div>
             <div class="card stat-card"><div class="stat-label">Sudah Dikerjakan</div><div id="student-stat-done" class="stat-value">0</div></div>
+          </div>
+        </section>
+        <section id="student-section-tka-program" class="role-portal-section hidden">
+          <div class="card tka-program-card">
+            <h2 class="card-title">Kompas Topik</h2>
+            <p class="card-subtitle">Uji coba numerasi kelas 6 · Membandingkan persentase kehadiran</p>
+            <div id="student-tka-program" tabindex="-1"><p class="form-hint" role="status">Memuat program TKA…</p></div>
+          </div>
+          <div class="card tka-program-card">
+            <h2 class="card-title">Kisi-kisi TKA SD/MI</h2>
+            <div id="student-tka-matrices"><p class="form-hint" role="status">Memuat kisi-kisi…</p></div>
           </div>
         </section>
         <section id="student-section-materials" class="role-portal-section hidden">

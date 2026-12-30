@@ -107,6 +107,15 @@ Asesmen baru hanya menerima tiga model soal:
 
 Kunci jawaban setiap baris Kategori dipilih secara independen; semua baris boleh berkunci sama, tanpa pola selang-seling yang dipaksakan. Maksimal 30 soal dan durasi maksimal 75 menit. Server hanya menerima schema HTML 1.1 dan menolak schema sebelumnya. Struktur soal tunggal/kelompok stimulus, level kognitif, indikator, serta bobot tetap divalidasi oleh server. Builder kuis terstruktur dan kuis HTML lama tidak diperlakukan sebagai format standar asesmen TKA MINOVA.
 
+## Uji coba Program TKA 2027
+
+1. Masuk sebagai guru yang ditugaskan Matematika. Buka **Program TKA**, pilih satu kelas, lalu pilih **Buka diagnosis kelas**.
+2. Masuk sebagai murid kelas tersebut. Di **Program TKA**, kerjakan enam soal diagnosis tentang pembacaan tabel, pembanding, dan persentase. Dua matriks dan jadwal tersedia walaupun kelas belum membuka diagnosis.
+3. Kembali sebagai guru, muat ulang hasil kelas, tinjau bukti, dan tetapkan satu latihan. Status **Perlu cek lagi** berarti dua butir awal untuk kemampuan itu memberi hasil yang berbeda.
+4. Murid membuka status terbaru, membaca Kartu Jurus, dan mengerjakan dua soal cek ulang. Jika keduanya benar, pembahasan dan status **Cek ulang selesai** muncul.
+
+Pilot mencatat satu pengumpulan diagnosis dan satu penetapan latihan per murid. Hasil program disimpan terpisah dari nilai dan percobaan Asesmen MINOVA. Jadwal memakai hari kalender WIB dan tanggal yang diberikan madrasah. Uji lokal sebaiknya memakai akun dan data simulasi.
+
 ## Jawaban kuis HTML
 
 Pada kuis kelas dan tautan token, isian `input`, `select`, dan `textarea` yang sudah ada saat halaman kuis dimuat otomatis tersimpan di perangkat murid sampai dikumpulkan.
