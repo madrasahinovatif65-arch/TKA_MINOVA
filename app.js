@@ -453,8 +453,8 @@
       getStudentAssessment(id) { return this.request(`/student/assessment/${encodeURIComponent(id)}`); },
       reportAssessmentLeave(id, count) { return this.request(`/student/assessment/${encodeURIComponent(id)}/leave`, { method: 'POST', body: { count }, keepalive: true }); },
       startStudentAssessment(id, token = '') { return this.request(`/student/assessment/${encodeURIComponent(id)}/start`, { method: 'POST', body: token ? { token } : {} }); },
-      submitStudentAssessment(id, responses, submissionId, offlineRecovery = false, durationSeconds) {
-        return this.request(`/student/assessment/${encodeURIComponent(id)}`, { method: 'POST', body: { responses, submissionId, offlineRecovery, durationSeconds } });
+      submitStudentAssessment(id, responses, submissionId, offlineRecovery = false, durationSeconds, time_spent_ms) {
+        return this.request(`/student/assessment/${encodeURIComponent(id)}`, { method: 'POST', body: { responses, submissionId, offlineRecovery, durationSeconds, time_spent_ms } });
       },
 
       // --- Live Session HTML (kode 6 digit) ---
@@ -501,6 +501,7 @@
 
     function switchView(viewName) {
       document.querySelector('.quick-menu-dialog[open]')?.close();
+      if (viewName !== 'assessment-runner' && $('assessment-media-zoom')?.open) $('assessment-media-zoom').close();
       Object.entries(VIEW_IDS).forEach(([name, id]) => {
         const el = $(id);
         if (el) el.classList.toggle('hidden', name !== viewName);
@@ -2834,7 +2835,7 @@
         }
       }
 
-      if (source.length > MAX_PAYLOAD_BYTES) {
+      if (new TextEncoder().encode(source).length > MAX_PAYLOAD_BYTES) {
         warnings.push('Ukuran HTML melampaui batas parser 1 MiB. Hapus salinan payload base64 yang tidak diperlukan dari body atau kompres gambar; pertahankan referensi stimulus di minova-config.');
       }
 
@@ -3573,6 +3574,7 @@
         } catch { /* regular local draft remains available */ }
         APP.assessmentRunner = {
           active: true, previewOnly: false, returnView: 'student', assessment, answers: recoveryDraft?.responses || assessmentDraft.answers, pendingSubmissionId: recoveryDraft?.submissionId || null,
+          itemTimes: Object.assign(Object.create(null), assessmentDraft.time_spent_ms || recoveryDraft?.time_spent_ms),
           markedDoubt: assessmentDraft.markedDoubt.filter((qid) => assessment.questions.some((question) => question.id === qid)),
           currentIndex: 0, deadline, pausedMs: Number(started.pausedMs || res.pausedMs) || 0, timer: null, submitting: false, submitted: false
         };
@@ -3588,6 +3590,7 @@
         switchView('assessment-runner');
         renderAssessmentQuestion();
         startAssessmentCountdown();
+        trackAssessmentItemTime();
       } catch (err) {
         const message = err.message || 'Terjadi kesalahan.';
         if (APP.studentAssessmentTokenId === id) {
@@ -3726,6 +3729,7 @@
       $('exam-lock').classList.toggle('hidden', !(left > 0));
       $('view-assessment-runner').inert = left > 0;
       if (!(left > 0)) return;
+      if ($('assessment-media-zoom').open) $('assessment-media-zoom').close();
       $('exam-lock-time').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
       $('exam-lock-count').textContent = lock.count;
       $('exam-lock-timer-note').textContent = (lock.pauseUntil || 0) > Date.now() ? 'Waktu ujian dijeda.' : 'Waktu ujian tetap berjalan.';
@@ -3757,6 +3761,7 @@
     function examTick() {
       if (isExamRunning() && document.hasFocus()) examReturned();
       renderExamLock();
+      trackAssessmentItemTime();
       if (isExamRunning() && ++examTicks % 5 === 0) syncExamLock();
     }
 
@@ -3794,6 +3799,43 @@
       wrap.querySelector('[data-reading-size="1"]').disabled = index === sizes.length - 1;
     }
 
+    function setAssessmentQuestionScale(action) {
+      const scales = [0.9, 1, 1.2, 1.4];
+      let index = APP.assessmentQuestionScale ?? 1;
+      index = action === 'reset' ? 1 : Math.max(0, Math.min(scales.length - 1, index + Number(action)));
+      APP.assessmentQuestionScale = index;
+      $('assessment-runner-question-card').style.setProperty('--question-scale', scales[index]);
+      document.querySelector('[data-question-size="-1"]').disabled = index === 0;
+      document.querySelector('[data-question-size="1"]').disabled = index === scales.length - 1;
+    }
+
+    function assessmentMathHtml(value) {
+      return esc(value)
+        .replace(/&amp;((?:amp|lt|gt|quot|apos|nbsp|#\d{1,7}|#x[\da-f]{1,6});)/gi, '&$1')
+        .replace(/&lt;(\/?(?:sup|sub|strong|em|span)|br\s*\/?)&gt;/gi, '<$1>');
+    }
+
+    function assessmentMediaHtml(media, zoom = false) {
+      if (!media || typeof media.content !== 'string') return '';
+      const source = media.type === 'svg' ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(media.content)
+        : /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(media.content) ? media.content : '';
+      if (!source) return esc(media.alt || '');
+      const alt = media.alt || 'Stimulus gambar';
+      const image = `<img class="assessment-media-image" src="${esc(source)}" alt="${esc(alt)}" decoding="async">`;
+      return zoom ? `<button type="button" class="assessment-media-trigger" data-assessment-zoom aria-haspopup="dialog" aria-label="Perbesar: ${esc(alt)}">${image}</button>` : image;
+    }
+
+    function openAssessmentMediaZoom(trigger) {
+      const content = $('assessment-media-zoom-content');
+      const image = trigger.querySelector('img');
+      const frame = trigger.closest('.assessment-stimulus-content')?.querySelector('iframe');
+      if (!image && !frame) return;
+      content.replaceChildren((image || frame).cloneNode(true));
+      content.classList.remove('is-magnified');
+      $('assessment-media-double').setAttribute('aria-pressed', 'false');
+      $('assessment-media-zoom').showModal();
+    }
+
     function renderAssessmentStimulus(stimulus) {
       const state = APP.assessmentRunner;
       const container = $('assessment-runner-stimulus');
@@ -3807,16 +3849,21 @@
       container.replaceChildren();
       const long = isLongStimulus(stimulus);
       wrap.classList.toggle('is-long', long);
-      wrap.classList.toggle('is-frame', stimulus.type !== 'text');
+      const visual = ['svg', 'image'].includes(stimulus.type) ? assessmentMediaHtml(stimulus, true) : '';
+      wrap.classList.toggle('is-frame', !visual && stimulus.type !== 'text');
       wrap.style.top = `${document.querySelector('#view-assessment-runner .assessment-topbar').offsetHeight + 6}px`;
       setReadingScale(0);
       // Pop-up terbuka otomatis sekali untuk tiap bacaan.
       state.openedStimuli ||= new Set();
       const firstTime = long && !state.openedStimuli.has(stimulus.id);
       state.openedStimuli.add(stimulus.id);
-      setStimulusReading(firstTime && window.matchMedia('(max-width: 899px)').matches);
+      setStimulusReading(firstTime && window.matchMedia('(max-width: 767px)').matches);
       if (stimulus.type === 'text') {
         container.textContent = String(stimulus.content ?? '');
+        return;
+      }
+      if (visual) {
+        container.innerHTML = visual;
         return;
       }
       const frame = document.createElement('iframe');
@@ -3827,6 +3874,8 @@
       frame.srcdoc = buildAssessmentStimulusDocument(stimulus)
         + (isExamRunning() ? '<style>*{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none}</style>' : '');
       container.appendChild(frame);
+      // The legacy document remains opaque; zoom opens a larger sandboxed copy.
+      if (long) container.insertAdjacentHTML('beforeend', '<button type="button" class="btn btn-outline btn-sm assessment-zoom-frame" data-assessment-zoom aria-haspopup="dialog">Perbesar stimulus</button>');
     }
 
     function assessmentAnswered(question) {
@@ -3844,7 +3893,7 @@
       const q = assessment.questions[idx], value = state.answers[q.id];
       const nav = assessment.questions.map((item, i) => `
         <button type="button" class="q-nav-pill ${assessmentAnswered(item) ? 'answered' : ''} ${assessmentMarkedDoubt(item) ? 'flagged' : ''} ${i === idx ? 'current' : ''}"
-          data-assessment-goto="${i}" aria-label="Buka soal ${i + 1}">${i + 1}</button>`).join('');
+          data-assessment-goto="${i}" aria-label="Buka soal ${i + 1}${assessmentMarkedDoubt(item) ? ', ditandai ragu' : ''}"${i === idx ? ' aria-current="true"' : ''}>${i + 1}</button>`).join('');
       $('assessment-runner-nav').innerHTML = nav;
       const answered = assessment.questions.filter(assessmentAnswered).length;
       const flaggedCount = assessment.questions.filter(assessmentMarkedDoubt).length;
@@ -3853,10 +3902,14 @@
       $('assessment-runner-nav-open').textContent = `Daftar Soal · ${answered}/${assessment.questions.length}`;
       $('assessment-runner-nav-open').disabled = state.submitting || state.submitted;
       $('assessment-runner-number').textContent = `Soal ${idx + 1} / ${assessment.questions.length}`;
-      $('assessment-runner-prompt').textContent = q.prompt || '';
+      const visualSchema = assessment.schema_version === '1.2';
+      const prompt = $('assessment-runner-prompt');
+      if (visualSchema) prompt.innerHTML = assessmentMathHtml(q.prompt_html ?? q.prompt);
+      else prompt.textContent = q.prompt || '';
 
       const stimulus = q.structure === 'GROUP'
-        ? assessment.stimuli.find((item) => item.id === q.stimulus_id) : null;
+        ? assessment.stimuli.find((item) => item.id === q.stimulus_id)
+        : visualSchema && q.media ? { ...q.media, id: `single:${q.id}` } : null;
       const stimulusWrap = $('assessment-runner-stimulus-wrap');
       stimulusWrap.classList.toggle('hidden', !stimulus);
       $('assessment-runner-question-card').classList.toggle('has-stimulus', Boolean(stimulus));
@@ -3882,21 +3935,27 @@
       const area = $('assessment-runner-answer');
       if (q.type === 'MCQ' || q.type === 'MCMA') {
         const multiple = q.type === 'MCMA';
+        const hasImages = visualSchema && q.options.some((option) => option.media);
         area.innerHTML = `
-          ${multiple ? '<p class="form-hint">Centang semua opsi yang tepat.</p>' : ''}
+          <p class="form-hint">${multiple ? 'Pilih semua jawaban yang benar — jawaban benar lebih dari satu.' : 'Pilih satu jawaban.'}</p>
+          <div class="${hasImages ? 'assessment-option-grid' : 'assessment-option-list'}">
           ${(q.options || []).map((option, optionIndex) => {
             const checked = multiple ? (Array.isArray(value) && value.includes(option.id)) : value === option.id;
-            return `
+            const label = String.fromCharCode(65 + optionIndex);
+            const text = visualSchema ? assessmentMathHtml(option.text_html ?? option.text) : esc(option.text);
+            const media = visualSchema && option.media ? assessmentMediaHtml(option.media, true) : '';
+            return `${hasImages ? `<div class="assessment-option-card ${checked ? 'selected' : ''}">` : ''}
               <label class="runner-option ${checked ? 'selected' : ''}">
                 <input type="${multiple ? 'checkbox' : 'radio'}" name="assessment-${esc(q.id)}"
                   value="${esc(option.id)}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}
-                  data-assessment-choice="1" />
-                <span><strong>${String.fromCharCode(65 + optionIndex)}.</strong> ${esc(option.text)}</span>
-              </label>`;
-          }).join('')}`;
+                  ${media && !option.text ? `aria-label="${label}. ${esc(option.media.alt)}"` : ''} data-assessment-choice="1" />
+                <span><strong>${label}.</strong> ${text}</span>
+              </label>${hasImages ? media + '</div>' : ''}`;
+          }).join('')}</div>`;
       } else if (q.type === 'CATEGORY') {
         const categories = q.categories || [];
         area.innerHTML = `
+          <p class="form-hint">Pilih satu kategori untuk setiap pernyataan.</p>
           <div class="category-matrix-wrap">
             <table class="category-matrix">
               <thead><tr>
@@ -3905,10 +3964,11 @@
               </tr></thead>
               <tbody>${(q.statements || []).map((statement, statementIndex) => `
                 <tr>
-                  <th scope="row">${statementIndex + 1}. ${esc(statement.text)}</th>
+                  <th scope="row">${statementIndex + 1}. ${visualSchema ? assessmentMathHtml(statement.text_html ?? statement.text) : esc(statement.text)}
+                    ${visualSchema ? assessmentMediaHtml(statement.media, true) : ''}</th>
                   ${categories.map((category) => `<td><label>
                     <input type="radio" name="assessment-${esc(q.id)}-${esc(statement.id)}" value="${esc(category.id)}"
-                      data-assessment-category="${esc(statement.id)}" aria-label="${esc(category.label)}"
+                      data-assessment-category="${esc(statement.id)}" aria-label="${esc(category.label)}, pernyataan ${statementIndex + 1}"
                       ${value?.[statement.id] === category.id ? 'checked' : ''} ${disabled ? 'disabled' : ''} />
                   </label></td>`).join('')}
                 </tr>`).join('')}
@@ -3935,16 +3995,35 @@
       return Array.isArray(APP.assessmentRunner.markedDoubt) && APP.assessmentRunner.markedDoubt.includes(question.id);
     }
 
-    function saveAssessmentRunnerDraft() {
+    function trackAssessmentItemTime() {
+      const state = APP.assessmentRunner;
+      if (!state.active || state.previewOnly || state.submitted) return;
+      const now = performance.now();
+      const previous = state.itemTimeSample;
+      if (previous) {
+        const elapsed = Math.min(2000, Math.max(0, Math.round(now - previous.at)));
+        state.itemTimes[previous.id] = (state.itemTimes[previous.id] || 0) + elapsed;
+      }
+      const question = state.assessment.questions[state.currentIndex];
+      const visible = !document.hidden && !$('view-assessment-runner').inert && !state.submitting;
+      state.itemTimeSample = visible && question ? { id: question.id, at: now } : null;
+      if (state.itemTimeSample && now >= (state.itemTimeCheckpoint || 0)) {
+        state.itemTimeCheckpoint = now + 15000;
+        saveAssessmentRunnerDraft(true);
+      }
+    }
+
+    function saveAssessmentRunnerDraft(telemetryCheckpoint = false) {
       const state = APP.assessmentRunner;
       if (state.previewOnly || !state.assessment?.id) return;
-      saveAssessmentDraft(draftKey('asm', state.assessment.id), state.deadline, state.answers, state.markedDoubt);
+      saveAssessmentDraft(draftKey('asm', state.assessment.id), state.deadline, state.answers, state.markedDoubt, state.itemTimes);
+      if (telemetryCheckpoint && !Object.keys(state.answers).length && !state.markedDoubt.length) return;
       const studentId = APP.studentProfile?.studentId;
       if (studentId && state.deadline) {
         putAttemptRecovery({
           kind: 'draft', studentId, assessmentId: state.assessment.id, deadline: state.deadline, pausedMs: assessmentEndsAt() - state.deadline, untimed: Boolean(state.assessment.untimed),
           submissionId: assessmentRecoveryDraftId(studentId, state.assessment.id, state.deadline),
-          responses: state.answers, markedDoubt: state.markedDoubt, updatedAt: Date.now(),
+          responses: state.answers, markedDoubt: state.markedDoubt, time_spent_ms: state.itemTimes, updatedAt: Date.now(),
         }).catch(() => {});
       }
     }
@@ -3968,6 +4047,8 @@
       const target = Number(index);
       if (!state.active || state.submitting || state.submitted || !Number.isInteger(target) || target < 0 || target >= total) return;
       state.currentIndex = target;
+      trackAssessmentItemTime();
+      saveAssessmentRunnerDraft(true);
       closeModal('modal-assessment-question-nav');
       renderAssessmentQuestion();
       if (window.matchMedia && window.matchMedia('(max-width: 760px)').matches) {
@@ -4033,13 +4114,15 @@
         return;
       }
       state.submitting = true;
+      trackAssessmentItemTime();
+      const itemTimes = { ...state.itemTimes };
       // Stopwatch Latihan dibiarkan agar tetap menghitung bila pengiriman gagal.
       if (state.timer && !state.assessment.untimed) clearInterval(state.timer);
       const submissionId = state.pendingSubmissionId || uid('sub');
       state.pendingSubmissionId = submissionId;
       try {
         const draftSubmissionId = assessmentRecoveryDraftId(APP.studentProfile?.studentId, state.assessment.id, state.deadline);
-        await putAttemptRecovery({ kind: 'submission', submissionId, draftSubmissionId, studentId: APP.studentProfile?.studentId, assessmentId: state.assessment.id, deadline: state.deadline, pausedMs: assessmentEndsAt() - state.deadline, durationSeconds: state.durationSeconds, capturedAt: Date.now(), responses: state.answers });
+        await putAttemptRecovery({ kind: 'submission', submissionId, draftSubmissionId, studentId: APP.studentProfile?.studentId, assessmentId: state.assessment.id, deadline: state.deadline, pausedMs: assessmentEndsAt() - state.deadline, durationSeconds: state.durationSeconds, capturedAt: Date.now(), responses: state.answers, time_spent_ms: itemTimes });
         await deleteAttemptRecovery(draftSubmissionId);
       } catch {
         state.submitting = false;
@@ -4048,7 +4131,7 @@
       }
       try {
         await syncExamLock(); // server perlu tahu jeda waktu sebelum menilai terlambat atau tidak
-        const result = await ApiClient.submitStudentAssessment(state.assessment.id, state.answers, submissionId, !state.assessment.untimed && Date.now() > assessmentEndsAt() + 30000, state.durationSeconds);
+        const result = await ApiClient.submitStudentAssessment(state.assessment.id, state.answers, submissionId, !state.assessment.untimed && Date.now() > assessmentEndsAt() + 30000, state.durationSeconds, itemTimes);
         await deleteAttemptRecovery(submissionId);
         await deleteAttemptRecovery(assessmentRecoveryDraftId(APP.studentProfile?.studentId, state.assessment.id, state.deadline));
         state.submitted = true;
@@ -4088,6 +4171,10 @@
       }
       const exitNote = state.assessment?.untimed ? 'Jawaban tersimpan di perangkat ini dan bisa dilanjutkan.' : 'Waktu tetap berjalan.';
       if (state.active && !state.submitted && !window.confirm(`Keluar dari asesmen? Jawaban belum dikumpulkan. ${exitNote}`)) return;
+      if (state.active && !state.submitted) {
+        trackAssessmentItemTime();
+        saveAssessmentRunnerDraft(true);
+      }
       if (state.timer) clearInterval(state.timer);
       state.active = false;
       switchView('student');
@@ -4433,7 +4520,7 @@
             } catch { break; }
           }
           try {
-            const result = await ApiClient.submitStudentAssessment(item.assessmentId, item.responses, item.submissionId, true, item.durationSeconds);
+            const result = await ApiClient.submitStudentAssessment(item.assessmentId, item.responses, item.submissionId, true, item.durationSeconds, item.time_spent_ms);
             await deleteAttemptRecovery(item.submissionId);
             if (item.draftSubmissionId) await deleteAttemptRecovery(item.draftSubmissionId);
             if (APP.assessmentRunner?.assessment?.id === item.assessmentId) {
@@ -4458,9 +4545,9 @@
       return attemptRecoverySyncPromise;
     }
 
-    function saveAssessmentDraft(key, deadline, answers, markedDoubt) {
+    function saveAssessmentDraft(key, deadline, answers, markedDoubt, time_spent_ms) {
       try {
-        localStorage.setItem(key, JSON.stringify({ deadline, answers, markedDoubt: Array.isArray(markedDoubt) ? markedDoubt : [] }));
+        localStorage.setItem(key, JSON.stringify({ deadline, answers, markedDoubt: Array.isArray(markedDoubt) ? markedDoubt : [], time_spent_ms }));
       } catch { /* penyimpanan lokal mungkin diblokir */ }
     }
 
@@ -4470,7 +4557,8 @@
         if (draft?.deadline !== deadline) return { answers: {}, markedDoubt: [] };
         return {
           answers: draft.answers && typeof draft.answers === 'object' && !Array.isArray(draft.answers) ? draft.answers : {},
-          markedDoubt: Array.isArray(draft.markedDoubt) ? draft.markedDoubt.filter((id) => typeof id === 'string') : []
+          markedDoubt: Array.isArray(draft.markedDoubt) ? draft.markedDoubt.filter((id) => typeof id === 'string') : [],
+          time_spent_ms: draft.time_spent_ms,
         };
       } catch { return { answers: {}, markedDoubt: [] }; }
     }
@@ -5076,28 +5164,30 @@
 
     function assessmentResponseLabel(question, result) {
       if (!result || result.response === null || result.response === undefined) return 'Belum menjawab';
-      if (question.type === 'MCQ') return question.options.find((item) => item.id === result.response)?.text || String(result.response);
+      if (question.type === 'MCQ') return assessmentChoiceLabel(question.options.find((item) => item.id === result.response)) || String(result.response);
       if (question.type === 'MCMA') {
         const ids = Array.isArray(result.response) ? result.response : [];
-        return ids.length ? ids.map((id) => question.options.find((item) => item.id === id)?.text || id).join('; ') : 'Tidak memilih';
+        return ids.length ? ids.map((id) => assessmentChoiceLabel(question.options.find((item) => item.id === id)) || id).join('; ') : 'Tidak memilih';
       }
       if (question.type === 'CATEGORY') {
         const pairs = Object.entries(result.response || {});
         return pairs.length ? pairs.map(([sid, cid]) => {
           const statement = question.statements.find((item) => item.id === sid);
           const category = question.categories.find((item) => item.id === cid);
-          return `${statement?.text || sid}: ${category?.label || cid}`;
+          return `${assessmentChoiceLabel(statement) || sid}: ${category?.label || cid}`;
         }).join(' | ') : 'Belum mengisi kategori';
       }
       return '—';
     }
 
+    const assessmentChoiceLabel = (choice) => choice?.text?.trim() || choice?.media?.alt || '';
+
     function assessmentAnswerKeyLabel(question) {
-      if (question.type === 'MCQ') return question.options.find((item) => item.id === question.answer?.[0])?.text || '—';
-      if (question.type === 'MCMA') return (question.answer || []).map((id) => question.options.find((item) => item.id === id)?.text || id).join('; ');
+      if (question.type === 'MCQ') return assessmentChoiceLabel(question.options.find((item) => item.id === question.answer?.[0])) || '—';
+      if (question.type === 'MCMA') return (question.answer || []).map((id) => assessmentChoiceLabel(question.options.find((item) => item.id === id)) || id).join('; ');
       if (question.type === 'CATEGORY') return (question.statements || []).map((statement) => {
         const category = question.categories.find((item) => item.id === statement.answer);
-        return `${statement.text}: ${category?.label || statement.answer}`;
+        return `${assessmentChoiceLabel(statement)}: ${category?.label || statement.answer}`;
       }).join(' | ');
       return '—';
     }
@@ -5144,21 +5234,29 @@
       const cell = (stat) => `${esc(stat.count)} (${esc(pct(stat.percentage))})`;
       const table = (head, rows) => `<div class="table-wrap"><table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
       const title = (text) => `<h3 style="font-size:15px; margin:22px 0 10px;">${text}</h3>`;
-      const groupTable = (label, groups) => table([label, 'Jumlah soal', 'Penguasaan'], (groups || []).map((g) =>
-        `<tr><td>${esc(g.key || '—')}</td><td>${esc(g.questionCount)}</td><td>${esc(pct(g.percentage))}</td></tr>`).join(''));
+      const groupTable = (label, groups) => table([label, 'Jumlah soal', 'Penguasaan', 'Zona'], (groups || []).map((g) =>
+        `<tr><td>${esc(g.key || '—')}</td><td>${esc(g.questionCount)}</td><td>${esc(pct(g.percentage))}</td><td>${window.Recap.masteryZoneBadge(g.zone)}</td></tr>`).join(''));
+      const choice = (item) => esc(item.text) + (item.media
+        ? assessmentMediaHtml(item.media) + `<small class="assessment-media-alt">${esc(item.media.alt)}</small>` : '');
       const items = analysis.questions.map((q, index) => {
         let body = '';
         if (q.optionStats) {
           body = table(['Opsi', 'Dipilih', 'Status'], q.optionStats.map((o) =>
-            `<tr><td>${esc(o.text)}</td><td>${cell(o)}</td><td>${o.isKey ? '<strong>Kunci</strong>' : 'Pengecoh'}</td></tr>`).join(''));
+            `<tr><td>${choice(o)}</td><td>${cell(o)}</td><td>${o.isKey ? '<strong>Kunci</strong>' : 'Pengecoh'}</td></tr>`).join(''));
         } else if (q.statementStats) {
           body = table(['Pernyataan', ...q.categories.map((c) => c.label), 'Kosong'], q.statementStats.map((s) =>
-            `<tr><td>${esc(s.text)}</td>${s.categories.map((c) => `<td>${c.isKey ? '✓ ' : ''}${cell(c)}</td>`).join('')}<td>${cell(s.unanswered)}</td></tr>`).join(''));
+            `<tr><td>${choice(s)}</td>${s.categories.map((c) => `<td>${c.isKey ? '✓ ' : ''}${cell(c)}</td>`).join('')}<td>${cell(s.unanswered)}</td></tr>`).join(''));
         }
-        return `<details class="assessment-result-detail"><summary>Soal ${index + 1} (${esc(q.type)}): ${esc(q.prompt)}</summary>${body}</details>`;
+        const timing = q.timing?.samples
+          ? `<p class="form-hint">Rata-rata ${formatTimer(q.timing.averageMs)} · ${esc(q.timing.overThresholdCount)}/${esc(q.timing.samples)} murid lebih dari 2 menit 30 detik.</p>`
+          : '<p class="form-hint">Durasi butir belum tercatat.</p>';
+        return `<details class="assessment-result-detail"><summary>Soal ${index + 1} (${esc(q.type)}): ${esc(q.prompt)}</summary>${timing}${body}</details>`;
       }).join('');
       return title('Penguasaan per Level Kognitif') + groupTable('Level', analysis.byCognitiveLevel)
-        + title('Penguasaan per Indikator') + groupTable('Indikator', analysis.byIndicator)
+        + title('Penguasaan per Sub-elemen / Indikator')
+        + (analysis.summary.smallSample ? '<p class="alert alert-warning">Kurang dari 10 murid telah mengumpulkan. Gunakan zona sebagai indikasi awal.</p>' : '')
+        + '<p class="form-hint">Hijau ≥ 80%, Kuning 50% hingga di bawah 80%, Merah &lt; 50%.</p>'
+        + groupTable('Indikator', analysis.byIndicator)
         + title('Distribusi Jawaban per Butir') + '<p class="form-hint">Tanda ✓ pada tabel kategori menunjukkan kunci.</p>' + items;
     }
 
@@ -6209,7 +6307,8 @@
         }).join('');
         $('teacher-results-content').innerHTML = `<h3>${esc(result.assessment.title)}</h3><div class="stats-grid">${statHtml}</div>
           <h4>Rekap Murid</h4><div class="table-wrap"><table><thead><tr><th>Absen</th><th>Nama</th><th>Status</th><th>Nilai</th></tr></thead><tbody>${studentRows}</tbody></table></div>
-          <h4>Analisis Butir Soal</h4><div class="table-wrap"><table><thead><tr><th>No.</th><th>Soal</th><th>Benar</th><th>Indeks</th><th>Kategori</th></tr></thead><tbody>${questionRows}</tbody></table></div>`;
+          <h4>Analisis Butir Soal</h4><div class="table-wrap"><table><thead><tr><th>No.</th><th>Soal</th><th>Benar</th><th>Indeks</th><th>Kategori</th></tr></thead><tbody>${questionRows}</tbody></table></div>
+          ${assessmentAnalyticsHtml(a)}`;
         $('teacher-results-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
       } catch (err) { $('teacher-results-content').innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`; }
     }
@@ -6301,6 +6400,7 @@
       // Escape key menutup modal teratas atau drawer sidebar mobile
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
+          if ($('assessment-media-zoom').open) return;
           if ($('assessment-runner-stimulus-wrap').classList.contains('is-reading')) return setStimulusReading(false);
           const openModals = $$('.modal-overlay:not(.hidden)');
           if (openModals.length > 0) {
@@ -6481,7 +6581,7 @@
       $('quiz-filter-mode').addEventListener('change', loadAdminAssessments);
       $('quiz-filter-status').addEventListener('change', loadAdminAssessments);
       $('quiz-filter-search').addEventListener('change', loadAdminAssessments);
-      // Impor HTML asesmen MINOVA (schema 1.1), terpisah dari kuis kompatibilitas lama.
+      // Impor HTML asesmen MINOVA, terpisah dari kuis kompatibilitas lama.
       $('btn-inspect-html-assessment').addEventListener('click', inspectUploadedHtmlAssessment);
       $('btn-preview-assessment-runner').addEventListener('click', () => previewInspectedHtmlAssessment(true));
       $('btn-preview-assessment-student').addEventListener('click', () => previewInspectedHtmlAssessment(false));
@@ -6804,6 +6904,18 @@
       });
 
       // Fullframe HTML assessment viewer (rendered from safe text projection)
+      $('assessment-runner-question-card').addEventListener('click', (event) => {
+        const zoom = event.target.closest('[data-assessment-zoom]');
+        if (zoom) openAssessmentMediaZoom(zoom);
+        const size = event.target.closest('[data-question-size]');
+        if (size) setAssessmentQuestionScale(size.dataset.questionSize);
+      });
+      $('assessment-media-zoom').addEventListener('close', () => $('assessment-media-zoom-content').replaceChildren());
+      $('assessment-media-double').addEventListener('click', () => {
+        const magnified = $('assessment-media-zoom-content').classList.toggle('is-magnified');
+        $('assessment-media-double').setAttribute('aria-pressed', String(magnified));
+      });
+      setAssessmentQuestionScale('reset');
       $('assessment-runner-stimulus-wrap').addEventListener('click', (event) => {
         const size = event.target.closest('[data-reading-size]');
         if (size) setReadingScale(Number(size.dataset.readingSize));
@@ -6812,6 +6924,9 @@
       });
       window.addEventListener('popstate', () => {
         if ($('assessment-runner-stimulus-wrap').classList.contains('is-reading')) setStimulusReading(false);
+      });
+      window.matchMedia('(max-width: 767px)').addEventListener('change', (event) => {
+        if (!event.matches && $('assessment-runner-stimulus-wrap').classList.contains('is-reading')) setStimulusReading(false);
       });
       $('assessment-runner-nav-open').addEventListener('click', () => {
         if (!APP.assessmentRunner.active || APP.assessmentRunner.submitting || APP.assessmentRunner.submitted) return;
@@ -6834,7 +6949,14 @@
       $('assessment-purge-word').addEventListener('input', (event) => {
         $('assessment-purge-submit').disabled = event.target.value.trim() !== 'SETUJU';
       });
-      document.addEventListener('visibilitychange', () => (document.visibilityState === 'hidden' ? examLeft() : examReturned()));
+      document.addEventListener('visibilitychange', () => {
+        trackAssessmentItemTime();
+        if (document.hidden) {
+          const state = APP.assessmentRunner;
+          if (state.active && !state.submitting && !state.submitted) saveAssessmentRunnerDraft(true);
+          examLeft();
+        } else examReturned();
+      });
       window.addEventListener('blur', () => setTimeout(examLeft, 0));
       window.addEventListener('focus', examReturned);
       setInterval(examTick, 1000);

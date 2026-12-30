@@ -874,6 +874,11 @@
               <button id="assessment-runner-nav-open" class="btn btn-soft btn-sm" type="button" aria-haspopup="dialog" aria-controls="modal-assessment-question-nav">Daftar Soal</button>
             </div>
             <div class="assessment-question-tools">
+              <div class="assessment-font-controls" role="group" aria-label="Ukuran huruf soal">
+                <button type="button" class="btn btn-outline btn-sm" data-question-size="-1" aria-label="Perkecil huruf soal">A−</button>
+                <button type="button" class="btn btn-outline btn-sm" data-question-size="reset" aria-label="Kembalikan ukuran huruf soal">A</button>
+                <button type="button" class="btn btn-outline btn-sm" data-question-size="1" aria-label="Perbesar huruf soal">A+</button>
+              </div>
               <span id="assessment-runner-status" class="assessment-question-status" role="status" aria-live="polite">Belum dijawab</span>
             </div>
             <span id="assessment-runner-points" class="badge badge-muted hidden">1 poin</span>
@@ -914,6 +919,14 @@
         <button id="assessment-runner-back" class="btn btn-primary">Kembali ke Portal Murid</button>
       </section>
     </main>
+    <dialog id="assessment-media-zoom" class="assessment-media-zoom" aria-labelledby="assessment-media-zoom-title">
+      <form method="dialog" class="assessment-media-zoom-head">
+        <h2 id="assessment-media-zoom-title">Perbesar gambar</h2>
+        <button type="button" id="assessment-media-double" class="btn btn-outline" aria-pressed="false" aria-label="Perbesaran dua kali">2×</button>
+        <button type="submit" class="btn btn-outline" autofocus>Tutup</button>
+      </form>
+      <div id="assessment-media-zoom-content" class="assessment-media-zoom-content"></div>
+    </dialog>
   </section>
 
   <!-- =========================================================

@@ -390,6 +390,12 @@ Authorization: Cookie tka_session=<admin_token>
 
 ### Student Endpoints
 
+#### Durasi per butir pada asesmen MINOVA
+
+`POST /api/student/assessment/{id}` menerima `time_spent_ms` opsional sebagai peta ID soal ke durasi bilangan bulat positif dalam milidetik. Hanya ID soal yang terdaftar yang dipakai. Nilai yang tidak valid atau total yang melampaui durasi percobaan (dengan toleransi 2 detik) diabaikan. Penskoran, tenggat, dan mekanisme pemulihan jawaban tetap mengikuti kontrak lama. Durasi berasal dari perangkat murid dan hanya untuk analisis.
+
+`GET /api/assessments/{id}/results` menyertakan jumlah sampel, rata-rata durasi, dan jumlah murid dengan durasi **lebih dari 150.000 ms** per butir. Analisis menggunakan percobaan pertama dan mengecualikan durasi yang tidak tercatat dari pembagi. Indikator mengelompokkan soal menurut label pengarang, dengan penguasaan dihitung dari poin yang diperoleh dibanding poin maksimum para pengumpul. Zona hijau mulai 80%, kuning mulai 50% sampai di bawah 80%, dan merah di bawah 50%. Peringatan sampel kecil tampil pada 1–9 pengumpul. Untuk schema 1.2, distribusi jawaban menyertakan media/alt yang telah diproyeksikan untuk analisis guru.
+
 #### Get Available Quizzes
 ```http
 GET /api/student/quizzes

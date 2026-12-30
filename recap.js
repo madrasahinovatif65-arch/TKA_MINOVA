@@ -14,6 +14,13 @@
   const BLANK = '........................................';
   const esc = (value) => String(value ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+  function masteryZoneBadge(zone) {
+    if (zone === 'green') return '<span class="badge badge-success">Zona Hijau</span>';
+    if (zone === 'yellow') return '<span class="badge badge-warning">Zona Kuning</span>';
+    if (zone === 'red') return '<span class="badge badge-danger">Zona Merah</span>';
+    return '—';
+  }
+
   function tablesHtml(report) {
     return report.sections.map((section) => `<h3>${esc(section.label)}</h3><div class="recap-scroll"><table>
       <thead><tr>${section.head.map((cell, i) => `<th${i === 1 ? ' class="recap-name"' : ''}>${esc(cell)}</th>`).join('')}</tr></thead>
@@ -215,7 +222,7 @@
     load();
   }
 
-  const api = { mount, docx, documentHtml, terms };
+  const api = { mount, docx, documentHtml, terms, masteryZoneBadge };
   if (typeof module !== 'undefined') module.exports = api;
   else window.Recap = api;
 })();

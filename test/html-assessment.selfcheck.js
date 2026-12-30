@@ -294,6 +294,81 @@ assert.equal(unknown.config, null);
 assert.equal(parseHtml('').status, 'invalid');
 assert.equal(parseHtml('<html></html>' + 'x'.repeat(1024 * 1024)).status, 'invalid');
 
+const visualHtml = require('node:fs').readFileSync(require('node:path').join(__dirname, '../examples/minova-html-visual-v12.html'), 'utf8');
+const v12 = parseHtml(visualHtml);
+assert.equal(v12.status, 'valid', v12.errors.join('\n'));
+const visualData = publicAssessment(v12.config);
+assert.equal(visualData.schema_version, '1.2');
+assert.equal(visualData.questions[0].stimulus_id, null);
+assert.match(visualData.questions[0].media.content, /xmlns="http:\/\/www.w3.org\/2000\/svg"/);
+assert.match(visualData.questions[0].prompt_html, /cm<sup>2<\/sup>/);
+assert.equal(visualData.questions[1].options.filter((option) => option.media?.alt).length, 4);
+assert.equal(visualData.questions[2].statements.filter((statement) => statement.media?.alt).length, 3);
+assert.deepEqual(v12.config.questions[3].answer, ['A', 'B', 'C']);
+for (const name of ['answer', 'points', 'scoring', 'indicator', 'cognitive_level', 'minova-config']) {
+  assert.ok(!JSON.stringify(visualData).includes('"' + name + '"'));
+}
+const visualVariant = (edit) => {
+  const copy = structuredClone(v12.config);
+  edit(copy);
+  return copy;
+};
+assert.ok(validateConfig(visualVariant((c) => { c.questions[1].options[0].media.alt = ' '; })).length);
+assert.ok(validateConfig(visualVariant((c) => { delete c.questions[2].statements[0].media; })).length);
+assert.ok(validateConfig(visualVariant((c) => { c.questions[2].statements[0].text = 'x'.repeat(1001); })).length);
+assert.ok(validateConfig(visualVariant((c) => { c.questions.pop(); })).some((message) => message.includes('minimal 2')));
+assert.ok(validateConfig(visualVariant((c) => { c.questions[0].stimulus_id = 'FRAC'; })).length);
+assert.ok(validateConfig(visualVariant((c) => { c.questions[2].media = c.questions[0].media; })).length);
+assert.ok(validateConfig(visualVariant((c) => {
+  c.questions[0].scoring = 'PARTIAL';
+})).some((message) => message.includes('EXACT') && !message.includes('1.0')));
+assert.deepEqual(validateConfig(visualVariant((c) => { delete c.questions[0].media; })), []);
+const raster = visualVariant((c) => {
+  c.questions[1].options[0].media = {
+    type: 'image', alt: 'Satu piksel uji',
+    content: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+  };
+});
+assert.equal(publicAssessment(raster).questions[1].options[0].media.type, 'image');
+const rejectedSvg = [
+  '<svg viewBox="0 0 20 20"><script></script></svg>',
+  '<svg viewBox="0 0 20 20"><foreignObject/></svg>',
+  '<svg viewBox="0 0 20 20" onload=""><g/></svg>',
+  '<svg viewBox="0 0 20 20"><path d="M0 0" fill="javascript:"/></svg>',
+  '<svg viewBox="0 0 20 20"><path d="M0 0" fill="data:text/html,"/></svg>',
+  '<svg viewBox="0 0 20 20"><image href="https://example.invalid/a.png"/></svg>',
+  '<svg viewBox="0 0 20 20"><use href="https://example.invalid/a.svg"/></svg>',
+  '<svg viewBox="0 0 0 20"><g/></svg>',
+  '<svg viewBox="0 0 20 20"><g></svg>',
+];
+for (const content of rejectedSvg) {
+  const invalid = visualVariant((c) => { c.questions[0].media.content = content; });
+  assert.ok(validateConfig(invalid).length);
+  assert.equal(publicAssessment(invalid), null);
+}
+const embeddedSvg = visualVariant((c) => {
+  c.stimuli[0] = { id: 'FRAC', type: 'html', content: '<p>Batang</p><svg viewBox="0 0 20 20"><rect width="20" height="20"/></svg>' };
+});
+assert.match(publicAssessment(embeddedSvg).stimuli[0].content, /<svg[^>]*xmlns=/);
+embeddedSvg.stimuli[0].content = '<p>Batang</p>' + rejectedSvg[1];
+assert.equal(publicAssessment(embeddedSvg), null, 'embedded SVG follows the static allowlist too');
+assert.equal(parseHtml('<html>' + '√'.repeat(400000) + '</html>').status, 'invalid', 'limit measures UTF-8 bytes');
+assert.deepEqual(validateConfig(visualVariant((c) => {
+  c.questions[0].media.content = '<svg viewBox="0 0 20 20"><defs><marker id="end" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L5 2L0 4"/></marker></defs><line x1="0" y1="0" x2="20" y2="20" marker-end="url(#end)" stroke="black"/></svg>';
+})), [], 'static markers may reference same SVG IDs');
+
+const semanticV12 = parseHtml(`<!doctype html><html data-schema-version="1.2" data-content-type="PRACTICE" data-subject="MAT" data-grade="6" data-duration-minutes="10">
+<title>Visual semantik</title><body>
+<section data-minova-question data-question-id="Q" data-question-type="MCQ" data-indicator="Luas" data-cognitive-level="AP" data-points="1">
+  <p data-minova-prompt>Pilih luas dalam cm<sup>2</sup>.</p>
+  <div data-minova-question-media data-media-type="svg" data-media-alt="Persegi"><svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg></div>
+  <div data-option-id="A" data-answer="true"><span data-minova-media data-media-type="svg" data-media-alt="Dua petak"><svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg></span></div>
+  <div data-option-id="B">3</div><div data-option-id="C">4</div><div data-option-id="D">5</div>
+</section></body></html>`);
+assert.equal(semanticV12.status, 'needs_review');
+assert.deepEqual(semanticV12.errors, []);
+assert.equal(publicAssessment(semanticV12.config).questions[0].options[0].media.alt, 'Dua petak');
+
 
 const analysis = assessmentRuntime.analyzeAssessment(config, [
   { studentId: 's1', name: 'Satu', number: 1, attempt: { score: 100, earned: 5, maximum: 5, submittedAt: 1000, responses: {

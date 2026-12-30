@@ -396,6 +396,45 @@ async function extraChecks(adminCookie) {
   const adminResults = await call('GET', '/api/assessments/' + matId + '/results', null, adminCookie);
   assert.equal(adminResults.status, 200, 'admin can view assessment results');
 
+  const htmlV12 = require('node:fs').readFileSync(require('node:path').join(__dirname, '../examples/minova-html-visual-v12.html'), 'utf8');
+  assert.equal((await call('POST', '/api/assessment/inspect', { html: '√'.repeat(400000) }, adminCookie)).status, 413,
+    'parsed upload bodies use the same UTF-8 payload limit');
+  const importedV12 = await call('POST', '/api/assessments/import', { classId: 'kelas-6a', reviewed: true, html: htmlV12 }, teacherCookie);
+  assert.equal(importedV12.status, 201, JSON.stringify(importedV12.data));
+  const visualId = importedV12.data.assessment.id;
+  const visualStudentUrl = '/api/student/assessment/' + visualId;
+  const visualTeacherUrl = '/api/assessments/' + visualId;
+  assert.equal((await call('POST', visualTeacherUrl + '/publish', { published: true }, teacherCookie)).status, 200);
+  assert.equal((await call('GET', visualStudentUrl + '/review', null, studentCookie)).status, 403);
+  assert.equal((await call('POST', visualStudentUrl + '/start', {}, studentCookie)).status, 200);
+  const visualAttempt = await call('GET', visualStudentUrl, null, studentCookie);
+  assert.equal(visualAttempt.status, 200);
+  assert.equal(visualAttempt.data.assessment.schema_version, '1.2');
+  assert.equal(visualAttempt.data.assessment.questions[0].media.type, 'svg');
+  assert.equal(visualAttempt.data.assessment.questions[1].options[0].media.type, 'svg');
+  assert.equal(visualAttempt.data.assessment.questions[2].statements[0].answer, undefined);
+  assert.ok(!/"(?:answer|points|scoring|indicator|cognitive_level)"/.test(JSON.stringify(visualAttempt.data)));
+  const answersV12 = { LUAS: 'C', DIAGRAM: 'B', PECAHAN: { S1: 'T', S2: 'F', S3: 'T' }, SENILAI: ['A', 'B', 'C'] };
+  const timingV12 = { LUAS: 500, DIAGRAM: -1, UNKNOWN: 100 };
+  const submittedV12 = await call('POST', visualStudentUrl, { responses: answersV12, submissionId: 'visual-submission-1', time_spent_ms: timingV12 }, studentCookie);
+  assert.equal(submittedV12.status, 201);
+  assert.equal(submittedV12.data.result.score, 100);
+  const duplicateV12 = await call('POST', visualStudentUrl, {
+    responses: answersV12, submissionId: 'visual-submission-1', time_spent_ms: { LUAS: 1500 },
+  }, studentCookie);
+  assert.equal(duplicateV12.data.duplicate, true);
+  const reviewV12 = await call('GET', visualStudentUrl + '/review', null, studentCookie);
+  assert.deepEqual(reviewV12.data.assessment.questions[0].answer, ['C']);
+  assert.equal(reviewV12.data.assessment.questions[0].indicator, undefined);
+  const reportV12 = await call('GET', visualTeacherUrl + '/results', null, teacherCookie);
+  assert.equal(reportV12.status, 200);
+  assert.deepEqual(reportV12.data.analysis.questions[0].timing, { samples: 1, averageMs: 500, overThresholdCount: 0 });
+  assert.equal(reportV12.data.analysis.questions[1].timing.samples, 0);
+  assert.ok(reportV12.data.analysis.questions[1].optionStats[0].media.alt);
+  assert.ok(reportV12.data.analysis.questions[2].statementStats[0].media.alt);
+  assert.ok(reportV12.data.analysis.byIndicator.every((row) => row.zone === 'green'));
+  assert.equal((await call('GET', visualTeacherUrl + '/results', null, studentCookie)).status, 403);
+
   const limitedIp = '192.0.2.99';
   let last;
   for (let i = 0; i < 21; i += 1) {

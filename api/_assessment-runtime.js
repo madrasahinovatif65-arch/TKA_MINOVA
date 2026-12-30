@@ -1,8 +1,26 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { safeMedia } = require('./_assessment-media');
+const { masteryZone } = require('./_recap');
 
-function gradeAssessment(config, input) {
+const LONG_ITEM_MS = 150000;
+function normalizeItemTimes(config, input, availableMs) {
+  if (!input || typeof input !== 'object' || Array.isArray(input) || !Number.isFinite(availableMs)) return {};
+  let total = 0;
+  const times = [];
+  for (const { id } of config.questions || []) {
+    if (!Object.hasOwn(input, id)) continue;
+    const ms = input[id];
+    if (!Number.isSafeInteger(ms) || ms <= 0 || ms > 24 * 60 * 60 * 1000) continue;
+    times.push([id, ms]);
+    total += ms;
+  }
+  // Bad telemetry never rejects a valid submission or changes its grade.
+  return total <= availableMs + 2000 ? Object.fromEntries(times) : {};
+}
+
+function gradeAssessment(config, input, times = {}) {
   const responses = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
   const results = {};
   let earned = 0, maximum = 0;
@@ -29,6 +47,7 @@ function gradeAssessment(config, input) {
       correct = question.statements.length > 0 && question.statements.every((statement) => normalized[statement.id] === statement.answer);
     }
     results[question.id] = { response: normalized, correct, score: correct ? points : 0, maxScore: points };
+    if (Object.hasOwn(times, question.id)) results[question.id].time_spent_ms = times[question.id];
     if (correct) earned += points;
   }
   return { results, earned, maximum, score: maximum ? Math.round((earned / maximum) * 1000) / 10 : null };
@@ -63,7 +82,7 @@ function shuffleForStudent(assessment, seed) {
   }
   const questions = shuffle([...blocks.values()]).flatMap(shuffle).map((question) => ({
     ...question,
-    ...(question.options && !question.options.some((o) => POSITIONAL_OPTION.test(o.text)) ? { options: shuffle(question.options) } : {}),
+    ...(question.options && !question.options.some((o) => POSITIONAL_OPTION.test(o.text) || POSITIONAL_OPTION.test(o.media?.alt)) ? { options: shuffle(question.options) } : {}),
     ...(question.statements ? { statements: shuffle(question.statements) } : {}),
   }));
   return { ...assessment, questions };
@@ -72,7 +91,7 @@ function shuffleForStudent(assessment, seed) {
 const percentOf = (part, whole) => (whole ? Math.round(part / whole * 1000) / 10 : null);
 
 // Persentase dihitung terhadap semua murid yang sudah mengumpulkan.
-function answerDistribution(question, attempts) {
+function answerDistribution(question, attempts, visual) {
   const responses = attempts.map((item) => item.attempt.responses?.[question.id]?.response);
   const tally = (values, match) => {
     const count = values.filter(match).length;
@@ -82,6 +101,7 @@ function answerDistribution(question, attempts) {
     const key = new Set(question.answer || []);
     return { optionStats: (question.options || []).map((option) => ({
       id: option.id, text: option.text, isKey: key.has(option.id),
+      ...(visual && option.media ? { media: safeMedia(option.media) } : {}),
       ...tally(responses, (value) => (Array.isArray(value) ? value.includes(option.id) : value === option.id)),
     })) };
   }
@@ -90,6 +110,7 @@ function answerDistribution(question, attempts) {
       const picked = responses.map((value) => value?.[statement.id]);
       return {
         id: statement.id, text: statement.text,
+        ...(visual && statement.media ? { media: safeMedia(statement.media) } : {}),
         unanswered: tally(picked, (value) => !value),
         categories: (question.categories || []).map((category) => ({
           id: category.id, label: category.label, isKey: category.id === statement.answer,
@@ -114,16 +135,21 @@ function mastery(config, attempts, keyOf) {
     }
     groups.set(key, group);
   }
-  return [...groups.values()].map((group) => ({ ...group, percentage: percentOf(group.earned, group.maximum) }));
+  return [...groups.values()].map((group) => ({
+    ...group, percentage: percentOf(group.earned, group.maximum), zone: masteryZone(group.earned, group.maximum),
+  }));
 }
 
 function analyzeAssessment(config, participants) {
+  const visual = config.schema_version === '1.2';
   const attempts = (participants || []).filter((item) => item.attempt);
   const total = (participants || []).length;
   const submitted = attempts.length;
   const scores = attempts.map((item) => Number(item.attempt.score)).filter(Number.isFinite);
   const average = scores.length ? Math.round(scores.reduce((sum, value) => sum + value, 0) / scores.length * 10) / 10 : null;
   const questions = (config.questions || []).map((question) => {
+    const times = attempts.map(({ attempt }) => attempt.responses?.[question.id]?.time_spent_ms)
+      .filter((ms) => Number.isSafeInteger(ms) && ms > 0);
     const pointValues = attempts.map((item) => Number(item.attempt.responses?.[question.id]?.score) || 0);
     const correctCount = attempts.filter((item) => item.attempt.responses?.[question.id]?.correct === true).length;
     const attemptedCount = attempts.filter((item) => item.attempt.responses?.[question.id]?.response !== null &&
@@ -138,17 +164,20 @@ function analyzeAssessment(config, participants) {
     return {
       id: question.id, type: question.type, prompt: question.prompt, points: maxPoints,
       indicator: question.indicator || '', cognitiveLevel: question.cognitive_level || '',
-      options: question.options || [], categories: question.categories || [],
-      statements: (question.statements || []).map(({ id, text, answer }) => ({ id, text, answer })),
+      options: visual ? (question.options || []).map(({ id, text, media }) => ({ id, text: text?.trim() || media?.alt || '' })) : question.options || [],
+      categories: question.categories || [],
+      statements: (question.statements || []).map(({ id, text, answer, media }) => ({ id, text: text?.trim() || (visual ? media?.alt : '') || '', answer })),
       answer: question.answer || [],
       correctCount, attemptedCount,
       facilityIndex: attempts.length ? Math.round(correctCount / attempts.length * 1000) / 10 : null,
       averageEarned,
-      ...answerDistribution(question, attempts),
+      timing: { samples: times.length, averageMs: times.length ? Math.round(times.reduce((sum, ms) => sum + ms, 0) / times.length) : null,
+        overThresholdCount: times.filter((ms) => ms > LONG_ITEM_MS).length },
+      ...answerDistribution(question, attempts, visual),
     };
   });
   return {
-    summary: { total, submitted, notSubmitted: Math.max(0, total - submitted), participationRate: total ? Math.round(submitted / total * 1000) / 10 : 0, averageScore: average,
+    summary: { total, submitted, smallSample: submitted > 0 && submitted < 10, notSubmitted: Math.max(0, total - submitted), participationRate: total ? Math.round(submitted / total * 1000) / 10 : 0, averageScore: average,
       highestScore: scores.length ? Math.max(...scores) : null, lowestScore: scores.length ? Math.min(...scores) : null },
     participants: (participants || []).map(({ studentId, name, number, startedAt, attempt, leaveCount }) => ({
       studentId, name, number, leaveCount: leaveCount || 0, status: attempt ? 'submitted' : (startedAt ? 'in_progress' : 'not_started'),
@@ -169,4 +198,4 @@ function analyzeAssessment(config, participants) {
   };
 }
 
-module.exports = { gradeAssessment, studentAttempt, attemptRounds, analyzeAssessment, shuffleForStudent };
+module.exports = { gradeAssessment, studentAttempt, attemptRounds, analyzeAssessment, shuffleForStudent, normalizeItemTimes };

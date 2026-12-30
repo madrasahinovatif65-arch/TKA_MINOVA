@@ -1,4 +1,5 @@
 'use strict';
+const { safeMedia, sanitizeSvg, mathMarkup } = require('./_assessment-media');
 
 // Conservative parser for MINOVA assessment uploads.
 // It never executes uploaded HTML or JavaScript. Ordinary HTML is only parsed
@@ -10,6 +11,7 @@ const QUESTION_TYPES = new Set(['MCQ', 'MCMA', 'CATEGORY']);
 const LEVELS = new Set(['KU', 'AP', 'R']);
 const STRUCTURES = new Set(['SINGLE', 'GROUP']);
 const SCORING = new Set(['EXACT']);
+const SUPPORTED_VERSIONS = new Set(['1.1', '1.2']);
 const CATEGORY_LABEL_PAIRS = [
   ['benar', 'salah'],
   ['sesuai', 'tidak sesuai'],
@@ -99,11 +101,59 @@ function splitMaterialSlides(html) {
   return slides;
 }
 
+function stripPrivateMarkup(content) {
+  return String(content ?? '').replace(/<!--[\s\S]*?(?:-->|$)|<script\b[^>]*>[\s\S]*?(?:<\/script\s*>|$)/gi, '');
+}
+
+function sanitizeEmbeddedSvg(content) {
+  const start = /<svg\b/gi;
+  const opening = /<svg\b(?:[^"'<>]|"[^"]*"|'[^']*')*>/iy;
+  const closing = /<\/svg\s*>/gi;
+  const parts = [];
+  let cursor = 0;
+  for (let match; (match = start.exec(content));) {
+    opening.lastIndex = match.index;
+    const open = opening.exec(content);
+    if (!open) return null;
+    let end = opening.lastIndex;
+    if (!/\/>$/.test(open[0])) {
+      closing.lastIndex = end;
+      if (!closing.exec(content)) return null;
+      end = closing.lastIndex;
+    }
+    const clean = sanitizeSvg(content.slice(match.index, end));
+    if (!clean) return null;
+    parts.push(content.slice(cursor, match.index), clean);
+    cursor = start.lastIndex = end;
+  }
+  return parts.join('') + content.slice(cursor);
+}
+
+function materialSlideContent(stimulus, visual) {
+  const content = stripPrivateMarkup(stimulus?.content);
+  if (!visual) return content;
+  if (!['image', 'svg'].includes(stimulus?.type)) return sanitizeEmbeddedSvg(content) ?? '';
+  const media = safeMedia(stimulus);
+  if (!media) return '';
+  const source = media.type === 'svg' ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(media.content) : media.content;
+  const alt = media.alt.replace(/[&"<>]/g, (character) => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' })[character]);
+  return '<img src="' + source + '" alt="' + alt + '">';
+}
+
 function validateConfig(config) {
   const errors = [];
   const fail = (message) => errors.push(message);
   if (!config || typeof config !== 'object' || Array.isArray(config)) return ['Konfigurasi harus berupa objek JSON.'];
-  if (config.schema_version !== '1.1') fail('schema_version harus 1.1.');
+  if (!SUPPORTED_VERSIONS.has(config.schema_version)) fail('schema_version harus 1.1 atau 1.2.');
+  const visual = config.schema_version === '1.2';
+  const validChoiceContent = (choice, maxLength) => {
+    const validText = typeof choice.text === 'string' && choice.text.length <= maxLength &&
+      (visual ? textContent(choice.text) : choice.text.trim());
+    if (!visual) return validText;
+    const media = choice.media === undefined ? null : safeMedia(choice.media);
+    if (choice.media !== undefined && !media) return false;
+    return (choice.text === undefined || (typeof choice.text === 'string' && choice.text.length <= maxLength)) && (validText || media);
+  };
   if (!CONTENT_TYPES.has(config.content_type)) fail('content_type harus MATERIAL, PRACTICE, atau EXAM.');
   if (typeof config.title !== 'string' || !config.title.trim() || config.title.length > 160) fail('title wajib diisi (maksimal 160 karakter).');
   if (!SUBJECTS.has(config.subject)) fail('subject harus IND atau MAT.');
@@ -117,7 +167,15 @@ function validateConfig(config) {
       fail('ID stimulus tidak valid atau duplikat.'); continue;
     }
     stimulusIds.add(stimulus.id);
+    if (visual && ['svg', 'image'].includes(stimulus.type)) {
+      if (!safeMedia(stimulus)) fail('Media stimulus tidak valid atau alt kosong: ' + stimulus.id + '.');
+      continue;
+    }
     if (!['text', 'html', 'image', 'table', 'chart'].includes(stimulus.type)) fail('Tipe stimulus tidak dikenal: ' + stimulus.id + '.');
+    if (visual && ['html', 'table', 'chart'].includes(stimulus.type) && typeof stimulus.content === 'string' &&
+        stimulus.content.length <= 100000 && sanitizeEmbeddedSvg(stripPrivateMarkup(stimulus.content)) === null) {
+      fail('SVG dalam stimulus tidak valid: ' + stimulus.id + '.');
+    }
     const hasEmbeddedRasterImage = stimulus.type === 'image' &&
       /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(stimulus.content || '');
     const maxContentLength = hasEmbeddedRasterImage ? 600000 : 100000;
@@ -140,12 +198,13 @@ function validateConfig(config) {
     if (!QUESTION_TYPES.has(q.type)) fail('Tipe soal tidak dikenal: ' + q.id + '.');
     if (!STRUCTURES.has(q.structure)) fail('structure harus SINGLE atau GROUP: ' + q.id + '.');
     if (q.structure === 'SINGLE' && q.stimulus_id != null) fail('Soal SINGLE tidak boleh memiliki stimulus_id: ' + q.id + '.');
+    if (visual && q.media !== undefined && (q.structure !== 'SINGLE' || !safeMedia(q.media))) fail('Media mandiri harus valid dan hanya untuk soal SINGLE: ' + q.id + '.');
     if (q.structure === 'GROUP' && (!ID.test(String(q.stimulus_id || '')) || !stimulusIds.has(q.stimulus_id))) fail('Soal GROUP harus merujuk stimulus yang tersedia: ' + q.id + '.');
     if (typeof q.prompt !== 'string' || !q.prompt.trim() || q.prompt.length > 4000) fail('prompt wajib diisi (maksimal 4000 karakter): ' + q.id + '.');
     if (typeof q.indicator !== 'string' || !q.indicator.trim() || q.indicator.length > 200) fail('indicator wajib diisi: ' + q.id + '.');
     if (!LEVELS.has(q.cognitive_level)) fail('cognitive_level harus KU, AP, atau R: ' + q.id + '.');
     if (!Number.isFinite(q.points) || q.points <= 0 || q.points > 100) fail('points harus lebih dari 0 dan maksimal 100: ' + q.id + '.');
-    if (!SCORING.has(q.scoring)) fail('scoring harus EXACT pada versi 1.0: ' + q.id + '.');
+    if (!SCORING.has(q.scoring)) fail('scoring harus EXACT pada schema 1.1 dan 1.2: ' + q.id + '.');
 
     if (q.type === 'MCQ' || q.type === 'MCMA') {
       const expectedOptionCount = q.type === 'MCQ' ? 4 : 3;
@@ -154,7 +213,7 @@ function validateConfig(config) {
       } else {
         const optionIds = new Set();
         for (const option of q.options) {
-          if (!option || !ID.test(String(option.id || '')) || optionIds.has(option.id) || typeof option.text !== 'string' || !option.text.trim() || option.text.length > 1000) fail('Opsi tidak valid pada soal ' + q.id + '.');
+          if (!option || !ID.test(String(option.id || '')) || optionIds.has(option.id) || !validChoiceContent(option, 1000)) fail('Opsi tidak valid (teks atau media dengan alt): ' + q.id + '.');
           else optionIds.add(option.id);
         }
         if (!Array.isArray(q.answer) || q.answer.some((id) => !optionIds.has(id)) || new Set(q.answer).size !== q.answer.length) fail('Kunci opsi tidak valid pada soal ' + q.id + '.');
@@ -179,7 +238,7 @@ function validateConfig(config) {
       if (!Array.isArray(q.statements) || statements.length !== 3) fail('CATEGORY harus memiliki tepat 3 pernyataan: ' + q.id + '.');
       const statementIds = new Set();
       for (const statement of statements) {
-        if (!statement || !ID.test(String(statement.id || '')) || statementIds.has(statement.id) || typeof statement.text !== 'string' || !statement.text.trim() || !categoryIds.has(statement.answer)) fail('Pernyataan/kunci kategori tidak valid pada soal ' + q.id + '.');
+        if (!statement || !ID.test(String(statement.id || '')) || statementIds.has(statement.id) || !validChoiceContent(statement, visual ? 1000 : Infinity) || !categoryIds.has(statement.answer)) fail('Pernyataan/kunci kategori tidak valid pada soal ' + q.id + '.');
         else statementIds.add(statement.id);
       }
     }
@@ -209,7 +268,10 @@ function parseStandard(html) {
   let config;
   try { config = JSON.parse(scripts[0]); }
   catch { return { source: 'standard', status: 'invalid', config: null, errors: ['JSON minova-config tidak valid.'], warnings: [] }; }
-  if (config.content_type === 'MATERIAL' && !Array.isArray(config.material_slides)) config.material_slides = (Array.isArray(config.stimuli) ? config.stimuli : []).flatMap((stimulus) => splitMaterialSlides(stimulus?.content));
+  if (config?.content_type === 'MATERIAL' && !Array.isArray(config.material_slides) && Array.isArray(config.stimuli)) {
+    // Keep typed material assets once. The student material endpoint can build slides on read.
+    if (config.schema_version !== '1.2') config.material_slides = config.stimuli.flatMap((stimulus) => splitMaterialSlides(stimulus?.content));
+  }
   const errors = validateConfig(config);
   return { source: 'standard', status: errors.length ? 'invalid' : 'valid', config, errors, warnings: [] };
 }
@@ -218,6 +280,18 @@ function parseSemantic(html) {
   const rootTag = /<html\b([^>]*)>/i.exec(html);
   const rootAttrs = attributes(rootTag ? rootTag[1] : '');
   const contentType = String(rootAttrs['data-content-type'] || 'EXAM').toUpperCase();
+  const version = rootAttrs['data-schema-version'] || '1.1';
+  const visual = version === '1.2';
+  const mediaFrom = (element) => ({
+    type: element.attrs['data-media-type'],
+    content: element.inner.trim(),
+    alt: decodeEntities(element.attrs['data-media-alt']),
+  });
+  const choiceContent = (element) => {
+    const media = visual && markedElements(element.inner, 'data-minova-media')[0];
+    const inner = media ? element.inner.slice(0, media.outerStart) + element.inner.slice(media.outerEnd) : element.inner;
+    return { text: visual ? mathMarkup(inner.trim()) : textContent(inner), ...(media ? { media: mediaFrom(media) } : {}) };
+  };
   const questionBlocks = markedElements(html, 'data-minova-question');
   const materialBlocks = markedElements(html, 'data-minova-material');
   if (!questionBlocks.length && !(contentType === 'MATERIAL' && materialBlocks.length)) return null;
@@ -225,7 +299,8 @@ function parseSemantic(html) {
   const stimuli = markedElements(html, 'data-minova-stimulus').map((el) => ({
     id: el.attrs['data-stimulus-id'] || '',
     type: el.attrs['data-stimulus-type'] || 'html',
-    content: el.inner,
+    content: visual ? el.inner.trim() : el.inner,
+    ...(visual && el.attrs['data-media-alt'] !== undefined ? { alt: decodeEntities(el.attrs['data-media-alt']) } : {}),
   }));
   if (contentType === 'MATERIAL') {
     for (let i = 0; i < materialBlocks.length; i++) {
@@ -246,15 +321,19 @@ function parseSemantic(html) {
       type,
       structure: String(a['data-structure'] || 'SINGLE').toUpperCase(),
       stimulus_id: a['data-stimulus-id'] || null,
-      prompt: promptBlock ? textContent(promptBlock.inner) : '',
+      prompt: promptBlock ? (visual ? mathMarkup(promptBlock.inner.trim()) : textContent(promptBlock.inner)) : '',
       indicator: a['data-indicator'] || '',
       cognitive_level: String(a['data-cognitive-level'] || '').toUpperCase(),
       points: a['data-points'] === undefined ? null : Number(a['data-points']),
       scoring: String(a['data-scoring'] || 'EXACT').toUpperCase(),
     };
+    if (visual) {
+      const standalone = markedElements(block.inner, 'data-minova-question-media')[0];
+      if (standalone) base.media = mediaFrom(standalone);
+    }
     if (type === 'MCQ' || type === 'MCMA') {
       const options = markedElements(block.inner, 'data-option-id');
-      base.options = options.map((el) => ({ id: el.attrs['data-option-id'], text: textContent(el.inner) }));
+      base.options = options.map((el) => ({ id: el.attrs['data-option-id'], ...choiceContent(el) }));
       base.answer = options.filter((el) => /^(true|1|yes)$/i.test(el.attrs['data-answer'] || ''))
         .map((el) => el.attrs['data-option-id']);
     } else if (type === 'CATEGORY') {
@@ -264,7 +343,7 @@ function parseSemantic(html) {
       }));
       base.statements = markedElements(block.inner, 'data-minova-statement').map((el) => ({
         id: el.attrs['data-statement-id'] || '',
-        text: textContent(el.inner),
+        ...choiceContent(el),
         answer: el.attrs['data-answer'] || '',
       }));
     }
@@ -272,7 +351,7 @@ function parseSemantic(html) {
   });
 
   const config = {
-    schema_version: '1.1',
+    schema_version: version,
     content_type: contentType,
     title: textContent((/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(html) || ['', ''])[1]) || 'Konten HTML tanpa judul',
     subject: String(rootAttrs['data-subject'] || '').toUpperCase(),
@@ -281,7 +360,7 @@ function parseSemantic(html) {
     stimuli,
     questions,
   };
-  if (contentType === 'MATERIAL') config.material_slides = stimuli.flatMap((stimulus) => splitMaterialSlides(stimulus.content));
+  if (contentType === 'MATERIAL' && !visual) config.material_slides = stimuli.flatMap((stimulus) => splitMaterialSlides(stimulus.content));
   const errors = validateConfig(config);
   const warnings = ['HTML biasa selalu memerlukan pemeriksaan dan konfirmasi guru sebelum diterbitkan.'];
   if (questions.some((q) => !q.indicator || !q.cognitive_level || !q.points)) warnings.push('Sebagian metadata indikator, level kognitif, atau bobot belum terbaca.');
@@ -296,7 +375,7 @@ function parseHtml(html) {
   if (typeof html !== 'string' || !html.trim()) {
     return { source: 'unknown', status: 'invalid', config: null, errors: ['File HTML kosong atau tidak berupa teks.'], warnings: [] };
   }
-  if (html.length > 1024 * 1024) {
+  if (Buffer.byteLength(html, 'utf8') > 1024 * 1024) {
     return { source: 'unknown', status: 'invalid', config: null, errors: ['Ukuran HTML melebihi batas 1 MiB.'], warnings: [] };
   }
   const standard = parseStandard(html);
@@ -312,7 +391,13 @@ function parseHtml(html) {
 
 // Student-safe data projection. Only interactive content is exposed; answer and scoring keys remain server-side.
 function publicAssessment(config) {
-  if (!config || typeof config !== 'object' || config.schema_version !== '1.1' || validateConfig(config).length) return null;
+  if (validateConfig(config).length) return null;
+  const visual = config.schema_version === '1.2';
+  const safeChoice = (choice) => ({
+    id: choice.id, text: textContent(choice.text),
+    ...(visual && choice.text ? { text_html: mathMarkup(stripPrivateMarkup(choice.text)) } : {}),
+    ...(visual && choice.media ? { media: safeMedia(choice.media) } : {}),
+  });
   return {
     schema_version: config.schema_version,
     content_type: config.content_type,
@@ -322,21 +407,26 @@ function publicAssessment(config) {
     duration_minutes: config.duration_minutes,
     // Preserve visual stimulus markup for the sandboxed student renderer.
     // Plain-text stimuli are normalized to text; private answer/scoring metadata stays server-side.
-    stimuli: (config.stimuli || []).map((s) => ({
-      id: s.id, type: s.type,
-      content: s.type === 'text' ? textContent(s.content) : String(s.content ?? ''),
-    })),
+    stimuli: (config.stimuli || []).map((s) => {
+      if (visual && ['image', 'svg'].includes(s.type)) return { id: s.id, ...safeMedia(s) };
+      const content = s.type === 'text' ? textContent(s.content) : stripPrivateMarkup(s.content);
+      return { id: s.id, type: s.type, content: visual && s.type !== 'text' ? sanitizeEmbeddedSvg(content) ?? '' : content };
+    }),
     questions: (config.questions || []).map((q) => {
       const safe = {
         id: q.id, type: q.type, structure: q.structure, stimulus_id: q.stimulus_id,
         prompt: textContent(q.prompt),
       };
-      if (Array.isArray(q.options)) safe.options = q.options.map((o) => ({ id: o.id, text: textContent(o.text) }));
+      if (visual) {
+        safe.prompt_html = mathMarkup(stripPrivateMarkup(q.prompt));
+        if (q.media) safe.media = safeMedia(q.media);
+      }
+      if (Array.isArray(q.options)) safe.options = q.options.map(safeChoice);
       if (Array.isArray(q.categories)) safe.categories = q.categories.map((c) => ({ id: c.id, label: textContent(c.label) }));
-      if (Array.isArray(q.statements)) safe.statements = q.statements.map((s) => ({ id: s.id, text: textContent(s.text) }));
+      if (Array.isArray(q.statements)) safe.statements = q.statements.map(safeChoice);
       return safe;
     }),
   };
 }
 
-module.exports = { parseHtml, validateConfig, publicAssessment, textContent, splitMaterialSlides };
+module.exports = { parseHtml, validateConfig, publicAssessment, textContent, splitMaterialSlides, stripPrivateMarkup, materialSlideContent };

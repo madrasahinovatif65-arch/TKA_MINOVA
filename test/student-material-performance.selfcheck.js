@@ -27,10 +27,10 @@ assert.doesNotMatch(app, /localStorage\.(?:setItem|getItem).*material|sessionSto
 const materialRoute = api.slice(api.indexOf("const material = pathname.match"), api.indexOf("if (pathname === '/api/student/assessments')"));
 assert.match(materialRoute, /if \(!me \|\| !\['admin', 'teacher', 'student'\]\.includes\(me\.role\)\)/,
   'material detail remains behind authenticated role checks');
-assert.match(materialRoute, /slides: Array\.isArray\(record\.config\.material_slides\).*record\.config\.stimuli\.map\(\(s, index\) => \(\{ id: 'SLIDE-'/,
+assert.match(materialRoute, /record\.config\.material_slides\.map[\s\S]*record\.config\.stimuli\.map[\s\S]*id: 'SLIDE-'/,
   'material detail returns the slide projection, with a stimulus-only fallback');
-assert.match(materialRoute, /content: s\.content/,
-  'material slide projection contains HTML content');
+assert.match(materialRoute, /content: htmlAssessment\.materialSlideContent\(/,
+  'material slide projection passes HTML through the public content filter');
 assert.doesNotMatch(materialRoute, /answerKey|correctAnswer|correctOption|gradingMetadata|scoringMetadata/i,
   'material detail never exposes assessment answer or grading metadata');
 

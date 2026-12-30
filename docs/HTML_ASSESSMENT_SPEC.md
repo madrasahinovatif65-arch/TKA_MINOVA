@@ -1,7 +1,6 @@
 # TKA MINOVA — Spesifikasi HTML Materi dan Asesmen
 
-Status: kontrak tunggal aktif schema 1.1 (schema sebelumnya tidak didukung)  
-Branch implementasi: `feat/tka-assessment-format-v1-1`
+Status: schema 1.1 dan 1.2 aktif. Schema 1.0 tidak didukung.
 
 ## 1. Tujuan dan batas produk
 
@@ -293,7 +292,7 @@ API admin:
 - `GET /api/assessments`: daftar ringkasan asesmen untuk admin.
 - `GET /api/assessments/{id}`: detail privat termasuk konfigurasi/kunci untuk admin.
 
-Proyeksi publik `publicAssessment` hanya mengeluarkan teks stimulus/prompt/opsi dan metadata tanpa kunci; markup stimulus diubah menjadi teks biasa. Helper `studentProjection` hanya menghasilkan data bila status record `published`. Belum ada endpoint publik atau penugasan murid pada tahap ini. HTML sumber tidak dijalankan atau disajikan kepada murid.
+Proyeksi `publicAssessment` hanya mengeluarkan konten interaktif. Markup stimulus visual dirender dalam bingkai terisolasi. Helper `studentProjection` hanya menghasilkan data bila status record `published`. HTML sumber unggahan tidak disajikan kepada murid.
 
 Batas ukuran konfigurasi impor adalah 800 KiB agar dokumen asesmen tetap berada di bawah batas penyimpanan dokumen Firestore. Asesmen Draft belum dapat dikerjakan murid.
 
@@ -308,6 +307,23 @@ Schema 1.1 menjadi format keluaran utama untuk Builder dan Generator Prompt Ases
 
 Untuk CATEGORY, kunci setiap baris dipilih secara independen. Semua baris boleh Benar, semua boleh Salah, atau kombinasi apa pun yang benar secara materi. Validator tidak mewajibkan pola selang-seling.
 
-Batas schema 1.1: maksimal 30 soal dan durasi 1–75 menit. Validator, impor HTML, Builder, API publik, dan runner murid hanya menerima schema 1.1. File dengan schema lain harus dibuat ulang menggunakan Generator Prompt Asesmen TKA atau Builder MINOVA.
+Batas schema 1.1: maksimal 30 soal dan durasi 1–75 menit. Builder dan Generator Prompt tetap menghasilkan schema 1.1. Validator, impor HTML, API murid, dan runner juga menerima schema 1.2.
 
-Record dengan schema lama yang mungkin masih tersimpan tidak dihapus otomatis, tetapi tidak dapat diterbitkan ulang, ditampilkan kepada murid, atau dikerjakan. Admin dapat menyimpan arsipnya sebagai referensi lalu membuat ulang asesmen dalam schema 1.1.
+Record schema 1.0 yang mungkin masih tersimpan tidak dihapus otomatis dan tidak dapat dikerjakan murid. Paket schema 1.1 tetap dapat digunakan tanpa migrasi.
+
+## 14. Ekstensi visual schema 1.2
+
+- `options[].media`, `statements[].media`, dan `questions[].media` menerima `{ "type": "svg" | "image", "content": "...", "alt": "..." }`. Teks opsi dan pernyataan boleh kosong bila medianya valid. Teks dan `alt` dibatasi 1.000 karakter. Jelaskan ciri visual yang diperlukan murid tanpa mencantumkan kunci.
+- Untuk stimulus mandiri gunakan `structure: "SINGLE"`, `stimulus_id: null`, dan tambahkan `media` pada soal. Media bersifat opsional. Soal GROUP tetap harus merujuk stimulus yang dipakai minimal dua soal GROUP. Stimulus visual bersama dideklarasikan di `stimuli[]` dengan `id`, `type`, `content`, dan `alt`.
+- Schema 1.2 mempertahankan aturan jumlah opsi, kategori, bobot, dan penskoran EXACT dari 1.1. Untuk notasi pada prompt, opsi, dan pernyataan gunakan `sup`, `sub`, `br`, `strong`, `em`, atau `span` tanpa atribut.
+- SVG statis wajib memiliki `viewBox` dengan ukuran positif. Tag yang diterima: `svg`, `g`, `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `text`, `tspan`, `defs`, `marker`, dan `clipPath`. Presentasi memakai atribut langsung seperti `fill`, `stroke`, dan `font-size`. Referensi marker/clip hanya boleh berupa ID lokal. Skrip, event, stylesheet, namespace tambahan, `image`, `use`, dan URL eksternal ditolak. SVG di dalam stimulus HTML 1.2 juga diperiksa. Untuk zoom per media, gunakan tipe `svg` atau `image`; zoom untuk stimulus HTML memperbesar seluruh bingkai.
+- Untuk HTML semantik, pasang `data-schema-version="1.2"` di `<html>`. Gunakan elemen pembungkus `data-minova-media` di dalam opsi/pernyataan, atau `data-minova-question-media` untuk media soal. Tambahkan `data-media-type="svg"` atau `"image"` dan `data-media-alt="..."`. Isi elemen dengan SVG statis atau data URI raster. Untuk stimulus bersama gunakan `data-minova-stimulus` dengan `data-stimulus-type="svg"` atau `"image"` dan `data-media-alt`. HTML semantik tetap membutuhkan pemeriksaan guru.
+- Proyeksi pengerjaan tidak mengirimkan kunci, bobot, aturan skor, indikator, level kognitif, atau sumber `minova-config`. Peninjauan kunci Latihan tetap memakai rute terpisah yang hanya terbuka sesuai aturan akses setelah pengumpulan.
+
+Contoh siap untuk pemeriksaan impor ada di [minova-html-visual-v12.html](../examples/minova-html-visual-v12.html).
+
+### Batas paket dan jalur aset raster terpisah
+
+Parser membatasi file HTML mentah hingga **1 MiB UTF-8**. Batas isi request JSON API **1 MiB** dan konfigurasi impor tersimpan **800 KiB** tetap berlaku. Escaping JSON ikut memakai ruang. Satu data URI raster (PNG, JPEG, GIF, WebP) dibatasi **600.000 karakter termasuk awalan**, dan SVG statis dibatasi **100.000 karakter**. Beberapa raster besar dapat melampaui batas paket bahkan jika masing-masing gambar valid. Gunakan SVG untuk diagram atau kompres raster sebelum menanamkannya.
+
+Opsi aset terpisah memerlukan persetujuan penyimpanan. Jika disetujui, tambahkan handler unggah khusus guru/admin di `api/index.js` melalui rewrite `/api/(.*)` yang sudah ada di `vercel.json`. Simpan bytes di penyimpanan objek privat, terbitkan ID referensi acak, dan sajikan melalui rute yang memeriksa kelas dan status terbit. Validasi tipe file dari isi dan batas ukuran sebelum menyimpan. Tambahkan referensi aset ke kontrak versi baru setelah desain akses, retensi, dan penghapusan disetujui. Endpoint dan penyimpanan untuk opsi ini belum diaktifkan.

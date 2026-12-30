@@ -73,16 +73,23 @@ function loginReply(res, status, data, message, headers = {}) {
   return reply(res, status, { success: status < 400, data, message }, headers);
 }
 
-function readJson(req) {
-  if (req.body !== undefined) return Promise.resolve(typeof req.body === 'string' ? JSON.parse(req.body) : req.body);
+function readJson(req, checkParsedSize = false) {
+  if (req.body !== undefined) {
+    if (checkParsedSize && Buffer.byteLength(typeof req.body === 'string' ? req.body : JSON.stringify(req.body), 'utf8') > limit) {
+      return Promise.reject(Error('Payload too large'));
+    }
+    return Promise.resolve(typeof req.body === 'string' ? JSON.parse(req.body) : req.body);
+  }
   return new Promise((resolve, reject) => {
-    let body = '', size = 0;
+    const chunks = [];
+    let size = 0;
     req.on('data', (chunk) => {
-      size += chunk.length;
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      size += bytes.length;
       if (size > limit) { reject(Error('Payload too large')); req.destroy(); return; }
-      body += chunk;
+      chunks.push(bytes);
     });
-    req.on('end', () => { try { resolve(JSON.parse(body || '{}')); } catch { reject(Error('Invalid JSON')); } });
+    req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch { reject(Error('Invalid JSON')); } });
     req.on('error', reject);
   });
 }
@@ -200,7 +207,7 @@ const FIRST_PENALTY_MS = 30000; // satu-satunya penalti yang menjeda timer ujian
 // Waktu mulai hanya berlaku untuk putaran yang belum dikumpulkan.
 const isOpenRound = (start, rounds) => Boolean(start?.deadline && (start.round || 1) === rounds + 1);
 const quizStartPath = (classId, quizId, studentId) => `quizStarts/${classId}/${quizId}/${studentId}`;
-const isCurrentAssessmentRecord = (record) => Boolean(record && record.config?.schema_version === '1.1' && htmlAssessment.validateConfig(record.config).length === 0);
+const isCurrentAssessmentRecord = (record) => Boolean(record && htmlAssessment.validateConfig(record.config).length === 0);
 const QUIZ_GRACE_MS = 30 * 1000;
 const hasHtml = (quiz) => Boolean(quiz && (quiz.html || quiz.hasHtml));
 const available = (quiz) => Boolean(quiz && (hasHtml(quiz) || (quizLib.isStructured(quiz) && Array.isArray(quiz.questions) && quiz.questions.length > 0)));
@@ -1150,7 +1157,7 @@ async function handler(req, res) {
     if (pathname === '/api/assessments/import') {
       if (!me || !['admin', 'teacher'].includes(me.role)) return reply(res, 403, { error: 'Hanya admin atau guru mapel.' });
       if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
-      const body = await readJson(req);
+      const body = await readJson(req, true);
       if (typeof body?.html !== 'string' || !body.html.trim()) return reply(res, 400, { error: 'File HTML wajib diisi.' });
       if (body.reviewed !== true) return reply(res, 400, { error: 'Konfirmasi pemeriksaan guru wajib diberikan sebelum impor.' });
       const data = await state();
@@ -1374,8 +1381,17 @@ async function handler(req, res) {
         allowed = Boolean(teacher) && teacher.active !== false && record.status !== 'archived' && teacherAuth.canAccess(teacher, record);
       }
       if (!allowed) return reply(res, 404, { error: 'Materi tidak tersedia.' });
-      // Konten mentah: klien wajib menampilkannya di iframe sandbox tanpa skrip.
-      return reply(res, 200, { id: record.id, title: record.title, subject: record.subject, slides: Array.isArray(record.config.material_slides) && record.config.material_slides.length ? record.config.material_slides : record.config.stimuli.map((s, index) => ({ id: 'SLIDE-' + (index + 1), title: 'Materi ' + (index + 1), topic: 'Materi', subtopic: '', content: s.content })) });
+      // Konten slide tetap ditampilkan dalam iframe tanpa izin menjalankan skrip.
+      const visual = record.config.schema_version === '1.2';
+      const slides = Array.isArray(record.config.material_slides) && record.config.material_slides.length
+        ? record.config.material_slides.map(({ id, title, topic, subtopic, content }) => ({
+          id, title, topic, subtopic, content: htmlAssessment.materialSlideContent({ content }, visual),
+        }))
+        : record.config.stimuli.map((stimulus, index) => ({
+          id: 'SLIDE-' + (index + 1), title: 'Materi ' + (index + 1), topic: 'Materi', subtopic: '',
+          content: htmlAssessment.materialSlideContent(stimulus, visual),
+        }));
+      return reply(res, 200, { id: record.id, title: record.title, subject: record.subject, slides });
     }
 
     if (pathname === '/api/student/assessments') {
@@ -1509,7 +1525,7 @@ async function handler(req, res) {
       if (!rounds.length || (isOpenRound(start, rounds.length) && Date.now() <= start.deadline + 30000)) {
         return reply(res, 403, { error: 'Kumpulkan jawaban dulu untuk melihat kunci.' });
       }
-      return reply(res, 200, { assessment: record.config });
+      return reply(res, 200, { assessment: assessmentRecords.practiceReview(record) });
     }
 
     const studentAssessment = pathname.match(/^\/api\/student\/assessment\/(asm_[A-Za-z0-9-]{1,80})$/);
@@ -1565,7 +1581,9 @@ async function handler(req, res) {
       if (lateRecovery && (body?.offlineRecovery !== true || Date.now() > endsAt(submitStart) + 24 * 60 * 60 * 1000)) {
         return reply(res, 410, { error: 'Waktu pengerjaan asesmen telah berakhir; batas pemulihan offline 24 jam telah lewat.' });
       }
-      const graded = assessmentRuntime.gradeAssessment(record.config, responses);
+      const availableMs = (practice ? Date.now() : Math.min(Date.now(), endsAt(submitStart))) - submitStart.startedAt;
+      const itemTimes = assessmentRuntime.normalizeItemTimes(record.config, body.time_spent_ms, availableMs);
+      const graded = assessmentRuntime.gradeAssessment(record.config, responses, itemTimes);
       // Dilaporkan perangkat murid; dibatasi agar tidak melebihi waktu sejak percobaan dimulai.
       const durationSeconds = practice ? Math.max(0, Math.min(Math.round(Number(body?.durationSeconds) || 0), Math.ceil((Date.now() - submitStart.startedAt) / 1000))) || null : null;
       const attempt = {
@@ -1575,7 +1593,8 @@ async function handler(req, res) {
       };
       if (existing) {
         // Percobaan pertama tetap utuh (dipakai rekap dan analisis); ulangan ditambahkan ke riwayat.
-        const entry = { earned: attempt.earned, maximum: attempt.maximum, score: attempt.score, submittedAt: attempt.submittedAt, durationSeconds };
+        const entry = { earned: attempt.earned, maximum: attempt.maximum, score: attempt.score, submittedAt: attempt.submittedAt, durationSeconds,
+          ...(Object.keys(itemTimes).length ? { time_spent_ms: itemTimes } : {}) };
         await db.set(attemptPath, { ...existing, history: [...(existing.history || []), entry], lastSubmissionId: submissionId || null, lateRecovery });
       } else {
         const created = await db.create(attemptPath, attempt);
@@ -1639,7 +1658,7 @@ async function handler(req, res) {
     if (pathname === '/api/assessment/inspect') {
       if (!me || me.role !== 'admin') return reply(res, 403, { error: 'Hanya admin yang boleh memeriksa file asesmen.' });
       if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
-      const body = await readJson(req);
+      const body = await readJson(req, true);
       if (typeof body?.html !== 'string') return reply(res, 400, { error: 'Konten HTML wajib dikirim.' });
       const result = withDuration(htmlAssessment.parseHtml(body.html), body.durationMinutes);
       // This endpoint is admin-only and inspection-only. It does not save or publish uploads.
