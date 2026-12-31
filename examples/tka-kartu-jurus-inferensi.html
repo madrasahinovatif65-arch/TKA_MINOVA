@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="id">
+<head><meta charset="utf-8"><title>Kartu Jurus · Temukan dua petunjuk</title></head>
+<body>
+<h1>Kartu Jurus · Temukan dua petunjuk</h1>
+<script type="application/json" id="minova-config">
+{
+  "schema_version": "1.2",
+  "content_type": "PRACTICE",
+  "title": "Kartu Jurus · Temukan dua petunjuk",
+  "subject": "IND",
+  "grade": 6,
+  "duration_minutes": 10,
+  "program": {
+    "kind": "STRATEGY_CARD",
+    "id": "kartu-inferensi-bukti",
+    "strategy": "Cari dua petunjuk. Pilih kesimpulan yang didukung keduanya.",
+    "example": "Dina menutup jendela dan membawa kertas dari ambang. Jika di luar hujan, kedua tindakan itu mendukung dugaan bahwa Dina ingin menjaga kertas tetap kering.",
+    "discussion": "Pintu tertutup dan lampu padam mendukung dugaan bahwa perpustakaan belum buka. Jadwal pada papan membantu Raka menentukan kapan perlu kembali."
+  },
+  "stimuli": [
+    { "id": "ST-1", "type": "text", "content": "Raka tiba di perpustakaan pukul 07.00. Pintu tertutup dan lampu padam. Ia membaca papan bertuliskan Buka 07.30, lalu duduk di bangku dekat pintu." }
+  ],
+  "questions": [
+    {
+      "id":"Q1", "type":"MCQ", "structure":"GROUP", "stimulus_id":"ST-1",
+      "indicator":"Menarik kesimpulan dari petunjuk", "cognitive_level":"R",
+      "prompt":"Apa dugaan yang paling didukung bacaan?",
+      "options":[{"id":"A","text":"Perpustakaan pindah"},{"id":"B","text":"Perpustakaan belum buka"},{"id":"C","text":"Raka hendak pulang"},{"id":"D","text":"Petugas lupa menutup pintu"}],
+      "answer":["B"], "points":1, "scoring":"EXACT"
+    },
+    {
+      "id":"Q2", "type":"MCQ", "structure":"GROUP", "stimulus_id":"ST-1",
+      "indicator":"Menjelaskan fungsi informasi dalam teks", "cognitive_level":"AP",
+      "prompt":"Untuk apa Raka membaca papan jadwal?",
+      "options":[{"id":"A","text":"Mengetahui jam buka"},{"id":"B","text":"Mencari judul buku"},{"id":"C","text":"Menyalakan lampu"},{"id":"D","text":"Memilih bangku"}],
+      "answer":["A"], "points":1, "scoring":"EXACT"
+    }
+  ]
+}
+</script>
+</body>
+</html>

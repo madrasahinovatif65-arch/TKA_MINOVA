@@ -10,6 +10,7 @@ const assessmentRuntime = require('./_assessment-runtime');
 const teacherAuth = require('./_teacher-auth');
 const recap = require('./_recap');
 const tkaProgram = require('./_tka-program');
+const tkaHtmlProgram = require('./_tka-html-program');
 const pinAuth = require('./_pin-auth');
 const loginRateLimit = require('./_login-rate-limit');
 const limit = 1024 * 1024;
@@ -202,8 +203,10 @@ const assessmentStudentKey = (assessmentId, studentId) => crypto.createHash('sha
 const assessmentAttemptPath = (assessmentId, studentId) => `assessmentAttempts/${assessmentStudentKey(assessmentId, studentId)}`;
 const assessmentStartPath = (assessmentId, studentId) => `assessmentStarts/${assessmentStudentKey(assessmentId, studentId)}`;
 const assessmentLeavePath = (assessmentId, studentId) => `assessmentLeaves/${assessmentStudentKey(assessmentId, studentId)}`;
-const pilotClassPath = (classId) => `tkaPilotClasses/${assessmentStudentKey(tkaProgram.PILOT, classId)}`;
+const pilotClassPath = (classId, packageId = 'pilot') =>
+  `tkaPilotClasses/${assessmentStudentKey(packageId === 'pilot' ? tkaProgram.PILOT : packageId, classId)}`;
 const pilotStudentKey = (studentId) => assessmentStudentKey(tkaProgram.PILOT, studentId);
+const programSelectionPath = (classId, subject) => `tkaProgramSelections/${assessmentStudentKey(subject, classId)}`;
 // Akhir waktu = batas awal + lama layar dikunci. `deadline` sendiri tidak diubah (dipakai sebagai kunci draf).
 const endsAt = (start) => start.deadline + (start.pausedMs || 0);
 const FIRST_PENALTY_MS = 30000; // satu-satunya penalti yang menjeda timer ujian
@@ -211,6 +214,7 @@ const FIRST_PENALTY_MS = 30000; // satu-satunya penalti yang menjeda timer ujian
 const isOpenRound = (start, rounds) => Boolean(start?.deadline && (start.round || 1) === rounds + 1);
 const quizStartPath = (classId, quizId, studentId) => `quizStarts/${classId}/${quizId}/${studentId}`;
 const isCurrentAssessmentRecord = (record) => Boolean(record && htmlAssessment.validateConfig(record.config).length === 0);
+const isRegularAssessment = (record) => isCurrentAssessmentRecord(record) && !record.config.program;
 const QUIZ_GRACE_MS = 30 * 1000;
 const hasHtml = (quiz) => Boolean(quiz && (quiz.html || quiz.hasHtml));
 const available = (quiz) => Boolean(quiz && (hasHtml(quiz) || (quizLib.isStructured(quiz) && Array.isArray(quiz.questions) && quiz.questions.length > 0)));
@@ -869,6 +873,17 @@ async function handleRecap(req, res, me, action) {
   return reply(res, 200, { report, signers });
 }
 
+function isPublishedProgramFile(record, classId, subject, kind) {
+  return record?.status === 'published' && record.classId === classId && record.subject === subject &&
+    record.config?.program?.kind === kind && isCurrentAssessmentRecord(record);
+}
+
+async function programFile(id, classId, subject, kind) {
+  if (typeof id !== 'string' || !/^asm_[A-Za-z0-9-]{1,80}$/.test(id)) return null;
+  const record = await db.get(assessmentPath(id));
+  return isPublishedProgramFile(record, classId, subject, kind) ? record : null;
+}
+
 async function handleTkaProgram(req, res, me, url, scope) {
   const send = (status, data, message = '') => reply(res, status, { success: status < 400, data, message });
   if (scope === 'catalog') {
@@ -878,9 +893,23 @@ async function handleTkaProgram(req, res, me, url, scope) {
   }
   if (!me || me.role !== scope) return send(403, null, 'Akun tidak memiliki akses ke program ini.');
   if (!['GET', 'POST'].includes(req.method)) return send(405, null, 'Metode tidak tersedia.');
+  const body = req.method === 'POST' ? await readJson(req, true) : null;
+  const subject = body?.subject ?? url.searchParams.get('subject') ?? 'MAT';
+  if (!['MAT', 'IND'].includes(subject)) return send(400, null, 'Pilih mata pelajaran MAT atau IND.');
 
   if (scope === 'student') {
-    const classPath = pilotClassPath(me.classId);
+    const selection = await db.get(programSelectionPath(me.classId, subject));
+    const packageId = selection?.packageId || (subject === 'MAT' ? 'pilot' : null);
+    if (!packageId) return req.method === 'GET' ? send(200, { status: 'closed' })
+      : send(409, null, 'Guru belum membuka diagnosis untuk kelas Anda.');
+    const imported = packageId !== 'pilot';
+    const diagnosis = imported ? await programFile(packageId, me.classId, subject, 'DIAGNOSIS') : null;
+    if (imported && !diagnosis) return req.method === 'GET' ? send(200, { status: 'closed' })
+      : send(409, null, 'Paket diagnosis tidak lagi tersedia.');
+    if (req.method === 'POST' && (imported || body?.packageId) && body?.packageId !== packageId) {
+      return send(409, null, 'Paket aktif sudah berubah. Muat ulang Program TKA.');
+    }
+    const classPath = pilotClassPath(me.classId, packageId);
     const key = pilotStudentKey(me.studentId);
     const attemptPath = `${classPath}/attempts/${key}`;
     const assignmentPath = `${classPath}/assignments/${key}`;
@@ -889,19 +918,29 @@ async function handleTkaProgram(req, res, me, url, scope) {
     if (!opened) return req.method === 'GET' ? send(200, { status: 'closed' })
       : send(409, null, 'Guru belum membuka diagnosis untuk kelas Anda.');
     const attempt = await db.get(attemptPath);
+    const loadCard = (assignment) => imported ? programFile(assignment.lessonId, me.classId, subject, 'STRATEGY_CARD') : null;
     if (req.method === 'GET') {
-      if (!attempt) return send(200, { status: 'ready', diagnosis: tkaProgram.diagnose });
+      if (!attempt) return send(200, { status: 'ready', packageId,
+        diagnosis: imported ? htmlAssessment.publicAssessment(diagnosis.config) : tkaProgram.diagnose });
       const assignment = await db.get(assignmentPath);
       if (!assignment) return send(200, { status: 'pending' });
       const completion = await db.get(completionPath);
+      if (imported) {
+        const card = await loadCard(assignment);
+        if (!card) return completion ? send(200, { status: 'completed', lesson: { title: assignment.title || 'Kartu Jurus' } })
+          : send(200, { status: 'card_unavailable' });
+        const { strategy, example, discussion } = card.config.program;
+        const lesson = completion ? { title: card.title, discussion }
+          : { ...htmlAssessment.publicAssessment(card.config), strategy, example };
+        return send(200, { status: completion ? 'completed' : 'assigned', packageId, lesson });
+      }
       const lesson = tkaProgram.lesson(assignment.lessonId, Boolean(completion));
-      return send(200, { status: completion ? 'completed' : 'assigned', lesson });
+      return send(200, { status: completion ? 'completed' : 'assigned', packageId, lesson });
     }
 
-    const body = await readJson(req, true);
     if (body?.action === 'diagnose') {
       if (attempt) return send(200, { submitted: true });
-      const result = tkaProgram.diagnoseAnswers(body.answers);
+      const result = imported ? tkaHtmlProgram.diagnose(diagnosis.config, body.answers) : tkaProgram.diagnoseAnswers(body.answers);
       if (!result) return send(400, null, 'Isi satu jawaban yang valid untuk setiap soal diagnosis.');
       await db.create(attemptPath, { ...result, submittedAt: Date.now() });
       return send(200, { submitted: true });
@@ -911,54 +950,82 @@ async function handleTkaProgram(req, res, me, url, scope) {
     const assignment = attempt && await db.get(assignmentPath);
     if (!assignment) return send(409, null, 'Guru belum menetapkan latihan Anda.');
     if (await db.get(completionPath)) return send(200, { passed: true });
-    const passed = tkaProgram.checkLesson(assignment.lessonId, body.answers);
+    const card = await loadCard(assignment);
+    if (imported && !card) return send(409, null, 'Kartu Jurus tidak lagi tersedia. Hubungi guru.');
+    const passed = imported ? tkaHtmlProgram.check(card.config, body.answers) : tkaProgram.checkLesson(assignment.lessonId, body.answers);
     if (passed === null) return send(400, null, 'Jawab semua soal cek ulang.');
     if (passed) await db.create(completionPath, { completedAt: Date.now() });
     return send(200, { passed });
   }
 
-  const body = req.method === 'POST' ? await readJson(req, true) : null;
   const classId = req.method === 'POST' ? body?.classId : url.searchParams.get('classId');
-  if (typeof classId !== 'string' || !classId) return send(400, null, 'Pilih kelas numerasi.');
+  if (typeof classId !== 'string' || !classId) return send(400, null, 'Pilih kelas dan mata pelajaran.');
   const teacher = await db.get(teacherPath(me.teacherId));
-  if (!teacherAuth.canAccess(teacher, { classId, subject: 'MAT' })) return send(403, null, 'Kelas numerasi ini di luar penugasan Anda.');
+  if (!teacherAuth.canAccess(teacher, { classId, subject })) return send(403, null, 'Kelas atau mata pelajaran ini di luar penugasan Anda.');
   const klass = (await state()).classes.find((entry) => entry.id === classId);
   if (!klass) return send(404, null, 'Kelas tidak ditemukan.');
-  const classPath = pilotClassPath(classId);
-  const opened = await db.get(classPath);
+  const selectionPath = programSelectionPath(classId, subject);
+  const selection = await db.get(selectionPath);
+  const packageId = selection?.packageId || (subject === 'MAT' ? 'pilot' : null);
+  if (body?.action === 'open') {
+    const selected = body.packageId || (subject === 'MAT' ? 'pilot' : null);
+    if (!(subject === 'MAT' && selected === 'pilot') && !await programFile(selected, classId, subject, 'DIAGNOSIS')) {
+      return send(404, null, 'Terbitkan paket Diagnosis untuk kelas dan mata pelajaran ini terlebih dahulu.');
+    }
+    await db.create(pilotClassPath(classId, selected), { openedAt: Date.now() });
+    await db.set(selectionPath, { packageId: selected });
+    return send(200, { opened: true });
+  }
+  const imported = Boolean(packageId && packageId !== 'pilot');
+  const openPath = packageId ? pilotClassPath(classId, packageId) : null;
+  const activeDiagnosis = imported ? await programFile(packageId, classId, subject, 'DIAGNOSIS') : null;
+  const opened = openPath && (!imported || activeDiagnosis) && await db.get(openPath);
   if (req.method === 'GET') {
-    if (!opened) return send(200, { opened: false, rows: [] });
+    const files = (await db.listAll('assessments')).map(({ value }) => value)
+      .filter((record) => record?.classId === classId && record.subject === subject && record.status === 'published' && record.config?.program)
+      .sort((a, b) => (b.publishedAt || 0) - (a.publishedAt || 0) || a.id.localeCompare(b.id));
+    const packages = [
+      ...(subject === 'MAT' ? [{ id: 'pilot', title: 'Paket contoh · Persentase kehadiran' }] : []),
+      ...files.filter((record) => record.config.program.kind === 'DIAGNOSIS').map(({ id, title }) => ({ id, title })),
+    ];
+    if (!opened) return send(200, { opened: false, packages, rows: [] });
+    const lessonOptions = imported ? files.filter((record) => record.config.program.kind === 'STRATEGY_CARD')
+      .map(({ id, title, config }) => ({ id, title, code: config.program.id })) : tkaProgram.lessonOptions;
+    const byCode = new Map();
+    for (const item of lessonOptions) if (item.code && !byCode.has(item.code)) byCode.set(item.code, item.id);
     const [attempts, assignments, completions] = await Promise.all(
       ['attempts', 'assignments', 'completions'].map(async (name) => new Map(
-        (await db.entries(`${classPath}/${name}`)).map(({ id, value }) => [id, value])
+        (await db.entries(`${openPath}/${name}`)).map(({ id, value }) => [id, value])
       ))
     );
     const rows = (klass.students || []).slice().sort((a, b) => a.number - b.number).map((student) => {
       const key = pilotStudentKey(student.id);
       const attempt = attempts.get(key);
+      const suggested = attempt?.suggestedLesson;
+      const assignment = assignments.get(key);
       return {
         studentId: student.id, name: student.name, number: student.number,
-        evidence: attempt?.evidence || [], suggestedLesson: attempt?.suggestedLesson || null,
-        needsReview: Boolean(attempt?.needsReview), assignedLesson: assignments.get(key)?.lessonId || null,
+        evidence: attempt?.evidence || [], suggestedLesson: (imported ? byCode.get(suggested) : suggested) || null,
+        needsReview: Boolean(attempt?.needsReview), assignedLesson: assignment?.lessonId || null, assignedTitle: assignment?.title || '',
         completed: completions.has(key),
       };
     });
-    return send(200, { opened: true, rows, lessonOptions: tkaProgram.lessonOptions });
+    return send(200, { opened: true, rows, lessonOptions, packages, packageId });
   }
 
-  if (body?.action === 'open') {
-    if (!opened) await db.create(classPath, { openedAt: Date.now() });
-    return send(200, { opened: true });
-  }
-  if (body?.action !== 'assign' || typeof body.lessonId !== 'string' || !tkaProgram.lesson(body.lessonId)) {
+  if (body?.action !== 'assign') return send(400, null, 'Aksi program tidak dikenal.');
+  if (!opened) return send(409, null, 'Buka diagnosis kelas terlebih dahulu.');
+  if ((imported || body.packageId) && body.packageId !== packageId) return send(409, null, 'Paket aktif sudah berubah. Muat ulang hasil kelas.');
+  const card = typeof body.lessonId === 'string' && (imported
+    ? await programFile(body.lessonId, classId, subject, 'STRATEGY_CARD') : tkaProgram.lesson(body.lessonId));
+  if (!card) {
     return send(400, null, 'Pilih latihan yang tersedia.');
   }
-  if (!opened) return send(409, null, 'Buka diagnosis kelas terlebih dahulu.');
   if (!(klass.students || []).some((student) => student.id === body.studentId)) return send(404, null, 'Murid tidak ditemukan di kelas ini.');
   const key = pilotStudentKey(body.studentId);
-  if (!await db.get(`${classPath}/attempts/${key}`)) return send(409, null, 'Murid belum mengumpulkan diagnosis.');
-  const assignmentPath = `${classPath}/assignments/${key}`;
-  await db.create(assignmentPath, { lessonId: body.lessonId, assignedAt: Date.now() });
+  if (!await db.get(`${openPath}/attempts/${key}`)) return send(409, null, 'Murid belum mengumpulkan diagnosis.');
+  const assignmentPath = `${openPath}/assignments/${key}`;
+  await db.create(assignmentPath, { lessonId: body.lessonId, title: card.title, assignedAt: Date.now() });
   const stored = await db.get(assignmentPath);
   if (stored?.lessonId !== body.lessonId) return send(409, null, 'Latihan lain sudah ditetapkan. Muat ulang hasil kelas.');
   return send(200, { assigned: true });
@@ -1500,7 +1567,7 @@ async function handler(req, res) {
       if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
       const items = await db.listAll('assessments');
       const visible = items.map((item) => item.value).filter((record) =>
-        isCurrentAssessmentRecord(record) && record.status === 'published' && record.classId === me.classId &&
+        isRegularAssessment(record) && record.status === 'published' && record.classId === me.classId &&
         ['PRACTICE', 'EXAM'].includes(record.contentType)
       );
       const assessments = await mapBatched(visible, async (record) => {
@@ -1540,7 +1607,7 @@ async function handler(req, res) {
       if (!me || me.role !== 'student') return reply(res, 403, { error: 'Hanya murid.' });
       if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
       const record = await db.get(assessmentPath(studentAssessmentStart[1]));
-      if (!isCurrentAssessmentRecord(record) || record.status !== 'published' || record.classId !== me.classId ||
+      if (!isRegularAssessment(record) || record.status !== 'published' || record.classId !== me.classId ||
           !['PRACTICE', 'EXAM'].includes(record.contentType)) return reply(res, 404, { error: 'Asesmen tidak tersedia.' });
       const prerequisiteIds = Array.isArray(record.prerequisiteMaterialIds) ? record.prerequisiteMaterialIds : [];
       for (const materialId of prerequisiteIds) {
@@ -1619,7 +1686,7 @@ async function handler(req, res) {
       if (req.method !== 'GET') return reply(res, 405, { error: 'Method not allowed' });
       const record = await db.get(assessmentPath(studentReview[1]));
       // Kunci hanya untuk Latihan; kunci Ujian tidak pernah dikirim ke murid.
-      if (!isCurrentAssessmentRecord(record) || record.status !== 'published' || record.classId !== me.classId ||
+      if (!isRegularAssessment(record) || record.status !== 'published' || record.classId !== me.classId ||
           record.contentType !== 'PRACTICE') return reply(res, 404, { error: 'Kunci tidak tersedia.' });
       const rounds = assessmentRuntime.attemptRounds(await db.get(assessmentAttemptPath(record.id, me.studentId)));
       const start = await db.get(assessmentStartPath(record.id, me.studentId));
@@ -1633,7 +1700,7 @@ async function handler(req, res) {
     if (studentAssessment) {
       if (!me || me.role !== 'student') return reply(res, 403, { error: 'Hanya murid.' });
       const record = await db.get(assessmentPath(studentAssessment[1]));
-      if (!isCurrentAssessmentRecord(record) || record.status !== 'published' || record.classId !== me.classId ||
+      if (!isRegularAssessment(record) || record.status !== 'published' || record.classId !== me.classId ||
           !['PRACTICE', 'EXAM'].includes(record.contentType)) return reply(res, 404, { error: 'Asesmen tidak tersedia.' });
       for (const materialId of (Array.isArray(record.prerequisiteMaterialIds) ? record.prerequisiteMaterialIds : [])) {
         const prerequisite = await db.get(assessmentPath(materialId));

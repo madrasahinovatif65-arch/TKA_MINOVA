@@ -178,7 +178,84 @@ async function tkaProgramChecks({ adminCookie, mat, ind, student, login }) {
   assert.equal(finished.status, 'completed');
   assert.match(finished.lesson.discussion, /32 dari seluruh 40 buku/);
   assert.equal((await call('GET', classUrl, null, mat)).data.data.rows[0].completed, true);
+  await importedTkaProgramChecks({ classId, adminCookie, mat, ind, student, outside });
   console.log('self-check passed: TKA 2027 catalog and dates, role boundaries, personalized diagnosis, reviewed assignment, and completion');
+}
+
+async function importedTkaProgramChecks({ classId, adminCookie, mat, ind, student, outside }) {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const load = (name) => fs.readFileSync(path.join(__dirname, '../examples', name), 'utf8');
+  const diagnosis = load('tka-diagnosis-inferensi.html');
+  const card = load('tka-kartu-jurus-inferensi.html');
+  const parser = require('../api/_html-assessment');
+  assert.equal(parser.parseHtml(diagnosis).status, 'valid');
+  assert.equal(parser.parseHtml(card).status, 'valid');
+  assert.equal(parser.parseHtml(diagnosis.replace('"schema_version": "1.2"', '"schema_version": "1.1"')).status, 'invalid');
+  assert.equal(parser.parseHtml(diagnosis.replaceAll('"skill_id": "inferensi-bukti"', '"skill_id": "unknown"')).status, 'invalid');
+  assert.equal(parser.parseHtml(card.replace('"kind": "STRATEGY_CARD"', '"kind": "OTHER"')).status, 'invalid');
+  const importFile = (html) => call('POST', '/api/assessments/import', { classId, reviewed: true, html }, adminCookie);
+  const publish = (id, published = true) => call('POST', '/api/assessments/' + id + '/publish', { published }, adminCookie);
+  const studentUrl = '/api/student/tka-program?subject=IND';
+  const teacherUrl = '/api/teacher/tka-program';
+  const listedUrl = teacherUrl + '?classId=' + classId + '&subject=IND';
+  const importedCard = await importFile(card);
+  const importedDiagnosis = await importFile(diagnosis);
+  assert.equal(importedCard.status, 201, JSON.stringify(importedCard.data));
+  assert.equal(importedDiagnosis.status, 201, JSON.stringify(importedDiagnosis.data));
+  const cardId = importedCard.data.assessment.id;
+  const packageId = importedDiagnosis.data.assessment.id;
+  assert.equal(importedDiagnosis.data.assessment.programKind, 'DIAGNOSIS');
+  const opening = { classId, subject: 'IND', action: 'open', packageId };
+  assert.equal((await call('GET', listedUrl, null, mat)).status, 403);
+  assert.equal((await call('POST', teacherUrl, opening, ind)).status, 404, 'draft cannot be activated');
+  assert.equal((await publish(packageId)).status, 200);
+  assert.equal((await publish(cardId)).status, 200);
+  assert.equal((await call('POST', teacherUrl, { ...opening, packageId: cardId }, ind)).status, 404);
+  assert.equal((await call('POST', teacherUrl, opening, ind)).status, 200);
+  assert.equal((await call('GET', studentUrl, null, outside)).data.data.status, 'closed');
+  const ordinary = (await call('GET', '/api/student/assessments', null, student)).data.assessments;
+  assert.ok(!ordinary.some(({ id }) => id === packageId || id === cardId));
+  assert.equal((await call('POST', '/api/student/assessment/' + cardId + '/start', {}, student)).status, 404);
+  assert.equal((await call('GET', '/api/student/assessment/' + packageId + '/review', null, student)).status, 404);
+  const ready = (await call('GET', studentUrl, null, student)).data.data;
+  assert.equal(ready.packageId, packageId);
+  assert.deepEqual(ready.diagnosis.questions.map(({ type }) => type), ['MCQ', 'MCMA', 'CATEGORY']);
+  assert.ok(!/"(?:answer|points|scoring|program|skill_id)"/.test(JSON.stringify(ready)));
+
+  const answers = { Q1: 'B', Q2: ['C'], Q3: { S1: 'T', S2: 'S', S3: 'T' } };
+  const submission = { action: 'diagnose', packageId, answers };
+  assert.equal((await call('POST', studentUrl, { ...submission, packageId: 'pilot' }, student)).status, 409);
+  assert.equal((await call('POST', studentUrl, { ...submission, answers: { ...answers, Q3: { S1: 'T' } } }, student)).status, 400);
+  assert.equal((await call('POST', studentUrl, submission, student)).status, 200);
+  assert.equal((await call('GET', studentUrl, null, student)).data.data.status, 'pending');
+  let course = (await call('GET', listedUrl, null, ind)).data.data;
+  assert.equal(course.rows[0].suggestedLesson, cardId, 'author card_id resolves to the published file');
+  const assignment = { action: 'assign', classId, subject: 'IND', packageId, studentId: 'murid01', lessonId: cardId };
+  assert.equal((await call('POST', teacherUrl, assignment, ind)).status, 200);
+  const lesson = (await call('GET', studentUrl, null, student)).data.data.lesson;
+  assert.equal(typeof lesson.strategy, 'string');
+  assert.equal(lesson.discussion, undefined);
+  assert.ok(lesson.questions.every((question) => !Object.hasOwn(question, 'answer')));
+
+  // A second diagnosis has independent results. A stale form cannot change the active package.
+  const second = await importFile(diagnosis.replace('diagnosis-inferensi-v1', 'diagnosis-inferensi-v2'));
+  const secondId = second.data.assessment.id;
+  assert.equal((await publish(secondId)).status, 200);
+  assert.equal((await call('POST', teacherUrl, { ...opening, packageId: secondId }, ind)).status, 200);
+  assert.equal((await call('GET', studentUrl, null, student)).data.data.status, 'ready');
+  assert.equal((await call('POST', studentUrl, { action: 'check', packageId, answers: { Q1: 'B', Q2: 'A' } }, student)).status, 409);
+  assert.equal((await call('POST', teacherUrl, opening, ind)).status, 200);
+  assert.equal((await call('POST', studentUrl, { action: 'check', packageId, answers: { Q1: 'B', Q2: 'A' } }, student)).data.data.passed, true);
+  assert.match((await call('GET', studentUrl, null, student)).data.data.lesson.discussion, /Pintu tertutup/);
+  course = (await call('GET', listedUrl, null, ind)).data.data;
+  assert.ok(course.rows[0].completed);
+  assert.equal((await call('GET', '/api/student/tka-program', null, student)).data.data.status, 'completed', 'numeracy pilot history remains independent');
+  assert.equal((await publish(cardId, false)).status, 200);
+  const withdrawn = (await call('GET', studentUrl, null, student)).data.data;
+  assert.equal(withdrawn.status, 'completed', 'withdrawing a card preserves completed progress');
+  assert.equal(withdrawn.lesson.discussion, undefined, 'withdrawn card content is no longer served');
+  console.log('self-check passed: published HTML diagnosis and card, all supported responses, private projection, and revisitable rounds');
 }
 
 (async () => {
@@ -489,6 +566,7 @@ async function tkaProgramChecks({ adminCookie, mat, ind, student, login }) {
   assert.equal(visualAttempt.status, 200);
   assert.equal(visualAttempt.data.assessment.schema_version, '1.2');
   assert.equal(visualAttempt.data.assessment.questions[0].media.type, 'svg');
+  assert.equal(visualAttempt.data.assessment.questions[0].explanation, undefined);
   assert.equal(visualAttempt.data.assessment.questions[1].options[0].media.type, 'svg');
   assert.equal(visualAttempt.data.assessment.questions[2].statements[0].answer, undefined);
   assert.ok(!/"(?:answer|points|scoring|indicator|cognitive_level)"/.test(JSON.stringify(visualAttempt.data)));
@@ -503,6 +581,7 @@ async function tkaProgramChecks({ adminCookie, mat, ind, student, login }) {
   assert.equal(duplicateV12.data.duplicate, true);
   const reviewV12 = await call('GET', visualStudentUrl + '/review', null, studentCookie);
   assert.deepEqual(reviewV12.data.assessment.questions[0].answer, ['C']);
+  assert.match(reviewV12.data.assessment.questions[0].explanation, /8 × 3 = 24/);
   assert.equal(reviewV12.data.assessment.questions[0].indicator, undefined);
   const reportV12 = await call('GET', visualTeacherUrl + '/results', null, teacherCookie);
   assert.equal(reportV12.status, 200);

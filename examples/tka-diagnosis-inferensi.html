@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="id">
+<head><meta charset="utf-8"><title>Diagnosis · Inferensi dari bukti</title></head>
+<body>
+<h1>Diagnosis · Inferensi dari bukti</h1>
+<script type="application/json" id="minova-config">
+{
+  "schema_version": "1.2",
+  "content_type": "PRACTICE",
+  "title": "Diagnosis · Inferensi dari bukti",
+  "subject": "IND",
+  "grade": 6,
+  "duration_minutes": 10,
+  "program": {
+    "kind": "DIAGNOSIS",
+    "id": "diagnosis-inferensi-v1",
+    "skills": [
+      { "id": "inferensi-bukti", "label": "Menghubungkan petunjuk teks", "card_id": "kartu-inferensi-bukti" }
+    ]
+  },
+  "stimuli": [
+    { "id": "ST-1", "type": "text", "content": "Halaman madrasah masih becek. Panitia memindahkan kardus buku ke teras beratap dan menggelar alas kering sebelum menurunkan buku." }
+  ],
+  "questions": [
+    {
+      "id": "Q1", "type": "MCQ", "structure": "GROUP", "stimulus_id": "ST-1",
+      "skill_id": "inferensi-bukti", "indicator": "Menyimpulkan tujuan tindakan", "cognitive_level": "R",
+      "prompt": "Mengapa panitia kemungkinan memindahkan kardus?",
+      "options": [{"id":"A","text":"Agar buku tetap kering"},{"id":"B","text":"Agar kardus lebih ringan"},{"id":"C","text":"Agar buku cepat terjual"},{"id":"D","text":"Agar teras tampak penuh"}],
+      "answer": ["A"], "points": 1, "scoring": "EXACT"
+    },
+    {
+      "id": "Q2", "type": "MCMA", "structure": "GROUP", "stimulus_id": "ST-1",
+      "skill_id": "inferensi-bukti", "indicator": "Memilih bukti yang mendukung inferensi", "cognitive_level": "R",
+      "prompt": "Pilih semua petunjuk bahwa panitia berusaha menjaga buku tetap kering.",
+      "options": [{"id":"A","text":"Halaman masih becek"},{"id":"B","text":"Panitia menggelar alas kering"},{"id":"C","text":"Panitia menghitung jumlah pengunjung"}],
+      "answer": ["A","B"], "points": 1, "scoring": "EXACT"
+    },
+    {
+      "id": "Q3", "type": "CATEGORY", "structure": "GROUP", "stimulus_id": "ST-1",
+      "skill_id": "inferensi-bukti", "indicator": "Menilai kesesuaian dugaan dengan bukti", "cognitive_level": "R",
+      "prompt": "Tentukan dugaan yang sesuai dengan informasi bacaan.",
+      "categories": [{"id":"S","label":"Sesuai"},{"id":"T","label":"Tidak Sesuai"}],
+      "statements": [
+        {"id":"S1","text":"Panitia berusaha menjauhkan buku dari permukaan basah.","answer":"S"},
+        {"id":"S2","text":"Panitia memilih teras agar buku terpapar hujan.","answer":"T"},
+        {"id":"S3","text":"Alas kering digunakan sebagai tempat meletakkan buku.","answer":"S"}
+      ],
+      "points": 1, "scoring": "EXACT"
+    }
+  ]
+}
+</script>
+</body>
+</html>

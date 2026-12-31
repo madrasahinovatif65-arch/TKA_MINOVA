@@ -40,6 +40,7 @@ function adminSummary(record) {
     title: record.title,
     questionCount: record.questionCount,
     stimulusCount: record.stimulusCount,
+    ...(record.config?.program ? { programKind: record.config.program.kind, programId: record.config.program.id } : {}),
     durationMinutes: record.config?.duration_minutes || null,
     minimumAccessMinutes: Number(record.minimumAccessMinutes) || 0,
     prerequisiteMaterialIds: Array.isArray(record.prerequisiteMaterialIds) ? record.prerequisiteMaterialIds : [],
@@ -67,6 +68,7 @@ function practiceReview(record) {
   // This explicit review is authorized separately after submission.
   assessment.questions.forEach((question, index) => {
     const original = record.config.questions[index];
+    if (record.config.schema_version === '1.2' && original.explanation) question.explanation = original.explanation;
     if (question.type === 'CATEGORY') {
       question.statements.forEach((statement, row) => { statement.answer = original.statements[row].answer; });
     } else question.answer = original.answer;

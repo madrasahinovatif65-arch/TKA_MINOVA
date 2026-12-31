@@ -2,6 +2,8 @@
 
 Status: schema 1.1 dan 1.2 aktif. Schema 1.0 tidak didukung.
 
+Untuk panduan penulisan Materi, Latihan, Try Out, Diagnosis, dan Kartu Jurus, lihat [Skema Parser HTML TKA MINOVA](SKEMA_PARSER_HTML_TKA.md).
+
 ## 1. Tujuan dan batas produk
 
 TKA MINOVA ditujukan khusus untuk murid kelas 6 MI dengan dua mata pelajaran:

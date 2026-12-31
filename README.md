@@ -105,9 +105,11 @@ Asesmen baru hanya menerima tiga model soal:
 - **Pilihan Ganda Kompleks (MCMA):** tepat 3 opsi A–C, minimal 2 dan maksimal 3 jawaban benar (checkbox).
 - **Pilihan Ganda Kompleks Kategori (CATEGORY):** tepat 3 pernyataan per tabel; setiap baris dijawab independen dengan pasangan **Benar/Salah** atau **Sesuai/Tidak Sesuai**.
 
-Kunci jawaban setiap baris Kategori dipilih secara independen; semua baris boleh berkunci sama, tanpa pola selang-seling yang dipaksakan. Maksimal 30 soal dan durasi maksimal 75 menit. Server hanya menerima schema HTML 1.1 dan menolak schema sebelumnya. Struktur soal tunggal/kelompok stimulus, level kognitif, indikator, serta bobot tetap divalidasi oleh server. Builder kuis terstruktur dan kuis HTML lama tidak diperlakukan sebagai format standar asesmen TKA MINOVA.
+Kunci jawaban setiap baris Kategori dipilih secara independen; semua baris boleh berkunci sama, tanpa pola selang-seling yang dipaksakan. Maksimal 30 soal dan durasi maksimal 75 menit. Server menerima schema HTML 1.1 dan 1.2. Struktur soal tunggal/kelompok stimulus, level kognitif, indikator, serta bobot tetap divalidasi oleh server. Builder kuis terstruktur dan kuis HTML lama tidak diperlakukan sebagai format standar asesmen TKA MINOVA.
 
 ## Uji coba Program TKA 2027
+
+Untuk mengganti paket contoh dengan Diagnosis dan Kartu Jurus dari file, gunakan [Skema Parser HTML TKA MINOVA](docs/SKEMA_PARSER_HTML_TKA.md).
 
 1. Masuk sebagai guru yang ditugaskan Matematika. Buka **Program TKA**, pilih satu kelas, lalu pilih **Buka diagnosis kelas**.
 2. Masuk sebagai murid kelas tersebut. Di **Program TKA**, kerjakan enam soal diagnosis tentang pembacaan tabel, pembanding, dan persentase. Dua matriks dan jadwal tersedia walaupun kelas belum membuka diagnosis.
