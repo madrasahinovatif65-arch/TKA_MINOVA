@@ -14,8 +14,8 @@ assert.match(html, /id="btn-student-submit-confirm"[^>]*disabled/,
   'submit confirmation button starts disabled');
 assert.match(html, /id="student-submit-confirm-error"[^>]*role="alert"/,
   'invalid confirmation has an accessible error message');
-assert.match(app, /const typeLabel = state\.assessment\?\.contentType === 'EXAM' \? 'ujian' : 'latihan'/,
-  'confirmation text distinguishes exam and practice');
+assert.match(app, /const typeLabel = state\.diagnosis \? 'diagnosis' : state\.assessment\?\.contentType === 'EXAM' \? 'ujian' : 'latihan'/,
+  'confirmation text distinguishes diagnosis, exam and practice');
 assert.match(app, /if \(!auto && !confirmed\) \{\s*openStudentSubmitConfirmation\(\);\s*return;/,
   'manual submission opens the typed confirmation before sending');
 assert.match(app, /const valid = input\.value === 'SELESAI'/,
