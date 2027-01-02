@@ -921,17 +921,19 @@
             </div>
             <span id="assessment-runner-points" class="badge badge-muted hidden">1 poin</span>
           </div>
-          <div id="assessment-runner-stimulus-wrap" class="assessment-stimulus hidden">
-            <button id="assessment-stimulus-open" type="button" class="assessment-stimulus-open" aria-controls="assessment-stimulus-sheet" aria-expanded="false"><span>Bacaan / Stimulus</span><strong>Buka</strong></button>
-            <div id="assessment-stimulus-sheet" class="assessment-stimulus-sheet" aria-label="Bacaan / Stimulus">
-              <div class="assessment-stimulus-bar">
-                <div class="assessment-stimulus-label">Bacaan / Stimulus</div>
-                <button type="button" class="btn btn-outline btn-sm" data-reading-size="-1" aria-label="Perkecil huruf bacaan">A−</button>
-                <button type="button" class="btn btn-outline btn-sm" data-reading-size="1" aria-label="Perbesar huruf bacaan">A+</button>
-                <button type="button" class="btn btn-outline btn-sm assessment-stimulus-close" aria-label="Tutup bacaan">✕</button>
+          <div id="assessment-runner-stimulus-column" class="assessment-stimulus-column hidden">
+            <div id="assessment-runner-stimulus-wrap" class="assessment-stimulus">
+              <button id="assessment-stimulus-open" type="button" class="assessment-stimulus-open" aria-controls="assessment-stimulus-sheet" aria-expanded="false"><span>Bacaan / Stimulus</span><strong>Buka</strong></button>
+              <div id="assessment-stimulus-sheet" class="assessment-stimulus-sheet" aria-label="Bacaan / Stimulus">
+                <div class="assessment-stimulus-bar">
+                  <div class="assessment-stimulus-label">Bacaan / Stimulus</div>
+                  <button type="button" class="btn btn-outline btn-sm" data-reading-size="-1" aria-label="Perkecil huruf bacaan">A−</button>
+                  <button type="button" class="btn btn-outline btn-sm" data-reading-size="1" aria-label="Perbesar huruf bacaan">A+</button>
+                  <button type="button" class="btn btn-outline btn-sm assessment-stimulus-close" aria-label="Tutup bacaan">✕</button>
+                </div>
+                <div id="assessment-runner-stimulus" class="assessment-stimulus-content"></div>
+                <button type="button" class="btn btn-primary assessment-stimulus-answer">Jawab Soal</button>
               </div>
-              <div id="assessment-runner-stimulus" class="assessment-stimulus-content"></div>
-              <button type="button" class="btn btn-primary assessment-stimulus-answer">Jawab Soal</button>
             </div>
           </div>
           <div id="assessment-runner-prompt" class="assessment-prompt"></div>

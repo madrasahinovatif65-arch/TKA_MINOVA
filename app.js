@@ -3805,9 +3805,10 @@
     // Tombol "kembali" di HP menutup pop-up, bukan meninggalkan halaman.
     function setStimulusReading(open) {
       const wrap = $('assessment-runner-stimulus-wrap');
+      const column = $('assessment-runner-stimulus-column');
       wrap.classList.toggle('is-reading', open);
       $('assessment-stimulus-open').setAttribute('aria-expanded', String(open));
-      [...wrap.parentElement.children].forEach((element) => { if (element !== wrap) element.inert = open; });
+      [...column.parentElement.children].forEach((element) => { if (element !== column) element.inert = open; });
       if (open) {
         if (!history.state?.reading) history.pushState({ reading: true }, '');
         wrap.querySelector('.assessment-stimulus-close').focus({ preventScroll: true });
@@ -3878,7 +3879,6 @@
       wrap.classList.toggle('is-long', long);
       const visual = ['svg', 'image'].includes(stimulus.type) ? assessmentMediaHtml(stimulus, true) : '';
       wrap.classList.toggle('is-frame', !visual && stimulus.type !== 'text');
-      wrap.style.top = `${document.querySelector('#view-assessment-runner .assessment-topbar').offsetHeight + 6}px`;
       setReadingScale(0);
       // Pop-up terbuka otomatis sekali untuk tiap bacaan.
       state.openedStimuli ||= new Set();
@@ -3938,8 +3938,7 @@
       const stimulus = q.structure === 'GROUP'
         ? assessment.stimuli.find((item) => item.id === q.stimulus_id)
         : visualSchema && q.media ? { ...q.media, id: `single:${q.id}` } : null;
-      const stimulusWrap = $('assessment-runner-stimulus-wrap');
-      stimulusWrap.classList.toggle('hidden', !stimulus);
+      $('assessment-runner-stimulus-column').classList.toggle('hidden', !stimulus);
       $('assessment-runner-question-card').classList.toggle('has-stimulus', Boolean(stimulus));
       renderAssessmentStimulus(stimulus);
       renderExamGuard();
@@ -7249,6 +7248,12 @@
         $('assessment-media-double').setAttribute('aria-pressed', String(magnified));
       });
       setAssessmentQuestionScale('reset');
+      if (typeof ResizeObserver === 'function') {
+        const topbar = $('assessment-runner-topbar');
+        new ResizeObserver(() => {
+          $('view-assessment-runner').style.setProperty('--assessment-stimulus-top', `${topbar.offsetHeight + 6}px`);
+        }).observe(topbar, { box: 'border-box' });
+      }
       $('assessment-runner-stimulus-wrap').addEventListener('click', (event) => {
         const size = event.target.closest('[data-reading-size]');
         if (size) setReadingScale(Number(size.dataset.readingSize));
