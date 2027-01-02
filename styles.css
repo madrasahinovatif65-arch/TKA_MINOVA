@@ -1072,7 +1072,8 @@
   .assessment-stimulus.is-long .assessment-stimulus-content { flex:1; min-height:0; height:auto; overflow:auto; overscroll-behavior:contain; }
   .assessment-stimulus.is-long.is-frame .assessment-stimulus-content { position:relative; height:auto; overflow:hidden; }
   .assessment-stimulus.is-long .assessment-stimulus-frame { position:absolute; inset:0 auto auto 0; }
-  .assessment-stimulus.is-long .assessment-stimulus-close, .assessment-stimulus.is-long .assessment-stimulus-answer { display:inline-flex !important; justify-content:center; flex:none; }
+  .assessment-stimulus.is-long.is-reading .assessment-stimulus-close,
+  .assessment-stimulus.is-long.is-reading .assessment-stimulus-answer { display:inline-flex !important; justify-content:center; flex:none; }
 }
 
 /* Layar lebar: bacaan di kiri, soal di kanan. */
@@ -1179,10 +1180,6 @@
 .tka-program-matrix summary { min-height:40px; padding:8px 0; font-weight:600; cursor:pointer; }
 .tka-program-matrix h3 { margin:8px 0 4px; }
 .tka-program-matrix ul, .tka-program-review ul { padding-left:18px; }
-.tka-program-source { margin:12px 0; max-width:440px; border:1px solid var(--border); border-radius:var(--radius-sm); }
-.tka-program-source table { width:100%; border-collapse:collapse; }
-.tka-program-source caption { padding:8px 10px; text-align:left; font-weight:600; }
-.tka-program-source td, .tka-program-source th { padding:7px 10px; text-align:left; }
 .tka-program-question { min-width:0; margin:12px 0; padding:8px 10px; border:1px solid var(--border); border-radius:var(--radius-sm); }
 .tka-program-question legend { padding:0 4px; font-weight:600; overflow-wrap:anywhere; }
 .tka-program-question label { display:flex; align-items:center; gap:8px; min-height:40px; cursor:pointer; }

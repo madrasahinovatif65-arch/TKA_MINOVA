@@ -3599,15 +3599,7 @@
         };
         APP.studentAssessmentTokenId = null;
         closeModal('modal-student-assessment-token');
-        $('assessment-runner-timer-pill').classList.toggle('hidden', assessment.untimed);
-        $('assessment-runner-exit').textContent = 'Keluar';
-        $('assessment-runner-title').textContent = assessment.title || 'Asesmen MINOVA';
-        $('assessment-runner-meta').textContent = `${assessment.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia'} • Kelas 6 • ${assessment.questions.length} soal`;
-        $('assessment-runner-result').classList.add('hidden');
-        $('assessment-result-reward').innerHTML = '';
-        $('assessment-runner-content').classList.remove('hidden');
-        switchView('assessment-runner');
-        renderAssessmentQuestion();
+        showStudentAssessmentRunner();
         startAssessmentCountdown();
         trackAssessmentItemTime();
       } catch (err) {
@@ -3617,6 +3609,22 @@
           $('student-assessment-token-error').classList.remove('hidden');
         } else showToast(`Tidak dapat membuka asesmen: ${message}`, 'error');
       }
+    }
+
+    function showStudentAssessmentRunner() {
+      const { assessment, diagnosis } = APP.assessmentRunner;
+      $('assessment-runner-timer-pill').classList.toggle('hidden', assessment.untimed);
+      $('assessment-runner-exit').textContent = 'Keluar';
+      $('assessment-runner-title').textContent = assessment.title || 'Asesmen MINOVA';
+      const subject = assessment.subject === 'MAT' ? 'Matematika' : 'Bahasa Indonesia';
+      $('assessment-runner-meta').textContent = `${diagnosis ? 'Diagnosis • ' : ''}${subject} • Kelas 6 • ${assessment.questions.length} soal`;
+      $('assessment-runner-submit').textContent = diagnosis ? 'Kirim Diagnosis' : 'Kumpulkan Jawaban';
+      $('assessment-runner-result').classList.add('hidden');
+      $('assessment-runner-time-alert').classList.add('hidden');
+      $('assessment-result-reward').innerHTML = '';
+      $('assessment-runner-content').classList.remove('hidden');
+      switchView('assessment-runner');
+      renderAssessmentQuestion();
     }
 
     async function handleStartStudentAssessment(id) {
@@ -3898,8 +3906,9 @@
     }
 
     function assessmentAnswered(question) {
-      const value = APP.assessmentRunner.answers[question.id];
-      if (question.type === 'MCMA') return Array.isArray(value) && value.length >= 2;
+      const { answers, diagnosis } = APP.assessmentRunner;
+      const value = answers[question.id];
+      if (question.type === 'MCMA') return Array.isArray(value) && value.length >= (diagnosis ? 1 : 2);
       if (question.type === 'CATEGORY') return value && Array.isArray(question.statements) && question.statements.length > 0 && question.statements.every((statement) => typeof value[statement.id] === 'string' && value[statement.id].length > 0);
       return typeof value === 'string' && value.length > 0;
     }
@@ -4009,6 +4018,7 @@
       $('assessment-runner-prev').disabled = idx === 0;
       $('assessment-runner-next').classList.toggle('hidden', idx === assessment.questions.length - 1);
       $('assessment-runner-submit').classList.toggle('hidden', state.previewOnly || idx !== assessment.questions.length - 1);
+      $('assessment-runner-submit').disabled = Boolean(state.diagnosis && disabled);
     }
 
     function assessmentMarkedDoubt(question) {
@@ -4017,7 +4027,7 @@
 
     function trackAssessmentItemTime() {
       const state = APP.assessmentRunner;
-      if (!state.active || state.previewOnly || state.submitted) return;
+      if (!state.active || state.previewOnly || state.diagnosis || state.submitted) return;
       const now = performance.now();
       const previous = state.itemTimeSample;
       if (previous) {
@@ -4036,6 +4046,10 @@
     function saveAssessmentRunnerDraft(telemetryCheckpoint = false) {
       const state = APP.assessmentRunner;
       if (state.previewOnly || !state.assessment?.id) return;
+      if (state.diagnosis) {
+        saveAssessmentDraft(state.diagnosis.draftKey, null, state.answers, state.markedDoubt);
+        return;
+      }
       saveAssessmentDraft(draftKey('asm', state.assessment.id), state.deadline, state.answers, state.markedDoubt, state.itemTimes);
       if (telemetryCheckpoint && !Object.keys(state.answers).length && !state.markedDoubt.length) return;
       const studentId = APP.studentProfile?.studentId;
@@ -4100,6 +4114,76 @@
       tick();
     }
 
+    function startStudentDiagnosis({ diagnosis, packageId }, subject) {
+      if (APP.role !== 'student' || APP.assessmentRunner.active || !diagnosis?.questions?.length) return;
+      const id = `diagnosis:${subject}:${packageId}`;
+      const key = draftKey('program', id);
+      const draft = loadAssessmentDraft(key, null);
+      const source = diagnosis.source;
+      // Paket bawaan memakai opsi bernomor dan satu tabel bersama.
+      const stimuli = source ? [{ id: 'pilot-source', type: 'html',
+        content: `<table><caption>${esc(source.title)}</caption>
+          <thead><tr>${source.head.map((label) => `<th scope="col">${esc(label)}</th>`).join('')}</tr></thead>
+          <tbody>${source.rows.map(([label, ...values]) => `<tr><th scope="row">${esc(label)}</th>${values.map((value) => `<td>${esc(value)}</td>`).join('')}</tr>`).join('')}</tbody>
+        </table>`,
+      }] : diagnosis.stimuli || [];
+      const legacy = !diagnosis.schema_version;
+      const questions = legacy ? diagnosis.questions.map((question) => ({
+        ...question, type: 'MCQ', structure: source ? 'GROUP' : 'SINGLE', stimulus_id: source ? 'pilot-source' : undefined,
+        options: question.options.map((text, index) => ({ id: String(index), text })),
+      })) : diagnosis.questions;
+      if (APP.assessmentRunner.timer) clearInterval(APP.assessmentRunner.timer);
+      APP.assessmentRunner = {
+        active: true, assessment: { ...diagnosis, id, subject, title: diagnosis.title || 'Diagnosis awal', untimed: true, stimuli, questions },
+        diagnosis: { packageId, subject, legacy, draftKey: key },
+        answers: draft.answers, markedDoubt: draft.markedDoubt, currentIndex: 0,
+      };
+      showStudentAssessmentRunner();
+      if (!$('assessment-runner-stimulus-wrap').classList.contains('is-reading')) {
+        $('assessment-runner-question-card').focus();
+      }
+    }
+
+    async function submitStudentDiagnosis(confirmed) {
+      const state = APP.assessmentRunner;
+      const firstUnanswered = state.assessment.questions.findIndex((question) => !assessmentAnswered(question));
+      if (firstUnanswered !== -1) {
+        navigateAssessmentQuestion(firstUnanswered);
+        if (!$('assessment-runner-stimulus-wrap').classList.contains('is-reading')) {
+          $('assessment-runner-question-card').focus();
+        }
+        showToast('Jawab semua soal sebelum mengirim diagnosis.', 'warning');
+        return;
+      }
+      if (!confirmed) {
+        openStudentSubmitConfirmation();
+        return;
+      }
+      const { packageId, subject, legacy, draftKey: key } = state.diagnosis;
+      const answers = Object.fromEntries(state.assessment.questions.map(({ id }) => [
+        id, legacy ? Number(state.answers[id]) : state.answers[id],
+      ]));
+      state.submitting = true;
+      renderAssessmentQuestion();
+      try {
+        await ApiClient.submitTkaProgram({ action: 'diagnose', answers, subject, packageId });
+      } catch (error) {
+        state.submitting = false;
+        renderAssessmentQuestion();
+        $('assessment-runner-submit').focus();
+        showToast(error.message || 'Diagnosis belum bisa dikirim. Coba lagi.', 'error');
+        return;
+      }
+      clearDraft(key);
+      state.submitting = false;
+      state.submitted = true;
+      state.active = false;
+      setStimulusReading(false);
+      switchView('student');
+      showToast('Diagnosis berhasil dikirim.', 'success');
+      await loadStudentTkaProgram(true);
+    }
+
     // Latihan tanpa batas waktu; yang dicatat hanya lamanya halaman soal terlihat (per perangkat).
     function startPracticeStopwatch() {
       const state = APP.assessmentRunner;
@@ -4115,9 +4199,9 @@
     function openStudentSubmitConfirmation() {
       const state = APP.assessmentRunner;
       if (!state.active || state.previewOnly || state.submitting || state.submitted) return;
-      const typeLabel = state.assessment?.contentType === 'EXAM' ? 'ujian' : 'latihan';
+      const typeLabel = state.diagnosis ? 'diagnosis' : state.assessment?.contentType === 'EXAM' ? 'ujian' : 'latihan';
       APP.studentSubmitConfirmationId = state.assessment?.id || null;
-      $('student-submit-confirm-title').textContent = `Konfirmasi Pengumpulan ${typeLabel === 'ujian' ? 'Ujian' : 'Latihan'}`;
+      $('student-submit-confirm-title').textContent = `Konfirmasi Pengumpulan ${typeLabel[0].toUpperCase() + typeLabel.slice(1)}`;
       $('student-submit-confirm-message').textContent = `Anda akan mengirim jawaban ${typeLabel}. Setelah dikirim, jawaban tidak dapat diubah. Pastikan Anda sudah menuntaskan dan memeriksa semua jawaban.`;
       $('student-submit-confirm-input').value = '';
       $('btn-student-submit-confirm').disabled = true;
@@ -4129,6 +4213,10 @@
     async function submitStudentAssessment(auto = false, confirmed = false) {
       const state = APP.assessmentRunner;
       if (!state.active || state.previewOnly || state.submitting || state.submitted) return;
+      if (state.diagnosis) {
+        if (!auto) await submitStudentDiagnosis(confirmed);
+        return;
+      }
       if (!auto && !confirmed) {
         openStudentSubmitConfirmation();
         return;
@@ -4176,6 +4264,7 @@
 
     function exitAssessmentRunner() {
       const state = APP.assessmentRunner;
+      if (state.diagnosis && state.submitting) return;
       setStimulusReading(false);
       if (state.previewOnly) {
         if (state.timer) clearInterval(state.timer);
@@ -4198,7 +4287,8 @@
       if (state.timer) clearInterval(state.timer);
       state.active = false;
       switchView('student');
-      loadStudentPortal();
+      if (state.diagnosis) loadStudentTkaProgram(true);
+      else loadStudentPortal();
     }
 
     /* =========================================================
@@ -5568,18 +5658,10 @@
           </form>`;
       }
       const { diagnosis } = data;
-      if (!diagnosis) return '<p class="form-hint">Belum ada paket diagnosis.</p>';
-      const sample = diagnosis.source ? `<div class="tka-program-source"><table><caption>${esc(diagnosis.source.title)}</caption>
-          <thead><tr>${diagnosis.source.head.map((label) => `<th scope="col">${esc(label)}</th>`).join('')}</tr></thead>
-          <tbody>${diagnosis.source.rows.map(([label, ...values]) => `<tr><th scope="row">${esc(label)}</th>${values.map((value) => `<td>${esc(value)}</td>`).join('')}</tr>`).join('')}</tbody>
-        </table></div>` : '';
+      if (!diagnosis?.questions?.length) return '<p class="form-hint">Belum ada paket diagnosis.</p>';
       return `<h3>${esc(diagnosis.title || 'Diagnosis awal')}</h3>
-        <p>Kerjakan ${diagnosis.questions.length} soal. Hasilnya membantu guru memilih latihan yang sesuai.</p>${sample}
-        <form data-tka-student-action="diagnose" ${context}>
-          ${diagnosis.schema_version ? tkaDocumentFields(diagnosis) : tkaQuestionFields(diagnosis.questions)}
-          <p class="form-hint" role="status" data-tka-feedback></p>
-          <button class="btn btn-primary" type="submit">Kirim diagnosis</button>
-        </form>`;
+        <p>Kerjakan ${diagnosis.questions.length} soal. Hasilnya membantu guru memilih latihan yang sesuai.</p>
+        <button class="btn btn-primary" type="button" data-start-student-diagnosis>Buka Diagnosis</button>`;
     }
 
     async function loadStudentTkaProgram(moveFocus = false) {
@@ -5591,6 +5673,7 @@
         const { data } = await ApiClient.getStudentTkaProgram(subject);
         if (request !== APP.studentTkaRequest) return;
         root.innerHTML = renderStudentTkaProgram(data, subject);
+        root.querySelector('[data-start-student-diagnosis]')?.addEventListener('click', () => startStudentDiagnosis(data, subject));
       } catch {
         if (request !== APP.studentTkaRequest) return;
         root.innerHTML = '<p class="form-hint" role="status">Program TKA belum bisa dimuat.</p><button type="button" class="btn btn-outline" data-tka-student-reload>Muat ulang</button>';
@@ -6623,7 +6706,7 @@
         if (typeof cb === 'function') cb();
       });
 
-      // Konfirmasi khusus pengumpulan latihan/ujian murid: wajib mengetik kata kapital secara tepat.
+      // Konfirmasi pengumpulan asesmen murid: wajib mengetik kata kapital secara tepat.
       $('student-submit-confirm-input').addEventListener('input', () => {
         const input = $('student-submit-confirm-input');
         const valid = input.value === 'SELESAI';
